@@ -30,6 +30,8 @@ INSTALLED_APPS = [
     "accounts",
     "files",
     "parts",
+    "sources",
+    "prices",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

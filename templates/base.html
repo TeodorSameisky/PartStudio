@@ -14,12 +14,17 @@
   <nav aria-label="Main">
     {% if "part.view" in user.privileges %}
     <a href="{% url 'part_list' %}"{% if "/parts/" in request.path %} aria-current="page"{% endif %}>Parts</a>
+    <a href="{% url 'mpn_list' %}"{% if "/mpns/" in request.path or "/manufacturers/" in request.path %} aria-current="page"{% endif %}>MPNs</a>
+    <a href="{% url 'sourcing' %}"{% if "/sourcing/" in request.path %} aria-current="page"{% endif %}>Sourcing</a>
     <a href="{% url 'category_list' %}"{% if "/categories/" in request.path %} aria-current="page"{% endif %}>Categories</a>
     {% endif %}
     {% if "user.manage" in user.privileges %}
     <a href="{% url 'user_list' %}"{% if "/users/" in request.path %} aria-current="page"{% endif %}>Users</a>
     <a href="{% url 'role_list' %}"{% if "/roles/" in request.path %} aria-current="page"{% endif %}>Roles</a>
     <a href="{% url 'group_mappings' %}"{% if "/groups/" in request.path %} aria-current="page"{% endif %}>Groups</a>
+    {% endif %}
+    {% if "price.manage" in user.privileges %}
+    <a href="{% url 'provider_list' %}"{% if "/price-providers/" in request.path %} aria-current="page"{% endif %}>Prices</a>
     {% endif %}
     {% if "audit.view" in user.privileges %}
     <a href="{% url 'audit_log' %}"{% if "/audit/" in request.path %} aria-current="page"{% endif %}>Audit log</a>

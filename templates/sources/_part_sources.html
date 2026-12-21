@@ -1,0 +1,18 @@
+<h2>Manufacturer parts</h2>
+<div class="scroll"><table>
+  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Status</th><th>Approval</th><th>Restriction</th><th></th></tr></thead>
+  <tbody>
+  {% for link, may_decide in sources %}{% with item=link.manufacturer_part %}
+  <tr><td><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a></td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td>{{ link.get_state_display }}</td><td>{{ link.restriction }}</td>
+    <td>{% if link.state == "proposed" and may_decide or link.state == "approved" and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="part" %}{% endif %}</td></tr>
+  {% endwith %}{% empty %}<tr><td colspan="6">No MPN is listed for this part.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if "source.draft" in user.privileges %}
+<form method="post" action="{% url 'part_add_source' part.kpn %}" class="decide add">{% csrf_token %}
+  <input type="text" name="mpn" required aria-label="MPN" placeholder="MPN">
+  <input type="text" name="restriction" maxlength="300" aria-label="Restriction" placeholder="Restriction (optional)">
+  <button class="quiet">Propose MPN</button>
+</form>
+{% endif %}

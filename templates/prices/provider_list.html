@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Price providers{% endblock %}
+{% block content %}
+<h1>Price providers</h1>
+<p class="muted">Prices are kept for a limited time and then deleted. They never become part of an MPN.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Provider</th><th>Keep prices for</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for provider, connected in rows %}
+  <tr><td><a href="{% url 'provider_edit' provider.code %}">{{ provider }}</a></td><td>{{ provider.cache_hours }} hour{{ provider.cache_hours|pluralize }}</td><td>{% if not connected %}Not connected yet{% elif provider.enabled %}In use{% else %}Turned off{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="3">There are no providers.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

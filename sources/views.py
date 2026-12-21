@@ -1,0 +1,217 @@
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from accounts.privileges import Privilege
+from accounts.views import needs
+from parts.models import Part
+from parts.views import fill, read_version
+from prices.services import get_prices
+from sources import services
+from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
+from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Status, match_key
+
+State = ApprovedSource.State
+
+
+@needs(Privilege.PART_VIEW)
+def mpn_list(request):
+    query = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    items = ManufacturerPart.objects.select_related("manufacturer").annotate(
+        used=Count("uses", filter=Q(uses__state=State.APPROVED))
+    )
+    if query:
+        found = Q(description__icontains=query) | Q(manufacturer__names__name__icontains=query)
+        if key := match_key(query):
+            found |= Q(key__contains=key)
+        items = items.filter(pk__in=ManufacturerPart.objects.filter(found).values("pk"))
+    if status == "due":
+        items = services.check_due(items)
+    elif status in Status.values:
+        items = items.filter(status=status)
+    context = {
+        "page": Paginator(items.order_by("mpn", "manufacturer__name"), 50).get_page(
+            request.GET.get("page")
+        ),
+        "query": query,
+        "status": status,
+        "statuses": Status.choices,
+    }
+    return render(request, "sources/mpn_list.html", context)
+
+
+def _save_mpn(request, form, action):
+    """Save, or return the doubts the user has to confirm."""
+    doubts = []
+
+    def run(data):
+        try:
+            return action({**data, "confirmed": "confirm" in request.POST})
+        except services.NeedsConfirmation as error:
+            doubts.extend(error.messages)
+            return None
+
+    return fill(request, form, run), doubts
+
+
+@needs(Privilege.SOURCE_DRAFT)
+def mpn_new(request):
+    form = MpnForm(request.POST or None)
+    item, doubts = _save_mpn(request, form, lambda data: services.create_mpn(request.user, **data))
+    if item:
+        messages.success(request, f"{item} was created. Set its status next.")
+        return redirect("mpn_detail", pk=item.pk)
+    context = {"form": form, "doubts": doubts, "manufacturers": Manufacturer.objects.all()}
+    return render(request, "sources/mpn_form.html", context)
+
+
+@needs(Privilege.SOURCE_DRAFT)
+def mpn_edit(request, pk):
+    item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
+    label = str(item)
+    version = read_version(request) if request.method == "POST" else item.version
+    form = MpnForm(
+        request.POST or None, instance=item, initial={"manufacturer": item.manufacturer.name}
+    )
+    saved, doubts = _save_mpn(
+        request, form, lambda data: services.update_mpn(request.user, item, version, **data)
+    )
+    if saved:
+        messages.success(request, "The details were saved.")
+        return redirect("mpn_detail", pk=pk)
+    context = {
+        "form": form,
+        "doubts": doubts,
+        "label": label,
+        "pk": pk,
+        "version": version,
+        "manufacturers": Manufacturer.objects.all(),
+    }
+    return render(request, "sources/mpn_form.html", context)
+
+
+@needs(Privilege.PART_VIEW)
+def mpn_detail(request, pk):
+    item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
+    user = request.user
+    task = request.POST.get("task") if request.method == "POST" else None
+    status_form = StatusForm(
+        request.POST if task == "status" else None,
+        initial={"status": item.status, "last_buy_date": item.last_buy_date},
+    )
+    use_form = UseForm(request.POST if task == "use" else None)
+    if task == "status" and fill(
+        request, status_form, lambda data: services.set_status(user, item, **data)
+    ):
+        messages.success(request, "The status was saved.")
+        return redirect("mpn_detail", pk=pk)
+    if task == "use" and (
+        links := fill(
+            request,
+            use_form,
+            lambda data: services.propose_for_parts(user, item, data.pop("kpns"), **data),
+        )
+    ):
+        messages.success(request, f"Proposed for {', '.join(x.part.kpn for x in links)}.")
+        return redirect("mpn_detail", pk=pk)
+    uses = item.uses.select_related("part__current", "proposed_by", "decided_by")
+    context = {
+        "item": item,
+        "status_form": status_form,
+        "use_form": use_form,
+        "uses": [(link, services.may_decide(user, link)) for link in uses],
+        "history": item.status_history.select_related("by"),
+        "prices": get_prices(user, item, fetch=task == "prices"),
+        "State": State,
+    }
+    return render(request, "sources/mpn_detail.html", context)
+
+
+@require_POST
+@needs(Privilege.SOURCE_DRAFT)
+def part_add_source(request, kpn):
+    """Propose an MPN from the page of a KPN."""
+    part = get_object_or_404(Part, kpn=kpn)
+    found = ManufacturerPart.objects.filter(key=match_key(request.POST.get("mpn", "")))
+    exact = found.filter(mpn=request.POST.get("mpn", "").strip())
+    found = exact if exact.count() == 1 else found
+    if found.count() != 1:
+        text = (
+            "Several MPNs match. Open the right one and add the part number there."
+            if found
+            else "This MPN does not exist yet. Create it on the MPN page first."
+        )
+        messages.error(request, text)
+        return redirect("part_detail", kpn=kpn)
+    try:
+        link = services.propose_source(
+            request.user, part, found[0], restriction=request.POST.get("restriction", "")
+        )
+        messages.success(request, f"{link.manufacturer_part} was proposed.")
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return redirect("part_detail", kpn=kpn)
+
+
+@require_POST
+@needs(Privilege.SOURCE_APPROVE)
+def source_action(request, pk, action):
+    link = get_object_or_404(ApprovedSource.objects.select_related("part"), pk=pk)
+    actions = {
+        "approve": (services.approve_source, "approved"),
+        "reject": (services.reject_source, "rejected"),
+        "remove": (services.remove_source, "removed"),
+    }
+    if action not in actions:
+        raise Http404
+    run, result = actions[action]
+    try:
+        link = run(request.user, link, note=request.POST.get("note", ""))
+        messages.success(request, f"{link} was {result}.")
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    back = {
+        "part": ("part_detail", link.part.kpn),
+        "mpn": ("mpn_detail", link.manufacturer_part_id),
+    }
+    name, target = back.get(request.POST.get("back"), ("sourcing", None))
+    return redirect(name, target) if target else redirect(name)
+
+
+@needs(Privilege.PART_VIEW)
+def sourcing(request):
+    waiting = ApprovedSource.objects.filter(state=State.PROPOSED).select_related(
+        "part__current", "manufacturer_part__manufacturer", "proposed_by"
+    )
+    context = {
+        "waiting": [(link, services.may_decide(request.user, link)) for link in waiting],
+        "risks": Paginator(services.parts_at_risk(), 50).get_page(request.GET.get("page")),
+        "due": services.check_due(ManufacturerPart.objects.all()).count(),
+    }
+    return render(request, "sources/sourcing.html", context)
+
+
+@needs(Privilege.PART_VIEW)
+def manufacturer_list(request):
+    items = (
+        Manufacturer.objects.prefetch_related("names")
+        .annotate(size=Count("parts"))
+        .order_by("name")
+    )
+    page = Paginator(items, 50).get_page(request.GET.get("page"))
+    return render(request, "sources/manufacturer_list.html", {"page": page})
+
+
+@needs(Privilege.SOURCE_DRAFT)
+def manufacturer_edit(request, pk):
+    item = get_object_or_404(Manufacturer, pk=pk)
+    form = ManufacturerForm(request.POST or None, initial={"name": item.name})
+    if fill(request, form, lambda data: services.update_manufacturer(request.user, item, **data)):
+        messages.success(request, "The manufacturer was saved.")
+        return redirect("manufacturer_list")
+    return render(request, "sources/manufacturer_edit.html", {"form": form, "item": item})

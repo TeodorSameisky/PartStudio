@@ -11,6 +11,8 @@ from accounts.views import needs
 from parts import services
 from parts.forms import CategoryForm, ContentForm, ExistingPartForm, NewPartForm, ReservationForm
 from parts.models import Category, NumberReservation, Part, PartRevision
+from sources.models import ApprovedSource
+from sources.services import may_decide as may_decide_source
 
 State = PartRevision.State
 
@@ -48,7 +50,7 @@ def part_list(request):
     return render(request, "parts/part_list.html", context)
 
 
-def _fill(request, form, action):
+def fill(request, form, action):
     """Run a service call for a valid form. Errors return to the form."""
     if request.method != "POST" or not form.is_valid():
         return None
@@ -66,7 +68,7 @@ def _fill(request, form, action):
 @needs(Privilege.PART_DRAFT)
 def part_new(request):
     form = NewPartForm(request.POST or None, initial={"category": request.GET.get("category")})
-    part = _fill(
+    part = fill(
         request, form, lambda data: services.create_part(request.user, data.pop("category"), **data)
     )
     if part:
@@ -78,7 +80,7 @@ def part_new(request):
 @needs(Privilege.IMPORT_RUN)
 def part_existing(request):
     form = ExistingPartForm(request.POST or None)
-    part = _fill(
+    part = fill(
         request,
         form,
         lambda data: services.create_existing_part(request.user, data.pop("kpn"), **data),
@@ -95,12 +97,16 @@ def part_detail(request, kpn):
     part = get_object_or_404(Part.objects.select_related("category", "current"), kpn=kpn)
     revisions = list(part.revisions.select_related("decided_by").prefetch_related("editors"))
     open_revision = next((r for r in revisions if r.is_open), None)
+    sources = part.sources.filter(state__in=ApprovedSource.OPEN).select_related(
+        "manufacturer_part__manufacturer"
+    )
     context = {
         "part": part,
         "revisions": revisions,
         "open": open_revision,
         "may_decide": bool(open_revision) and services.may_decide(request.user, open_revision),
         "State": State,
+        "sources": [(link, may_decide_source(request.user, link)) for link in sources],
     }
     return render(request, "parts/part_detail.html", context)
 
@@ -111,9 +117,9 @@ def draft_edit(request, pk):
     if revision.state != State.DRAFT:
         messages.error(request, "Only a draft can be edited.")
         return redirect("part_detail", kpn=revision.part.kpn)
-    version = _version(request) if request.method == "POST" else revision.version
+    version = read_version(request) if request.method == "POST" else revision.version
     form = ContentForm(request.POST or None, instance=revision)
-    saved = _fill(
+    saved = fill(
         request,
         form,
         lambda data: services.edit_draft(request.user, revision, version, **data),
@@ -125,7 +131,7 @@ def draft_edit(request, pk):
     return render(request, "parts/draft_edit.html", context)
 
 
-def _version(request):
+def read_version(request):
     try:
         return int(request.POST["version"])
     except (KeyError, ValueError) as error:
@@ -137,7 +143,7 @@ def _version(request):
 def revision_action(request, pk, action):
     """Submit, withdraw, approve or return. The service checks who may do it."""
     revision = get_object_or_404(PartRevision.objects.select_related("part"), pk=pk)
-    version, note = _version(request), request.POST.get("note", "")
+    version, note = read_version(request), request.POST.get("note", "")
     user = request.user
     actions = {
         "submit": (lambda: services.submit(user, revision, version), "sent for approval"),
@@ -178,7 +184,8 @@ def revision_start(request, kpn):
 
 @needs(Privilege.PART_VIEW)
 def category_list(request):
-    categories = Category.objects.annotate(size=Count("parts")).prefetch_related("reservations")
+    categories = Category.objects.annotate(size=Count("parts")).order_by("code")
+    categories = categories.prefetch_related("reservations")
     rows = [
         (item, services.format_kpn(item.code, services.next_free_number(item)))
         for item in categories
@@ -189,7 +196,7 @@ def category_list(request):
 @needs(Privilege.CATEGORY_MANAGE)
 def category_new(request):
     form = CategoryForm(request.POST or None)
-    saved = _fill(request, form, lambda data: services.create_category(request.user, **data))
+    saved = fill(request, form, lambda data: services.create_category(request.user, **data))
     if saved:
         messages.success(request, f"Category {saved} was created.")
         return redirect("category_detail", code=saved.code)
@@ -204,12 +211,12 @@ def category_detail(request, code):
     form = CategoryForm(request.POST if editing else None, instance=category)
     reservation_form = ReservationForm(request.POST if reserving else None)
     user = request.user
-    if editing and _fill(
+    if editing and fill(
         request, form, lambda data: services.update_category(user, category, **data)
     ):
         messages.success(request, "The category was saved.")
         return redirect("category_detail", code=code)
-    if reserving and _fill(
+    if reserving and fill(
         request, reservation_form, lambda data: services.reserve_numbers(user, category, **data)
     ):
         messages.success(request, "The numbers were reserved.")

@@ -64,3 +64,9 @@ dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 .was { color: var(--muted); display: block; font-size: .9rem; }
 .panel dl + form { margin-top: 1rem; }
+input[type=url], input[type=date] { width: 100%; padding: .5rem .6rem; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+.warn { color: var(--danger); font-weight: 550; }
+.decide { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.decide input[type=text] { flex: 1 1 9rem; width: auto; min-width: 0; }
+.add { max-width: 44rem; margin-top: .75rem; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 2rem; }

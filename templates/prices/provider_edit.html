@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ provider }}{% endblock %}
+{% block content %}
+<h1>{{ provider }}</h1>
+{% if not connected %}<p class="message">PartStudio cannot ask this provider yet. You can already choose the settings.</p>{% endif %}
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "parts/_field.html" with field=form.cache_hours %}
+  <label class="check">{{ form.enabled }} Ask this provider for prices</label>
+  <div class="actions"><button>Save provider</button><a href="{% url 'provider_list' %}">Cancel</a></div>
+</form>
+{% endblock %}

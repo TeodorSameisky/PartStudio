@@ -12,14 +12,15 @@ class Privilege(models.TextChoices):
     CAD_DOWNLOAD = "cad.download", "Download CAD files"
     CAD_DRAFT = "cad.draft", "Create and edit CAD drafts"
     CAD_APPROVE = "cad.approve", "Approve CAD data"
-    SOURCE_DRAFT = "source.draft", "Propose manufacturer parts"
-    SOURCE_APPROVE = "source.approve", "Approve manufacturer parts"
+    SOURCE_DRAFT = "source.draft", "Maintain MPNs and propose them for parts"
+    SOURCE_APPROVE = "source.approve", "Approve MPNs for parts"
     PARITY_VIEW = "parity.view", "View library parity"
     PARITY_VERIFY = "parity.verify", "Verify library parity"
     IMPORT_RUN = "import.run", "Import libraries and enter existing part numbers"
     EXPORT_RUN = "export.run", "Export data"
     KPN_MANAGE = "kpn.manage", "Reserve part numbers"
     CATEGORY_MANAGE = "category.manage", "Manage categories and parameters"
+    PRICE_MANAGE = "price.manage", "Configure price providers"
     USER_MANAGE = "user.manage", "Manage users and roles (can grant any privilege)"
     AUDIT_VIEW = "audit.view", "View the audit log"
 
@@ -27,12 +28,13 @@ class Privilege(models.TextChoices):
 AREAS = {
     "part": "Parts",
     "cad": "CAD data",
-    "source": "Approved manufacturers",
+    "source": "Manufacturer parts",
     "parity": "Parity",
     "import": "Import and export",
     "export": "Import and export",
     "kpn": "Administration",
     "category": "Administration",
+    "price": "Administration",
     "user": "Administration",
     "audit": "Administration",
 }

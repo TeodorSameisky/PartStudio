@@ -67,6 +67,16 @@ The superuser is the emergency administrator. Keep its password in a password ma
 3. Use your own account from then on.
 4. Create your categories. For each one with existing parts, reserve their number range before anyone creates new parts.
 
+### Expired prices
+
+Once a distributor is connected, add a scheduled task in Coolify for the `web` container, every hour:
+
+```sh
+python manage.py delete_expired_prices
+```
+
+Expired prices are never shown, and any visit to an MPN page also deletes them. The task covers quiet times.
+
 ## 6. Backups
 
 All services share one server, so both backups must leave it.

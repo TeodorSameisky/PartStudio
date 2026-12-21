@@ -1,0 +1,280 @@
+from datetime import date, timedelta
+
+import pytest
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import DatabaseError, connection, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from parts.models import Category
+from parts.services import Outdated, create_part
+from sources import services
+from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Status
+
+State = ApprovedSource.State
+
+
+@pytest.fixture
+def ada(make_user):
+    return make_user("ada", "part.view", "part.draft", "source.draft")
+
+
+@pytest.fixture
+def ben(make_user):
+    return make_user("ben", "part.view", "source.draft", "source.approve")
+
+
+@pytest.fixture
+def parts(ada):
+    category = Category.objects.create(code="1102", name="Resistors")
+    return [create_part(ada, category, description=f"Resistor {n}") for n in range(3)]
+
+
+def mpn(actor, number="CRCW0603", manufacturer="Vishay", **fields):
+    return services.create_mpn(
+        actor, manufacturer=manufacturer, mpn=number, confirmed=True, **fields
+    )
+
+
+def approved(ada, ben, part, item):
+    return services.approve_source(ben, services.propose_source(ada, part, item))
+
+
+def status(actor, item, value, **fields):
+    return services.set_status(actor, item, status=value, source="Website", **fields)
+
+
+# --- Manufacturers and MPNs
+
+
+def test_new_manufacturer_needs_confirmation(ada):
+    with pytest.raises(services.NeedsConfirmation, match="new manufacturer"):
+        services.create_mpn(ada, manufacturer="Vishay", mpn="CRCW0603")
+    assert not Manufacturer.objects.exists()
+    mpn(ada)
+    services.create_mpn(ada, manufacturer=" VISHAY ", mpn="OTHER-1")
+    assert Manufacturer.objects.count() == 1
+
+
+def test_similar_mpn_needs_confirmation_and_same_is_refused(ada):
+    mpn(ada, "LM358-N")
+    with pytest.raises(services.NeedsConfirmation, match="looks similar"):
+        services.create_mpn(ada, manufacturer="Vishay", mpn="lm358n")
+    with pytest.raises(ValidationError, match="already exists"):
+        mpn(ada, "LM358-N")
+    mpn(ada, "LM358-N", "Texas Instruments")
+    assert ManufacturerPart.objects.count() == 2
+
+
+@pytest.mark.parametrize("fields", [{"number": "--"}, {"number": " "}, {"manufacturer": "?"}])
+def test_empty_names_are_refused(ada, fields):
+    with pytest.raises(ValidationError):
+        mpn(ada, **fields)
+    assert not ManufacturerPart.objects.exists()
+
+
+def test_other_spellings_find_the_manufacturer(ada):
+    item = mpn(ada, manufacturer="Texas Instruments")
+    maker = services.update_manufacturer(ada, item.manufacturer, name="TI", other_name="National")
+    for name in ("Texas-Instruments", "ti", "NATIONAL"):
+        assert services.find_manufacturer(name) == maker
+    other = mpn(ada, manufacturer="Onsemi").manufacturer
+    with pytest.raises(ValidationError, match="already means TI"):
+        services.update_manufacturer(ada, other, name="Onsemi", other_name="National")
+
+
+def test_linked_mpn_keeps_its_identity(ada, parts):
+    item = mpn(ada)
+    fields = {"manufacturer": "Vishay", "datasheet_url": "", "notes": ""}
+    item = services.update_mpn(ada, item, 1, mpn="CRCW0402", description="a", **fields)
+    services.propose_source(ada, parts[0], item)
+    with pytest.raises(ValidationError, match="fixed"):
+        services.update_mpn(ada, item, 2, mpn="CRCW0805", description="a", **fields)
+    services.update_mpn(ada, item, 2, mpn="CRCW0402", description="b", **fields)
+    with pytest.raises(Outdated):
+        services.update_mpn(ada, item, 2, mpn="CRCW0402", description="c", **fields)
+
+
+# --- Status
+
+
+def test_status_is_recorded_with_history(ada):
+    item = status(ada, mpn(ada), Status.ACTIVE)
+    item = status(ada, item, Status.LAST_BUY, last_buy_date=date(2027, 6, 1))
+    assert (item.status, item.last_buy_date) == ("last_buy", date(2027, 6, 1))
+    assert [entry.status for entry in item.status_history.all()] == ["last_buy", "active"]
+    assert status(ada, item, Status.OBSOLETE).last_buy_date is None
+    assert AuditEvent.objects.filter(action="mpn.status").count() == 3
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"status": "last_buy", "source": "x"},
+        {"status": "active", "source": " "},
+        {"status": "odd", "source": "x"},
+    ],
+)
+def test_incomplete_status_is_refused(ada, fields):
+    item = mpn(ada)
+    with pytest.raises(ValidationError):
+        services.set_status(ada, item, **fields)
+
+
+def test_status_check_becomes_due(ada):
+    never, fresh, old, gone = (mpn(ada, f"A{n}") for n in range(4))
+    for item in (fresh, old):
+        status(ada, item, Status.ACTIVE)
+    status(ada, gone, Status.OBSOLETE)
+    long_ago = timezone.now() - timedelta(days=400)
+    ManufacturerPart.objects.filter(pk__in=[old.pk, gone.pk]).update(checked_at=long_ago)
+    assert set(services.check_due(ManufacturerPart.objects.all())) == {never, old}
+
+
+# --- Approval for a KPN
+
+
+def test_status_change_reaches_every_part_without_a_revision(client, ada, ben, parts):
+    item = mpn(ada)
+    for part in parts[:2]:
+        approved(ada, ben, part, item)
+    status(ada, item, Status.OBSOLETE)
+    client.force_login(ada)
+    for part in parts[:2]:
+        assert "Obsolete" in client.get(f"/parts/{part.kpn}/").content.decode()
+        assert part.revisions.count() == 1
+
+
+def test_nobody_approves_their_own_proposal(ada, ben, parts, settings):
+    link = services.propose_source(ben, parts[0], mpn(ada))
+    with pytest.raises(PermissionDenied):
+        services.approve_source(ben, link)
+    with pytest.raises(PermissionDenied):
+        services.approve_source(ada, link)
+    settings.ALLOW_SELF_APPROVAL = True
+    assert services.approve_source(ben, link).state == State.APPROVED
+
+
+def test_link_can_be_removed_and_proposed_again(ada, ben, parts):
+    item = mpn(ada)
+    link = approved(ada, ben, parts[0], item)
+    with pytest.raises(ValidationError, match="already listed"):
+        services.propose_source(ada, parts[0], item)
+    with pytest.raises(ValidationError, match="why"):
+        services.remove_source(ben, link, note=" ")
+    services.remove_source(ben, link, note="Solder problems")
+    with pytest.raises(Outdated):
+        services.remove_source(ben, link, note="Again")
+    again = services.propose_source(ada, parts[0], item)
+    services.reject_source(ben, again, note="No")
+    assert parts[0].sources.count() == 2
+
+
+def test_several_parts_at_once_are_all_or_nothing(ada, parts):
+    item = mpn(ada)
+    with pytest.raises(ValidationError, match="1102-999"):
+        services.propose_for_parts(ada, item, ["1102-001", "1102-999"])
+    assert not ApprovedSource.objects.exists()
+    assert len(services.propose_for_parts(ada, item, ["1102-001", "1102-002", "1102-001"])) == 2
+
+
+def test_parts_without_an_active_mpn_come_first(ada, ben, parts):
+    good, ending, waiting = mpn(ada, "GOOD"), mpn(ada, "ENDING"), mpn(ada, "WAITING")
+    status(ada, good, Status.ACTIVE)
+    status(ada, waiting, Status.ACTIVE)
+    status(ada, ending, Status.NRND)
+    approved(ada, ben, parts[0], good)
+    approved(ada, ben, parts[0], ending)
+    approved(ada, ben, parts[1], ending)
+    services.propose_source(ada, parts[1], waiting)  # not approved, so it does not help yet
+    approved(ada, ben, parts[2], good)
+    result = [(part.kpn, part.active, part.ending) for part in services.parts_at_risk()]
+    assert result == [("1102-002", 0, 1), ("1102-001", 1, 1)]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE sources_statusrecord SET source = 'x'",
+        "DELETE FROM sources_statusrecord",
+        "DELETE FROM sources_approvedsource",
+        "UPDATE sources_approvedsource SET state = 'approved'",
+    ],
+)
+def test_database_keeps_history(ada, ben, parts, sql):
+    item = status(ada, mpn(ada), Status.ACTIVE)
+    services.reject_source(ben, services.propose_source(ada, parts[0], item), note="No")
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(sql)
+
+
+# --- Pages
+
+
+def test_whole_path_through_the_pages(client, ada, ben, parts):
+    client.force_login(ada)
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603"}
+    doubtful = client.post(reverse("mpn_new"), data)
+    assert "new manufacturer" in doubtful.content.decode()
+    page = client.post(reverse("mpn_new"), {**data, "confirm": "on"})["Location"]
+    checked = {"task": "status", "status": "active", "source": "https://example.com/x"}
+    assert client.post(page, checked).status_code == 302
+    client.post(page, {"task": "use", "kpns": "1102-001, 1102-002"})
+    added = client.post("/parts/1102-003/mpns/", {"mpn": "crcw-0603"}, follow=True)
+    assert "was proposed" in added.content.decode()
+
+    client.force_login(ben)
+    assert "1102-003" in client.get(reverse("sourcing")).content.decode()
+    for link in ApprovedSource.objects.all():
+        url = reverse("source_action", args=[link.pk, "approve"])
+        assert client.post(url, {"back": "part"})["Location"] == f"/parts/{link.part.kpn}/"
+    assert "3 parts" in client.get(reverse("mpn_list"), {"q": "vishay"}).content.decode()
+
+
+def test_bad_input_on_the_mpn_page(client, ada, parts):
+    client.force_login(ada)
+    page = reverse("mpn_detail", args=[mpn(ada).pk])
+    late = client.post(page, {"task": "status", "status": "last_buy", "source": "x"})
+    assert "last order date" in late.content.decode()
+    assert "Not found" in client.post(page, {"task": "use", "kpns": "9999-001"}).content.decode()
+    evil = client.post(
+        reverse("mpn_new"),
+        {"manufacturer": "Vishay", "mpn": "X1", "datasheet_url": "javascript:alert(1)"},
+    )
+    assert "Enter a valid URL" in evil.content.decode()
+
+
+def test_edit_page_warns_about_outdated_input(client, ada):
+    item = mpn(ada)
+    client.force_login(ada)
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "description": "mine"}
+    url = reverse("mpn_edit", args=[item.pk])
+    assert client.post(url, {**data, "version": 1}).status_code == 302
+    assert "Someone changed this" in client.post(url, {**data, "version": 1}).content.decode()
+
+
+def test_viewer_only_reads(client, make_user, ada, parts):
+    item = mpn(ada)
+    link = services.propose_source(ada, parts[0], item)
+    page = reverse("mpn_detail", args=[item.pk])
+    client.force_login(make_user("viewer", "part.view"))
+    for url in (page, "/mpns/", "/sourcing/", "/manufacturers/", "/parts/1102-001/"):
+        assert client.get(url).status_code == 200
+    status_check = {"task": "status", "status": "active", "source": "x"}
+    assert client.post(page, status_check).status_code == 403
+    assert client.post(page, {"task": "use", "kpns": "1102-002"}).status_code == 403
+    assert client.post(reverse("source_action", args=[link.pk, "approve"])).status_code == 403
+    assert client.get("/mpns/new/").status_code == 403
+    client.force_login(make_user("nobody"))
+    assert client.get(page).status_code == 403
+
+
+def test_lists_are_sorted(client, ada):
+    for number in ("B2", "C3", "A1"):
+        mpn(ada, number, f"Maker {number}")
+        Category.objects.create(code=f"110{number[1]}", name=number)
+    client.force_login(ada)
+    for url in ("/mpns/", "/manufacturers/", "/categories/"):
+        text = client.get(url).content.decode()
+        assert text.index("A1") < text.index("B2") < text.index("C3"), url

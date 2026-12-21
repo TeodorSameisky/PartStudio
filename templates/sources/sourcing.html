@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Sourcing{% endblock %}
+{% block content %}
+<h1>Sourcing</h1>
+{% if due %}<p>{{ due }} MPN{{ due|pluralize:" needs,s need" }} a status check. <a href="{% url 'mpn_list' %}?status=due">Show them</a></p>{% endif %}
+<h2>Parts with discontinued MPNs</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Part number</th><th>Description</th><th>Active MPNs</th><th>Being discontinued</th></tr></thead>
+  <tbody>
+  {% for part in risks %}
+  <tr><td class="kpn"><a href="{% url 'part_detail' part.kpn %}">{{ part.kpn }}</a></td><td>{{ part.current.description }}</td><td>{% if part.active %}{{ part.active }}{% else %}<span class="warn">None left</span>{% endif %}</td><td>{{ part.ending }}</td></tr>
+  {% empty %}<tr><td colspan="4">No approved MPN is being discontinued.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "accounts/_pages.html" with page=risks %}
+<h2>Waiting for approval</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Part number</th><th>MPN</th><th>Status</th><th>Proposed by</th><th></th></tr></thead>
+  <tbody>
+  {% for link, may_decide in waiting %}
+  <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> <span class="was">{{ link.part.current.description }}</span></td><td><a href="{% url 'mpn_detail' link.manufacturer_part.pk %}">{{ link.manufacturer_part }}</a>{% if link.restriction %} <span class="was">{{ link.restriction }}</span>{% endif %}</td><td>{% include "sources/_status.html" with item=link.manufacturer_part %}</td><td>{{ link.proposed_by }}</td><td>{% if may_decide %}{% include "sources/_decide.html" with back="" %}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5">Nothing is waiting.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

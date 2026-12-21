@@ -5,7 +5,7 @@ A component library that is independent of any single EDA tool. One internal par
 - [Foundation](docs/foundation.md): goals, data model and milestones
 - [Deployment](docs/deployment.md): Coolify, Authentik, RustFS, backup and restore
 
-Current state: milestone 2 in progress. Sign-in, configurable roles, the audit log, file storage, part numbering and part approval work. CAD data comes next.
+Current state: milestone 2 in progress. Sign-in, configurable roles, the audit log, file storage, part numbering, part approval and manufacturer parts work. The price cache is ready, but no distributor is connected. CAD data comes next.
 
 ## Local development
 
@@ -40,5 +40,7 @@ Storage tests for RustFS and Azure are skipped unless the `TEST_*` variables in 
 | `audit` | Append-only record of changes |
 | `files` | Files in object storage, each stored once |
 | `parts` | Categories, part numbers, parts and their approval |
+| `sources` | Manufacturers, MPNs, their status and approval for a part |
+| `prices` | Price providers and the temporary price cache |
 
 Rules live in each app's `services.py`. Pages, and later the API and MCP, call those functions and never change data directly.

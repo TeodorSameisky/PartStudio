@@ -1,0 +1,10 @@
+<form method="post" class="decide">{% csrf_token %}
+  <input type="hidden" name="back" value="{{ back }}">
+  <input type="text" name="note" maxlength="300" aria-label="Note for {{ link }}" placeholder="Note">
+  {% if link.state == "proposed" %}
+  <button formaction="{% url 'source_action' link.pk 'approve' %}">Approve</button>
+  <button class="quiet" formaction="{% url 'source_action' link.pk 'reject' %}">Reject</button>
+  {% else %}
+  <button class="danger" formaction="{% url 'source_action' link.pk 'remove' %}">Remove</button>
+  {% endif %}
+</form>

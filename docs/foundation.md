@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 7, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts and approval; CAD sets are next.
+Status: revision 8, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts, approval and MPNs; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -126,8 +126,11 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `part` | KPN (unique, never reused), category (fixed), current approved revision |
 | `part_revision` | description, notes, state, reason for the change; immutable once approved |
 | `parameter_definition`, `parameter_value` | typed values with units, plus the value as entered |
-| `manufacturer`, `manufacturer_alias`, `manufacturer_part` | exact MPN, unique per manufacturer |
-| `approved_part` | KPN to MPN, status, restriction |
+| `manufacturer`, `manufacturer_name` | main name and every known spelling |
+| `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, current status |
+| `status_record` | each status check: status, last order date, source, who; cannot be changed |
+| `approved_source` | KPN to MPN, approval, restriction |
+| `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
 | `import_batch`, `import_row` | source file, raw values, match result, decision |
 | `audit_event` | who, what, when, old and new; append-only |
 
@@ -143,7 +146,18 @@ A KPN is the category code and a running number: `1102-001`. After 999 the numbe
 - A range cannot be reserved if a number in it is already in use, so reserve ranges **before** creating new parts.
 - The number and category of a part never change. A part in the wrong category is replaced by a new one.
 
-### 4.5 Rules the database enforces
+### 4.5 Manufacturer parts and prices
+
+Two questions stay separate. The **MPN status** (can we still buy it?) exists once and shows on every KPN using the MPN. The **approval** (may we use it for this part?) belongs to one KPN.
+
+- Status values: unknown, preliminary, active, not recommended for new designs, last time buy, obsolete. People set them by hand, with a source. A change counts at once and creates no part revision.
+- An MPN is proposed for a KPN and approved by someone else.
+- The Sourcing page lists parts with a discontinued MPN. Parts with no active approved MPN left come first.
+- A status check is due after a year.
+- Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
+- An administrator sets the cache time for each distributor. The default is 24 hours. DigiKey's agreement forbids building a database from its data and names no cache time, so confirm longer times with each distributor.
+
+### 4.6 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.
@@ -206,7 +220,7 @@ Privileges are a fixed list in the code, because each one guards a specific acti
 | Approved manufacturers | `source.draft`, `source.approve` |
 | Parity | `parity.view`, `parity.verify` |
 | Import and export | `import.run`, `export.run` |
-| Administration | `kpn.manage`, `category.manage`, `user.manage`, `audit.view` |
+| Administration | `kpn.manage`, `category.manage`, `price.manage`, `user.manage`, `audit.view` |
 
 Suggested starting roles: Viewer, Engineer, Librarian, Approver, Administrator. Whether people may approve their own work is a setting, off by default.
 
@@ -299,7 +313,7 @@ Nothing Azure-specific is built beyond the tested storage backend until a move i
 | 6 | **First EDA connection** | An engineer places a part from the current tool |
 | 7 | **Second EDA connection** | The same KPN can be placed in the new tool |
 
-BOMs, supplier data, change notices and webhooks come later.
+BOMs, supplier offers beyond prices, change notices and webhooks come later.
 
 ## 10. Still needed
 
@@ -308,6 +322,7 @@ BOMs, supplier data, change notices and webhooks come later.
 | Do all existing numbers follow the `1102-001` format? | Milestone 4 |
 | Is Authentik already running, and at which address? | Milestone 1 |
 | Which address will PartStudio use? | Milestone 1 |
+| Which distributor comes first, and who creates its API key? | Prices are connected |
 | Which external location receives the backups? | Real data is entered |
 | Which PADS product and version, and can you supply a small ASCII library export? | Milestone 4 |
 

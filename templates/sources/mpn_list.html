@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}MPNs{% endblock %}
+{% block content %}
+<div class="head"><h1>Manufacturer parts</h1>
+  <div class="actions flush"><a href="{% url 'manufacturer_list' %}">Manufacturers</a>
+  {% if "source.draft" in user.privileges %}<a class="button" href="{% url 'mpn_new' %}">Create MPN</a>{% endif %}</div>
+</div>
+<form class="search" role="search">
+  <input type="search" name="q" value="{{ query }}" aria-label="Search MPNs" placeholder="MPN, manufacturer or description">
+  <select name="status" aria-label="Status"><option value="">Any status</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}<option value="due"{% if status == "due" %} selected{% endif %}>Status check due</option></select>
+  <button class="quiet">Search</button>
+</form>
+<div class="scroll"><table>
+  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>Last checked</th><th>Used by</th></tr></thead>
+  <tbody>
+  {% for item in page %}
+  <tr><td><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a></td><td>{{ item.manufacturer }}</td><td>{{ item.description }}</td><td>{% include "sources/_status.html" %}</td><td class="kpn">{{ item.checked_at|date:"Y-m-d"|default:"Never" }}</td><td>{{ item.used }} part{{ item.used|pluralize }}</td></tr>
+  {% empty %}<tr><td colspan="6">{% if query or status %}No MPNs match this search.{% else %}There are no MPNs yet.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "accounts/_pages.html" %}
+{% endblock %}

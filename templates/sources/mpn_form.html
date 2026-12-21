@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{% if pk %}Edit {{ label }}{% else %}Create MPN{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if pk %}Edit {{ label }}{% else %}Create MPN{% endif %}</h1>
+<form method="post">{% csrf_token %}
+  {% if pk %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+  {{ form.non_field_errors }}
+  {% if doubts %}
+  <div class="message error" role="alert">
+    {% for doubt in doubts %}<p class="flush">{{ doubt }}</p>{% endfor %}
+    <label class="check"><input type="checkbox" name="confirm"> This is correct, save it anyway</label>
+  </div>
+  {% endif %}
+  {% for field in form %}{% include "parts/_field.html" %}{% endfor %}
+  <datalist id="manufacturers">{% for item in manufacturers %}<option value="{{ item.name }}">{% endfor %}</datalist>
+  <div class="actions"><button>{% if pk %}Save details{% else %}Create MPN{% endif %}</button><a href="{% if pk %}{% url 'mpn_detail' pk %}{% else %}{% url 'mpn_list' %}{% endif %}">Cancel</a></div>
+</form>
+{% endblock %}
