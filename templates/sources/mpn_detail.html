@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ item.mpn }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ item.mpn }} <span class="muted">{{ item.manufacturer }}</span></h1>
+<div class="head"><h1>{{ item.mpn }}</h1>
 {% if "source.draft" in user.privileges %}<a href="{% url 'mpn_edit' item.pk %}">Edit details</a>{% endif %}</div>
+<p class="lead muted">{{ item.manufacturer }}</p>
 <dl>
   <dt>Status</dt><dd>{% include "sources/_status.html" %}</dd>
   <dt>Last checked</dt><dd>{{ item.checked_at|date:"Y-m-d"|default:"Never" }}</dd>
@@ -12,12 +13,12 @@
 </dl>
 
 <h2>Used by</h2>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Part number</th><th>Description</th><th>Approval</th><th>Restriction</th><th></th></tr></thead>
   <tbody>
   {% for link, may_decide in uses %}
   <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a></td><td>{{ link.part.current.description }}</td>
-    <td>{{ link.get_state_display }}{% if link.decided_by %} <span class="was">{{ link.decided_at|date:"Y-m-d" }} by {{ link.decided_by }}{% if link.decision_note %}: {{ link.decision_note }}{% endif %}</span>{% else %} <span class="was">Proposed by {{ link.proposed_by }}</span>{% endif %}</td>
+    <td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span>{% if link.decided_by %} <span class="sub">{{ link.decided_at|date:"Y-m-d" }} by {{ link.decided_by }}{% if link.decision_note %}: {{ link.decision_note }}{% endif %}</span>{% else %} <span class="sub">Proposed by {{ link.proposed_by }}</span>{% endif %}</td>
     <td>{{ link.restriction }}</td>
     <td>{% if link.state == State.PROPOSED and may_decide or link.state == State.APPROVED and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="mpn" %}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5">No part uses this MPN yet.</td></tr>
@@ -27,7 +28,7 @@
 
 {% if prices %}
 <div class="head"><h2>Prices</h2><form method="post">{% csrf_token %}<button class="quiet" name="task" value="prices">Get current prices</button></form></div>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Provider</th><th>Order number</th><th>Stock</th><th>Unit price by quantity</th><th>Fetched</th></tr></thead>
   <tbody>
   {% for answer in prices %}
@@ -41,33 +42,29 @@
 </table></div>
 {% endif %}
 
-{% if "source.draft" in user.privileges %}
-<div class="columns">
-<section>
-<h2>Record a status check</h2>
-<form method="post">{% csrf_token %}
-  {{ status_form.non_field_errors }}
-  {% for field in status_form %}{% include "parts/_field.html" %}{% endfor %}
-  <button name="task" value="status">Save status</button>
-</form>
-</section>
-<section>
-<h2>Propose for parts</h2>
-<form method="post">{% csrf_token %}
-  {{ use_form.non_field_errors }}
-  {% for field in use_form %}{% include "parts/_field.html" %}{% endfor %}
-  <button class="quiet" name="task" value="use">Send for approval</button>
-</form>
-</section>
-</div>
-{% endif %}
-
 <h2>Status history</h2>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Checked</th><th>Status</th><th>Source</th><th>By</th></tr></thead>
   <tbody>
   {% for entry in history %}<tr><td class="kpn">{{ entry.at|date:"Y-m-d" }}</td><td>{{ entry.get_status_display }}{% if entry.last_buy_date %} until {{ entry.last_buy_date|date:"Y-m-d" }}{% endif %}</td><td>{{ entry.source|urlize }}</td><td>{{ entry.by }}</td></tr>
   {% empty %}<tr><td colspan="4">The status was never checked.</td></tr>{% endfor %}
   </tbody>
 </table></div>
+
+{% if "source.draft" in user.privileges %}
+<div class="folds">
+<details class="fold"{% if status_form.errors %} open{% endif %}><summary>Record a status check</summary>
+<form method="post">{% csrf_token %}
+  {{ status_form.non_field_errors }}
+  {% for field in status_form %}{% include "parts/_field.html" %}{% endfor %}
+  <button name="task" value="status">Save status</button>
+</form></details>
+<details class="fold"{% if use_form.errors %} open{% endif %}><summary>Propose for parts</summary>
+<form method="post">{% csrf_token %}
+  {{ use_form.non_field_errors }}
+  {% for field in use_form %}{% include "parts/_field.html" %}{% endfor %}
+  <button name="task" value="use">Send for approval</button>
+</form></details>
+</div>
+{% endif %}
 {% endblock %}

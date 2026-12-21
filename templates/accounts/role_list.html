@@ -2,7 +2,7 @@
 {% block title %}Roles{% endblock %}
 {% block content %}
 <div class="head"><h1>Roles</h1><a class="button" href="{% url 'role_new' %}">Create role</a></div>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Role</th><th>Description</th><th>Privileges</th><th>Users</th></tr></thead>
   <tbody>
   {% for role in roles %}

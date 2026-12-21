@@ -4,8 +4,8 @@
 <h1>{% if role %}Role: {{ role }}{% else %}Create role{% endif %}</h1>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}{{ form.privileges.errors }}
-  <div class="field">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
-  <div class="field">{{ form.description.label_tag }}{{ form.description }}{{ form.description.errors }}</div>
+  {% include "parts/_field.html" with field=form.name %}
+  {% include "parts/_field.html" with field=form.description %}
   <h2>Privileges</h2>
   <div class="areas">
   {% for area, privileges in areas.items %}

@@ -2,7 +2,7 @@
 {% block title %}Sign in{% endblock %}
 {% block main_class %}narrow{% endblock %}
 {% block content %}
-<h1>Sign in to PartStudio</h1>
+<h1>PartStudio</h1>
 {% if oidc %}
 <form method="post" action="{{ oidc.url }}">{% csrf_token %}
   {% if redirect_field_value %}<input type="hidden" name="next" value="{{ redirect_field_value }}">{% endif %}

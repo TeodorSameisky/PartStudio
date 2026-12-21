@@ -5,35 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %} · PartStudio</title>
   <link rel="stylesheet" href="{% static 'partstudio.css' %}">
+  <script src="{% static 'partstudio.js' %}" defer></script>
 </head>
-<body>
+<body{% if user.is_authenticated %} class="signed-in"{% endif %}>
 <a class="skip" href="#content">Skip to content</a>
 {% if user.is_authenticated %}
-<header class="bar">
+<header class="top">
   <a class="brand" href="{% url 'home' %}">PartStudio</a>
-  <nav aria-label="Main">
-    {% if "part.view" in user.privileges %}
-    <a href="{% url 'part_list' %}"{% if "/parts/" in request.path %} aria-current="page"{% endif %}>Parts</a>
-    <a href="{% url 'mpn_list' %}"{% if "/mpns/" in request.path or "/manufacturers/" in request.path %} aria-current="page"{% endif %}>MPNs</a>
-    <a href="{% url 'sourcing' %}"{% if "/sourcing/" in request.path %} aria-current="page"{% endif %}>Sourcing</a>
-    <a href="{% url 'category_list' %}"{% if "/categories/" in request.path %} aria-current="page"{% endif %}>Categories</a>
-    {% endif %}
+  <button class="quiet" type="button" popovertarget="menu">Menu</button>
+</header>
+{# Always visible as a sidebar on wide screens, a popover on small ones. #}
+<nav class="side" id="menu" aria-label="Main" popover>
+  <a class="brand" href="{% url 'home' %}">PartStudio</a>
+  {% if "part.view" in user.privileges %}
+  <h2 id="nav-library">Library</h2>
+  <ul aria-labelledby="nav-library">
+      <li><a href="{% url 'part_list' %}"{% if "/parts/" in request.path %} aria-current="page"{% endif %}>Parts</a></li>
+      <li><a href="{% url 'mpn_list' %}"{% if "/mpns/" in request.path or "/manufacturers/" in request.path %} aria-current="page"{% endif %}>MPNs</a></li>
+      <li><a href="{% url 'sourcing' %}"{% if "/sourcing/" in request.path %} aria-current="page"{% endif %}>Sourcing</a></li>
+      <li><a href="{% url 'category_list' %}"{% if "/categories/" in request.path %} aria-current="page"{% endif %}>Categories</a></li>
+  </ul>
+  {% endif %}
+  {% if "user.manage" in user.privileges or "price.manage" in user.privileges or "audit.view" in user.privileges %}
+  <h2 id="nav-admin">Administration</h2>
+  <ul aria-labelledby="nav-admin">
     {% if "user.manage" in user.privileges %}
-    <a href="{% url 'user_list' %}"{% if "/users/" in request.path %} aria-current="page"{% endif %}>Users</a>
-    <a href="{% url 'role_list' %}"{% if "/roles/" in request.path %} aria-current="page"{% endif %}>Roles</a>
-    <a href="{% url 'group_mappings' %}"{% if "/groups/" in request.path %} aria-current="page"{% endif %}>Groups</a>
+      <li><a href="{% url 'user_list' %}"{% if "/users/" in request.path %} aria-current="page"{% endif %}>Users</a></li>
+      <li><a href="{% url 'role_list' %}"{% if "/roles/" in request.path %} aria-current="page"{% endif %}>Roles</a></li>
+      <li><a href="{% url 'group_mappings' %}"{% if "/groups/" in request.path %} aria-current="page"{% endif %}>Groups</a></li>
     {% endif %}
     {% if "price.manage" in user.privileges %}
-    <a href="{% url 'provider_list' %}"{% if "/price-providers/" in request.path %} aria-current="page"{% endif %}>Prices</a>
+      <li><a href="{% url 'provider_list' %}"{% if "/price-providers/" in request.path %} aria-current="page"{% endif %}>Prices</a></li>
     {% endif %}
     {% if "audit.view" in user.privileges %}
-    <a href="{% url 'audit_log' %}"{% if "/audit/" in request.path %} aria-current="page"{% endif %}>Audit log</a>
+      <li><a href="{% url 'audit_log' %}"{% if "/audit/" in request.path %} aria-current="page"{% endif %}>Audit log</a></li>
     {% endif %}
-  </nav>
-  <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}
-    <span class="muted">{{ user }}</span><button class="quiet">Sign out</button>
+  </ul>
+  {% endif %}
+  <form class="who" method="post" action="{% url 'account_logout' %}">{% csrf_token %}
+    <a href="{% url 'home' %}" title="Your access">{{ user }}</a><button class="bare">Sign out</button>
   </form>
-</header>
+</nav>
 {% endif %}
 <main id="content" class="{% block main_class %}{% endblock %}">
   {% for message in messages %}<p class="message {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}

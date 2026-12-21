@@ -27,6 +27,23 @@ class AuditEvent(models.Model):
     def __str__(self):
         return f"{self.at} {self.actor_label} {self.action} {self.entity_label}"
 
+    def changes(self):
+        """The fields that differ, as (name, before, after) in readable form."""
+        before, after = self.before or {}, self.after or {}
+        rows = [
+            (name.replace("_", " "), _readable(before.get(name)), _readable(after.get(name)))
+            for name in dict.fromkeys([*before, *after])
+        ]
+        return [row for row in rows if row[1] != row[2]]
+
+
+def _readable(value):
+    if isinstance(value, list):
+        return ", ".join(map(str, value))
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return "" if value is None else str(value)
+
 
 def record(actor, action, entity, *, before=None, after=None):
     """Write an audit event. Call it inside the transaction that makes the change."""

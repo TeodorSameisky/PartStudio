@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Manufacturers</h1>
 <p class="muted">A new manufacturer is created together with its first MPN.</p>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Name</th><th>All spellings</th><th>MPNs</th></tr></thead>
   <tbody>
   {% for item in page %}<tr><td>{% if "source.draft" in user.privileges %}<a href="{% url 'manufacturer_edit' item.pk %}">{{ item }}</a>{% else %}{{ item }}{% endif %}</td><td>{{ item.names.all|join:", " }}</td><td>{{ item.size }}</td></tr>

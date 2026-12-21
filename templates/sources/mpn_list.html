@@ -10,7 +10,7 @@
   <select name="status" aria-label="Status"><option value="">Any status</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}<option value="due"{% if status == "due" %} selected{% endif %}>Status check due</option></select>
   <button class="quiet">Search</button>
 </form>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>Last checked</th><th>Used by</th></tr></thead>
   <tbody>
   {% for item in page %}

@@ -276,5 +276,5 @@ def test_lists_are_sorted(client, ada):
         Category.objects.create(code=f"110{number[1]}", name=number)
     client.force_login(ada)
     for url in ("/mpns/", "/manufacturers/", "/categories/"):
-        text = client.get(url).content.decode()
+        text = client.get(url).content.decode().split("<main")[1]
         assert text.index("A1") < text.index("B2") < text.index("C3"), url

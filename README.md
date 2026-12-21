@@ -43,4 +43,6 @@ Storage tests for RustFS and Azure are skipped unless the `TEST_*` variables in 
 | `sources` | Manufacturers, MPNs, their status and approval for a part |
 | `prices` | Price providers and the temporary price cache |
 
+Pages use one stylesheet, `static/partstudio.css`: neutral surfaces, thin lines, and colour only for status, errors and focus.
+
 Rules live in each app's `services.py`. Pages, and later the API and MCP, call those functions and never change data directly.

@@ -6,11 +6,11 @@
 
 <h2>Reserved for existing numbers</h2>
 <p class="muted">PartStudio never assigns these itself. Use them to bring in parts that already have a number.</p>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Range</th><th>Reason</th><th>Used</th><th>Status</th>{% if "kpn.manage" in user.privileges %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for item, used in reservations %}
-  <tr><td class="kpn">{{ item }}</td><td>{{ item.reason }}</td><td>{{ used }}</td><td>{% if item.closed_at %}Closed {{ item.closed_at|date:"Y-m-d" }}{% else %}Open{% endif %}</td>
+  <tr><td class="kpn">{{ item }}</td><td>{{ item.reason }}</td><td>{{ used }}</td><td><span class="state{% if not item.closed_at %} good{% endif %}">{% if item.closed_at %}Closed {{ item.closed_at|date:"Y-m-d" }}{% else %}Open{% endif %}</span></td>
     {% if "kpn.manage" in user.privileges %}<td><form method="post" class="actions flush">{% csrf_token %}
       {% if not item.closed_at %}<button class="quiet" formaction="{% url 'reservation_action' item.pk 'close' %}">Close range</button>{% endif %}
       {% if not used %}<button class="danger" formaction="{% url 'reservation_action' item.pk 'delete' %}">Remove</button>{% endif %}
@@ -19,8 +19,9 @@
   {% endfor %}
   </tbody>
 </table></div>
+<div class="folds">
 {% if "kpn.manage" in user.privileges %}
-<h2>Reserve a range</h2>
+<details class="fold"{% if reservation_form.errors %} open{% endif %}><summary>Reserve a range</summary>
 <form method="post">{% csrf_token %}
   {{ reservation_form.non_field_errors }}
   <div class="pair">
@@ -29,16 +30,17 @@
   </div>
   {% include "parts/_field.html" with field=reservation_form.reason %}
   <button name="reserve" value="1">Reserve numbers</button>
-</form>
+</form></details>
 {% endif %}
 {% if "category.manage" in user.privileges %}
-<h2>Category details</h2>
+<details class="fold"{% if form.errors %} open{% endif %}><summary>Edit category</summary>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% include "parts/_field.html" with field=form.name %}
   {% include "parts/_field.html" with field=form.description %}
   <label class="check">{{ form.active }} New parts can be created</label>
-  <div class="actions"><button class="quiet">Save category</button></div>
-</form>
+  <div class="actions"><button>Save category</button></div>
+</form></details>
 {% endif %}
+</div>
 {% endblock %}

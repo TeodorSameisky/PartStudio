@@ -18,7 +18,7 @@
   </select>
   <button class="quiet">Search</button>
 </form>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Part number</th><th>Description</th><th>Category</th><th>Status</th></tr></thead>
   <tbody>
   {% for part in page %}
@@ -26,7 +26,7 @@
     <td class="kpn"><a href="{% url 'part_detail' part.kpn %}">{{ part.kpn }}</a></td>
     <td>{% if part.current %}{{ part.current.description }}{% else %}{{ part.latest_description }}{% endif %}</td>
     <td>{{ part.category.name }}</td>
-    <td>{% if part.current %}Approved{% else %}Not approved{% endif %}{% if part.open_state == "in_review" %}, change in review{% elif part.open_state == "draft" %}, has a draft{% endif %}</td>
+    <td><span class="state {% if part.current %}good{% elif part.open_state == "in_review" %}wait{% endif %}">{% if part.current %}Approved{% else %}Not approved{% endif %}</span>{% if part.open_state == "in_review" %} <span class="sub">Change in review</span>{% elif part.open_state == "draft" %} <span class="sub">Has a draft</span>{% endif %}</td>
   </tr>
   {% empty %}<tr><td colspan="4">{% if query or category or status %}No parts match this search.{% else %}There are no parts yet.{% endif %}</td></tr>
   {% endfor %}

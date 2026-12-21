@@ -7,7 +7,7 @@
   <input type="search" name="q" value="{{ query }}" aria-label="Search users" placeholder="Name or email">
   <button class="quiet">Search</button>
 </form>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th></tr></thead>
   <tbody>
   {% for person in page %}
@@ -15,7 +15,7 @@
     <td><a href="{% url 'user_edit' person.pk %}">{{ person }}</a></td>
     <td>{{ person.email }}</td>
     <td>{% if person.is_superuser %}Emergency administrator{% else %}{% for item in person.assignments.all %}{{ item.role }}{% if item.source == "group" %} (group){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">None</span>{% endfor %}{% endif %}</td>
-    <td>{% if person.is_active %}Active{% else %}Disabled{% endif %}</td>
+    <td><span class="state{% if person.is_active %} good{% endif %}">{% if person.is_active %}Active{% else %}Disabled{% endif %}</span></td>
   </tr>
   {% empty %}<tr><td colspan="4">No users match this search.</td></tr>
   {% endfor %}

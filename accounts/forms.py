@@ -14,7 +14,9 @@ class RoleForm(forms.ModelForm):
 
 class UserForm(forms.Form):
     active = forms.BooleanField(required=False)
-    roles = forms.ModelMultipleChoiceField(queryset=Role.objects.all(), required=False)
+    roles = forms.ModelMultipleChoiceField(
+        queryset=Role.objects.all(), required=False, widget=forms.CheckboxSelectMultiple
+    )
 
 
 class GroupMappingForm(forms.ModelForm):

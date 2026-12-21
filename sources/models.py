@@ -79,8 +79,13 @@ class ManufacturerPart(models.Model):
         return f"{self.manufacturer} {self.mpn}"
 
     @property
-    def is_ending(self):
-        return self.status in ENDING
+    def status_tone(self):
+        """The colour of the status dot."""
+        if self.status == Status.OBSOLETE:
+            return "bad"
+        return {Status.ACTIVE: "good", Status.NRND: "wait", Status.LAST_BUY: "wait"}.get(
+            self.status, ""
+        )
 
 
 class StatusRecord(models.Model):

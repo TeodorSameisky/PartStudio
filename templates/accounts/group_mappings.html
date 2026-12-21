@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Groups</h1>
 <p>Members of a sign-in group receive the role each time they sign in.</p>
-<div class="scroll"><table>
+<div class="table"><table>
   <thead><tr><th>Sign-in group</th><th>Role</th><th></th></tr></thead>
   <tbody>
   {% for mapping in mappings %}
@@ -16,8 +16,8 @@
 <h2>Add a mapping</h2>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
-  <div class="field">{{ form.group.label_tag }}{{ form.group }}{{ form.group.errors }}<span class="muted" id="id_group_helptext">{{ form.group.help_text }}</span></div>
-  <div class="field">{{ form.role.label_tag }}{{ form.role }}{{ form.role.errors }}</div>
+  {% include "parts/_field.html" with field=form.group %}
+  {% include "parts/_field.html" with field=form.role %}
   <button>Add mapping</button>
 </form>
 {% endblock %}

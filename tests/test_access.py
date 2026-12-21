@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
@@ -115,3 +117,33 @@ def test_not_ready_while_migrations_are_pending(client, db, monkeypatch):
     plan = "django.db.migrations.executor.MigrationExecutor.migration_plan"
     monkeypatch.setattr(plan, lambda *args: ["pending"])
     assert client.get("/readyz").status_code == 503
+
+
+def test_audit_log_shows_only_what_changed(client, make_user):
+    admin = make_user("admin", "user.manage", "audit.view")
+    role = services.save_role(admin, name="Tester", description="Old", privileges=["part.view"])
+    services.save_role(
+        admin, role=role, name="Tester", description="New", privileges=["part.view", "cad.view"]
+    )
+    changes = sorted(AuditEvent.objects.first().changes())
+    assert changes == [
+        ("description", "Old", "New"),
+        ("privileges", "part.view", "cad.view, part.view"),
+    ]
+    client.force_login(admin)
+    page = client.get(reverse("audit_log")).content.decode()
+    assert "<del>Old</del> <ins>New</ins>" in page
+
+
+def test_user_page_offers_every_role_and_keeps_the_ticked_ones(client, manager, make_user):
+    person = make_user("ada", "part.view")
+    client.force_login(manager)
+    url = reverse("user_edit", args=[person.pk])
+    page = client.get(url).content.decode()
+    boxes = re.findall(
+        r'<input type="checkbox" name="roles" value="([^"]+)"[^>]*?( checked)?>', page
+    )
+    assert len(boxes) == Role.objects.count()
+    ticked = [value for value, checked in boxes if checked]
+    client.post(url, {"active": "on", "roles": ticked})
+    assert User.objects.get(pk=person.pk).privileges == {"part.view"}
