@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ person }}{% endblock %}
+{% block content %}
+<h1>{{ person }}</h1>
+<p class="muted">{{ person.email|default:"No email address" }}</p>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <fieldset><legend>Roles assigned here</legend>
+    {% for choice in form.roles %}<label class="check">{{ choice.tag }} {{ choice.choice_label }}</label>{% endfor %}
+  </fieldset>
+  {% if group_roles %}<p>From sign-in groups: {{ group_roles|join:", " }}. Change these in the sign-in provider.</p>{% endif %}
+  <label class="check">{{ form.active }} May sign in</label>
+  <div class="actions"><button>Save user</button><a href="{% url 'user_list' %}">Cancel</a></div>
+</form>
+{% endblock %}

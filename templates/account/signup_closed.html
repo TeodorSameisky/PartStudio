@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Registration is closed{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<h1>Registration is closed</h1>
+<p>Sign in with your company account.</p>
+<p><a href="{% url 'account_login' %}">Back to sign-in</a></p>
+{% endblock %}

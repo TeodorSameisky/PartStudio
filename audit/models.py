@@ -1,0 +1,42 @@
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+
+class AuditEvent(models.Model):
+    """What changed, by whom. A database trigger prevents changing or deleting rows."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    actor_label = models.CharField(max_length=200)
+    action = models.CharField(max_length=100)
+    entity_type = models.CharField(max_length=100)
+    entity_id = models.CharField(max_length=100)
+    entity_label = models.CharField(max_length=300)
+    before = models.JSONField(null=True)
+    after = models.JSONField(null=True)
+
+    class Meta:
+        ordering = ["-at"]
+        indexes = [models.Index(fields=["entity_type", "entity_id"])]
+
+    def __str__(self):
+        return f"{self.at} {self.actor_label} {self.action} {self.entity_label}"
+
+
+def record(actor, action, entity, *, before=None, after=None):
+    """Write an audit event. Call it inside the transaction that makes the change."""
+    return AuditEvent.objects.create(
+        actor=actor,
+        actor_label=str(actor) if actor else "system",
+        action=action,
+        entity_type=entity._meta.label_lower,
+        entity_id=str(entity.pk),
+        entity_label=str(entity)[:300],
+        before=before,
+        after=after,
+    )

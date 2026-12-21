@@ -1,0 +1,312 @@
+# PartStudio foundation
+
+Status: revision 6, 2026-12-21. Milestone 1 is being built from it.
+Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
+
+## 1. Direction
+
+PartStudio is a component library that does not depend on one EDA tool. One internal part (KPN) can carry a separate set of CAD data for each tool, such as PADS and KiCad. A company can therefore import its existing library, keep working in its current tool, and move to a new tool while PartStudio tracks how far the two libraries match.
+
+Decided by the project owner:
+
+- The Oracle archive is dropped, and with it the legacy workspace and the three-database design.
+- Storage comes first. EDA connections follow once it works.
+- Several EDA tools are supported per KPN.
+- Hosting is a Coolify instance that deploys automatically from this repository.
+- One installation serves one company.
+- Users sign in through Authentik or Microsoft Entra ID.
+- User privileges are configurable.
+- Every user can have an MCP connection limited to a subset of their own privileges.
+- Everything runs on Coolify for now, with RustFS as file storage. Moving the whole system to Azure must stay possible, but is not planned.
+
+## 2. Technology
+
+| Part | Choice | Reason |
+|---|---|---|
+| Language | Python | Good fit for parsing CAD files, units and spreadsheets |
+| Framework | Django, LTS releases only | Sign-in, permissions, migrations, forms and an admin interface come from one maintained project |
+| Database | PostgreSQL | Constraints, transactions, search, and JSON where needed |
+| Pages | Django templates with HTMX | No second application or JavaScript build to maintain |
+| Viewers | Small JavaScript components | Only for symbol, footprint and 3D previews |
+| API | Django Ninja | Typed endpoints and an OpenAPI document |
+| Background work | Job queue stored in PostgreSQL | No Redis to operate |
+| Files | Object storage through django-storages: RustFS (S3) now, Azure Blob Storage as an option | One storage interface in the code, two tested backends |
+| Sign-in | OpenID Connect (OIDC) | One implementation covers Authentik and Entra ID |
+| MCP sign-in | django-oauth-toolkit 3.4 or later | Its changelog lists the OAuth features MCP requires |
+
+This replaces the earlier FastAPI and React suggestion. Those would need more parts chosen, connected and upgraded separately. For a long-lived application made mostly of forms, tables and approvals, fewer parts matter more.
+
+Start on Django 5.2 LTS (security fixes until April 2028), then move to 6.2 LTS, planned for April 2027 and supported until April 2030.
+
+The trade-off: very interactive screens are harder than in React. If one needs it, that screen alone can become a JavaScript component using the API.
+
+## 3. Where data lives
+
+Each fact has exactly one authoritative home.
+
+| Store | Authoritative for | Never holds |
+|---|---|---|
+| **PostgreSQL** | Parts, parameters, manufacturers, revisions, approvals, audit, and which file belongs to what | File contents |
+| **Object storage** (RustFS or Azure Blob) | Every file: symbols, footprints, 3D models, datasheets, original imports | Meaning; a file is only its content and checksum |
+| **Git** | PartStudio source code. Later also a *generated* KiCad library that engineers clone | Anything that exists only there |
+
+### Why Git is not the master for CAD files
+
+The spec (§10.5) keeps CAD files in Git. With several tools, object storage is the better master:
+
+- Files need not be text. One mechanism handles PADS files, KiCad files and large STEP models.
+- Approval happens in one place. If Git were also a master, a commit could change an approved footprint without review.
+- A revision points to an exact file that cannot change.
+
+Git remains useful for *distribution*: KiCad needs its libraries on the engineer's PC. PartStudio will publish approved KiCad files to a Git repository that can be rebuilt at any time.
+
+The cost: a symbol edited in KiCad must come back through an upload or import, not a direct commit.
+
+### File rules
+
+- The object key is the SHA-256 of the content (`blobs/ab/cd/<sha256>`). Identical files are stored once and never overwritten.
+- Upload the file first, then commit the database record. A crash can leave an unused file but never a record without its file.
+- A scheduled check finds unused, missing or damaged files.
+- Browsers never receive storage credentials. PartStudio checks permission, then streams the file. RustFS stays on the internal network, so browsers could not follow a direct link.
+
+## 4. Data model
+
+```mermaid
+erDiagram
+    PART ||--o{ PART_REVISION : has
+    PART_REVISION ||--o{ PARAMETER_VALUE : has
+    PART ||--o{ APPROVED_PART : "is met by"
+    MANUFACTURER ||--o{ MANUFACTURER_PART : makes
+    MANUFACTURER_PART ||--o{ APPROVED_PART : "is approved in"
+    PART ||--o{ CAD_SET : "one per EDA tool"
+    EDA_TOOL ||--o{ CAD_SET : for
+    CAD_SET ||--o{ CAD_SET_REVISION : has
+    CAD_SET_REVISION ||--o{ CAD_SET_ITEM : contains
+    CAD_ITEM_REVISION ||--o{ CAD_SET_ITEM : "is used by"
+    CAD_ITEM ||--o{ CAD_ITEM_REVISION : has
+    CAD_ITEM_REVISION ||--o{ CAD_FILE : "is stored as"
+    STORED_FILE ||--o{ CAD_FILE : "is content of"
+    CAD_ITEM_REVISION ||--o{ PARITY_CHECK : "is compared in"
+```
+
+### 4.1 The EDA container: `cad_set`
+
+A `cad_set` is the "EDA part container": everything one tool needs to use one KPN.
+
+| Table | Key content |
+|---|---|
+| `eda_tool` | PADS, KiCad, ... plus a `NEUTRAL` entry for STEP models shared by all tools |
+| `cad_set` | part, tool; unique together |
+| `cad_set_revision` | state, base revision, **pin map**, tool-specific attributes; immutable once approved |
+| `cad_set_item` | CAD item revision, role (symbol, footprint, 3D model, other), variant, default flag, 3D offset and rotation |
+
+A new CAD set revision does not create a new part revision. Adding KiCad data must not force a new approval of the electrical definition.
+
+The part itself no longer owns a symbol or footprint. A CAD set may hold footprint variants for the *same* physical package, such as dense and hand-solder. A different physical package still means a different KPN, so every approved MPN fits.
+
+### 4.2 Shared CAD items: `cad_item`
+
+Hundreds of resistors use one 0603 footprint. Symbols, footprints and models are therefore separate, shared, revisioned records, not copies inside each part.
+
+| Table | Key content |
+|---|---|
+| `cad_item` | tool, kind, library name, item name; unique together |
+| `cad_item_revision` | state, format and version, facts extracted from the file (pins, pads, sizes) |
+| `cad_file` | links a revision to one or more stored files, with original filename |
+| `stored_file` | SHA-256 (unique), size, media type |
+
+When a shared item gets a new approved revision, the CAD sets using the old one are listed for update. They do not change silently.
+
+### 4.3 Part data
+
+| Table | Key content |
+|---|---|
+| `part` | KPN (unique, never reused), current approved revision |
+| `part_revision` | category, description, state, base revision; immutable once approved |
+| `category`, `parameter_definition`, `parameter_value` | typed values with units, plus the value as entered |
+| `manufacturer`, `manufacturer_alias`, `manufacturer_part` | exact MPN, unique per manufacturer |
+| `approved_part` | KPN to MPN, status, restriction |
+| `import_batch`, `import_row` | source file, raw values, match result, decision |
+| `audit_event` | who, what, when, old and new; append-only |
+
+The KPN holds the *requirement* (at least 50 V); the manufacturer part holds the *actual* value (63 V).
+
+### 4.4 Rules the database enforces
+
+- KPN and file checksum are unique.
+- At most one CAD set exists per part and tool.
+- Approved revisions cannot be updated or deleted (trigger).
+- A CAD set for one tool cannot contain another tool's items, except `NEUTRAL` ones.
+- KPN allocation locks its counter, so simultaneous requests cannot get the same number.
+
+## 5. Library parity
+
+Parity answers: *is this part ready in the new tool, and is it the same part?*
+
+| Level | Question | How |
+|---|---|---|
+| 1. Presence | Does each tool have a symbol, footprint and model? | Automatic |
+| 2. Structure | Same pins, pin names and pads? Does every symbol pin reach the same pad? | Automatic, from extracted facts |
+| 3. Geometry | Are pad positions and sizes equal within a tolerance? | Automatic, tolerance per category |
+| 4. Verified | Has an engineer confirmed it? | Manual sign-off |
+
+Results are `MISSING`, `UNCHECKED`, `MISMATCH`, `MATCH`, `VERIFIED` or `STALE`.
+
+- **Items are compared once.** A verified pair of 0603 footprints counts for every resistor using it. Only the pin map and assignment are checked per part.
+- **A result belongs to two exact revisions.** If either side changes, it becomes `STALE`.
+- **`MATCH` is not approval.** Automatic checks can find differences but cannot prove a footprint is right.
+- **Intentional differences** can be accepted with a reason.
+
+The migration dashboard then shows, per category, how many parts are ready in the target tool and which shared footprints block the most parts.
+
+## 6. EDA connections (later)
+
+Each tool gets one adapter with up to four functions: **read** files, **extract** facts, **serve** parts to the tool, **publish** libraries. The core never contains tool-specific logic.
+
+| Tool | Serving parts | Notes |
+|---|---|---|
+| KiCad | HTTP library, read-only | Sends names only; files come from the published Git library |
+| PADS | A Databook-style connection, probably read-only PostgreSQL views | Must be confirmed with your PADS version and flow |
+
+Importing the existing PADS library needs its text (ASCII) export. Binary PADS files can be stored but should not be expected to be readable.
+
+PartStudio does not convert PADS geometry to KiCad. KiCad 10 imports PADS *designs*, but library import is not documented, so conversion needs its own test.
+
+## 7. Users, privileges and MCP
+
+### 7.1 Sign-in
+
+Authentik or Entra ID proves *who* the user is. PartStudio decides *what* they may do.
+
+- Users are matched by the provider's issuer and subject ID, never by email address.
+- Provider groups can be mapped to PartStudio roles.
+- A new user has no privileges until a role or group mapping grants them.
+- One local emergency administrator exists for when the provider is unavailable.
+
+### 7.2 Roles
+
+Privileges are a fixed list in the code, because each one guards a specific action. **Roles are configurable**: administrators combine privileges into roles and assign any number of roles to a user.
+
+| Area | Privileges |
+|---|---|
+| Parts | `part.view`, `part.draft`, `part.submit`, `part.approve` |
+| CAD data | `cad.view`, `cad.download`, `cad.draft`, `cad.approve` |
+| Approved manufacturers | `source.draft`, `source.approve` |
+| Parity | `parity.view`, `parity.verify` |
+| Import and export | `import.run`, `export.run` |
+| Administration | `kpn.manage`, `category.manage`, `user.manage`, `audit.view` |
+
+Suggested starting roles: Viewer, Engineer, Librarian, Approver, Administrator. Whether people may approve their own work is a setting, off by default.
+
+### 7.3 MCP connections
+
+Each user can connect AI clients to PartStudio. For each connection they choose which of their privileges it receives. An action is allowed only if all three agree:
+
+```text
+allowed = the user's current privileges
+          AND what the user granted this connection
+          AND what administrators allow for MCP at all
+```
+
+- This is evaluated on **every call**. If a user loses a role or is disabled, their connections lose it immediately.
+- New connections are read-only unless the user selects more.
+- MCP may create *drafts* if granted. Approval, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
+- The audit log records both the user and the connection: "Teo via Claude", not just "Teo".
+- Users can see, limit and revoke their connections. Administrators can revoke any of them.
+- Tools have typed inputs and size limits. There is no free SQL or file-system access.
+
+**Technically:** PartStudio is its own OAuth server for MCP. The user signs in through Authentik or Entra ID, then PartStudio shows the privilege selection and issues a token valid only for its MCP endpoint. Authentik and Entra tokens are not accepted there. The privilege selection then works the same with either provider, and it does not depend on how each one supports MCP clients.
+
+### 7.4 Tables
+
+| Table | Key content |
+|---|---|
+| `user`, `external_identity` | profile, active flag; issuer + subject (unique) |
+| `role`, `role_privilege`, `user_role` | configurable roles and their assignment |
+| `group_mapping` | provider group to role |
+| `connection` | user, type (MCP, later KiCad), client, last used, revoked |
+| `connection_privilege` | the subset granted to that connection |
+| `mcp_policy` | privileges administrators allow for MCP |
+
+KiCad's access token later uses the same `connection` table, limited to viewing.
+
+All checks happen in the service layer, so the web pages, API and MCP cannot behave differently.
+
+## 8. Hosting: Coolify now, Azure possible
+
+| Service | Runs as |
+|---|---|
+| `web` | Django container built from this repository |
+| `migrate` | Same image; runs once per deployment, before `web` starts |
+| `worker` | Same image, added when the first background job exists |
+| PostgreSQL | Coolify-managed database, separate from the application |
+| File storage | RustFS on Coolify |
+
+- **Deployment:** Coolify deploys when the connected branch is pushed. Use a protected `main`, and merge only after tests pass, because a merge goes live.
+- **Migrations:** run as one explicit step before the new version starts, never from each container.
+- **RustFS version:** pin 1.1.0 or later, not `latest`. Two high-severity access-control advisories affect 1.0.7 and earlier. The project publishes advisories often, so check them when updating.
+- **RustFS access:** replace the default `rustfsadmin` login before first use. Keep ports 9000 and 9001 on the internal network; PartStudio is the only client. Give it a key limited to its own bucket.
+- **RustFS volumes:** the container runs as user 10001, so bind-mounted folders must be writable by that user.
+- **Portability:** Azure Blob Storage does not speak the S3 protocol. The code therefore uses one small storage interface (save, open, exists, delete, list) and nothing specific to either provider.
+- **Tested on both from milestone 1:** the same storage tests run against RustFS and against Azurite, Microsoft's local emulator. Azurite differs from real Azure in places, so one test against a real account is needed before launch.
+- **Moving to Azure:** copy the files, check every checksum, then change the settings. Database records stay the same, because they store the file's checksum and not a provider address.
+- **Azure settings:** enable versioning and soft delete, which are off by default. Do not enable hierarchical namespace, because versioning is unavailable with it.
+- **Azure credentials:** use a managed identity if PartStudio itself runs in Azure. From Coolify, use a separate identity limited to one container.
+- **Backups:** database, files and application share one server, so both backups must leave it. Coolify can schedule PostgreSQL dumps to an external S3 provider (not RustFS on the same server, and not Azure Blob Storage, which is not S3). RustFS files need their own scheduled copy to an external location.
+- **Restore order:** files first, then database, then the integrity check. Test a restore before entering real data.
+- **Secrets:** only in Coolify, never in this repository.
+
+### Keeping Azure open
+
+| Now | Possible Azure equivalent |
+|---|---|
+| Containers on Coolify | Azure Container Apps |
+| PostgreSQL on Coolify | Azure Database for PostgreSQL |
+| RustFS | Azure Blob Storage |
+| Authentik | Entra ID |
+| Secrets in Coolify | Azure Key Vault |
+
+Four rules keep this possible at little cost:
+
+1. All settings come from environment variables. No code refers to Coolify or Azure.
+2. Containers keep no data. Everything lives in PostgreSQL or object storage.
+3. PostgreSQL extensions are avoided unless Azure's managed service also offers them.
+4. Changing the sign-in provider needs a reviewed step that links existing users to their new identity, because the subject IDs differ. Email alone must not link accounts.
+
+Nothing Azure-specific is built beyond the tested storage backend until a move is decided.
+
+## 9. Milestones
+
+| # | Result | Done when |
+|---|---|---|
+| 1 | **Running skeleton** | A push deploys to Coolify; Authentik sign-in and configurable roles work; a file is stored in and read from RustFS, and the same tests pass on Azurite; a backup has been restored |
+| 2 | **Storage core** | A part with a PADS and a KiCad CAD set can be created, revised and approved; approved data cannot be changed; identical files are stored once; the integrity check finds a deleted file |
+| 3 | **MCP connection** | A user connects an AI client with a chosen subset; removing the user's role blocks the next call; approval is impossible |
+| 4 | **Library import** | A real sample library imports with a preview, and problem rows are listed, not guessed |
+| 5 | **Parity** | Levels 1 and 2 work on imported data, then geometry and sign-off |
+| 6 | **First EDA connection** | An engineer places a part from the current tool |
+| 7 | **Second EDA connection** | The same KPN can be placed in the new tool |
+
+BOMs, supplier data, change notices and webhooks come later.
+
+## 10. Still needed
+
+| Question | Needed before |
+|---|---|
+| What is the KPN format, and who issues numbers today? | Milestone 2 |
+| Is Authentik already running, and at which address? | Milestone 1 |
+| Which address will PartStudio use? | Milestone 1 |
+| Which external location receives the backups? | Real data is entered |
+| Which PADS product and version, and can you supply a small ASCII library export? | Milestone 4 |
+
+## 11. Evidence and open checks
+
+- [Django release schedule](https://www.djangoproject.com/weblog/2026/aug/10/annual-release-cycle/)
+- Coolify: [deploy on push](https://coolify.io/docs/applications/sources/github/auto-deploy), [database backups](https://coolify.io/docs/databases/backups)
+- RustFS: [project](https://github.com/rustfs/rustfs), [releases](https://github.com/rustfs/rustfs/releases), [security advisories](https://github.com/rustfs/rustfs/security/advisories). Only the first of six advisory pages was read.
+- Azure: [S3 to Blob migration](https://learn.microsoft.com/azure/storage-mover/on-premises-s3-compatible-migration), [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), [versioning and soft delete](https://learn.microsoft.com/azure/storage/blobs/soft-delete-vs-versioning-options), [django-storages Azure backend](https://django-storages.readthedocs.io/en/latest/backends/azure.html)
+- MCP: [authorization rules](https://modelcontextprotocol.io/specification/latest/basic/authorization), [django-oauth-toolkit changelog](https://django-oauth-toolkit.readthedocs.io/en/3.4.0/changelog.html)
+- MCP sign-in through django-oauth-toolkit has not been proven with a real AI client. Milestone 3 must test that first.
+- [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
+- Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the KiCad HTTP library page, these sources were read as search summaries.
+- Nothing has been tested yet.

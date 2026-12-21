@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Account disabled{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<h1>Account disabled</h1>
+<p>An administrator has disabled your PartStudio account.</p>
+<p><a href="{% url 'account_login' %}">Back to sign-in</a></p>
+{% endblock %}

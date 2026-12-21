@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<h1>Page not found</h1>
+<p>This page does not exist or was removed.</p>
+<p><a href="{% url 'home' %}">Go to the start page</a></p>
+{% endblock %}

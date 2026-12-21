@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Your access{% endblock %}
+{% block content %}
+<h1>Your access</h1>
+{% if user.is_superuser %}
+<p>You are signed in as the emergency administrator and have every privilege. Use a personal account for daily work.</p>
+{% elif not mine %}
+<p>Your account has no privileges yet. Ask an administrator to give you a role.</p>
+{% else %}
+<p>{% if roles|length == 1 %}Your role is{% else %}Your roles are{% endif %} {{ roles|join:", " }}.</p>
+{% endif %}
+{% if mine %}
+<h2>What you may do</h2>
+<ul>{% for label in mine %}<li>{{ label }}</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<h1>Audit log</h1>
+<div class="scroll"><table>
+  <thead><tr><th>Time (UTC)</th><th>By</th><th>Action</th><th>Item</th><th>Before</th><th>After</th></tr></thead>
+  <tbody>
+  {% for event in page %}
+  <tr><td>{{ event.at|date:"Y-m-d H:i:s" }}</td><td>{{ event.actor_label }}</td><td>{{ event.action }}</td><td>{{ event.entity_label }}</td>
+    <td>{% if event.before %}<pre>{{ event.before|pprint }}</pre>{% endif %}</td><td>{% if event.after %}<pre>{{ event.after|pprint }}</pre>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">Nothing has been recorded yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "accounts/_pages.html" %}
+{% endblock %}

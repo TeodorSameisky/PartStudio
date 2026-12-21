@@ -1,0 +1,34 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · PartStudio</title>
+  <link rel="stylesheet" href="{% static 'partstudio.css' %}">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+{% if user.is_authenticated %}
+<header class="bar">
+  <a class="brand" href="{% url 'home' %}">PartStudio</a>
+  <nav aria-label="Main">
+    {% if "user.manage" in user.privileges %}
+    <a href="{% url 'user_list' %}"{% if "/users/" in request.path %} aria-current="page"{% endif %}>Users</a>
+    <a href="{% url 'role_list' %}"{% if "/roles/" in request.path %} aria-current="page"{% endif %}>Roles</a>
+    <a href="{% url 'group_mappings' %}"{% if "/groups/" in request.path %} aria-current="page"{% endif %}>Groups</a>
+    {% endif %}
+    {% if "audit.view" in user.privileges %}
+    <a href="{% url 'audit_log' %}"{% if "/audit/" in request.path %} aria-current="page"{% endif %}>Audit log</a>
+    {% endif %}
+  </nav>
+  <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}
+    <span class="muted">{{ user }}</span><button class="quiet">Sign out</button>
+  </form>
+</header>
+{% endif %}
+<main id="content" class="{% block main_class %}{% endblock %}">
+  {% for message in messages %}<p class="message {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

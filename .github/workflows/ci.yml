@@ -1,0 +1,52 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
+      rustfs:
+        image: rustfs/rustfs:1.1.0
+        env:
+          RUSTFS_ACCESS_KEY: test-access
+          RUSTFS_SECRET_KEY: test-secret-key
+        ports: ["59000:9000"]
+      azurite:
+        image: mcr.microsoft.com/azure-storage/azurite
+        ports: ["51000:10000"]
+    env:
+      REQUIRE_ALL_STORAGE: "1"
+      TEST_S3_ENDPOINT_URL: http://127.0.0.1:59000
+      TEST_S3_ACCESS_KEY: test-access
+      TEST_S3_SECRET_KEY: test-secret-key
+      # Azurite's public default key, the same for everyone. Not a secret.
+      TEST_AZURE_CONNECTION_STRING: >-
+        DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:51000/devstoreaccount1;
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build .
