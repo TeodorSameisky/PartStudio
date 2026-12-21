@@ -80,7 +80,7 @@ def test_outdated_actions_are_refused(people, part):
     for call in (
         lambda: services.edit_draft(people["ben"], seen, seen.version, description="y", notes=""),
         lambda: services.submit(people["ada"], seen, seen.version),
-        lambda: services.withdraw(people["ada"], seen, seen.version),
+        lambda: services.withdraw(people["ada"], seen, seen.version, note="x"),
     ):
         with pytest.raises(services.Outdated):
             call()
@@ -107,7 +107,9 @@ def test_only_one_open_revision(people, part):
 
 
 def test_withdrawn_part_keeps_its_number_and_can_continue(people, part):
-    services.withdraw(people["ada"], latest(part), 1)
+    with pytest.raises(ValidationError, match="why"):
+        services.withdraw(people["ada"], latest(part), 1, note=" ")
+    services.withdraw(people["ada"], latest(part), 1, note="Not needed")
     revision = services.start_revision(people["ada"], part, change_reason="Needed after all")
     assert (revision.revision, revision.description) == (2, "10k 0603")
 

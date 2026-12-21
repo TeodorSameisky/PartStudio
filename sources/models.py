@@ -128,6 +128,7 @@ class ApprovedSource(models.Model):
     )
     state = models.CharField(max_length=10, choices=State.choices, default=State.PROPOSED)
     restriction = models.CharField(max_length=300, blank=True)
+    reason = models.CharField(max_length=300, blank=True)
     proposed_at = models.DateTimeField(auto_now_add=True)
     proposed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"

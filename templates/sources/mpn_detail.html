@@ -18,7 +18,7 @@
   <tbody>
   {% for link, may_decide in uses %}
   <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a></td><td>{{ link.part.current.description }}</td>
-    <td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span>{% if link.decided_by %} <span class="sub">{{ link.decided_at|date:"Y-m-d" }} by {{ link.decided_by }}{% if link.decision_note %}: {{ link.decision_note }}{% endif %}</span>{% else %} <span class="sub">Proposed by {{ link.proposed_by }}</span>{% endif %}</td>
+    <td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span>{% if link.decided_by %} <span class="sub">{{ link.decided_at|date:"Y-m-d" }} by {{ link.decided_by }}{% if link.decision_note %}: {{ link.decision_note }}{% endif %}</span>{% else %} <span class="sub">Proposed by {{ link.proposed_by }}{% if link.reason %}: {{ link.reason }}{% endif %}</span>{% endif %}</td>
     <td>{{ link.restriction }}</td>
     <td>{% if link.state == State.PROPOSED and may_decide or link.state == State.APPROVED and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="mpn" %}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5">No part uses this MPN yet.</td></tr>
@@ -42,15 +42,6 @@
 </table></div>
 {% endif %}
 
-<h2>Status history</h2>
-<div class="table"><table>
-  <thead><tr><th>Checked</th><th>Status</th><th>Source</th><th>By</th></tr></thead>
-  <tbody>
-  {% for entry in history %}<tr><td class="kpn">{{ entry.at|date:"Y-m-d" }}</td><td>{{ entry.get_status_display }}{% if entry.last_buy_date %} until {{ entry.last_buy_date|date:"Y-m-d" }}{% endif %}</td><td>{{ entry.source|urlize }}</td><td>{{ entry.by }}</td></tr>
-  {% empty %}<tr><td colspan="4">The status was never checked.</td></tr>{% endfor %}
-  </tbody>
-</table></div>
-
 {% if "source.draft" in user.privileges %}
 <div class="folds">
 <details class="fold"{% if status_form.errors %} open{% endif %}><summary>Record a status check</summary>
@@ -67,4 +58,8 @@
 </form></details>
 </div>
 {% endif %}
+
+<h2>History</h2>
+{% include "audit/_history.html" with events=history %}
+<p><a href="{% url 'mpn_history' item.pk %}">Show the full history</a></p>
 {% endblock %}

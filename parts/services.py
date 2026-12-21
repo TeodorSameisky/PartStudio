@@ -81,7 +81,7 @@ def reserve_numbers(actor, category, *, first, last, reason):
     if used:
         raise ValidationError(f"{used.kpn} is already in use. Reserve a range without it.")
     reservation.save()
-    record(actor, "numbers.reserved", reservation, after={"reason": reason})
+    record(actor, "numbers.reserved", reservation, reason=reason)
     return reservation
 
 
@@ -106,7 +106,7 @@ def delete_reservation(actor, reservation):
     used = category.parts.filter(number__range=(reservation.first, reservation.last))
     if used.exists():
         raise ValidationError("Numbers in this range are in use. Close the range instead.")
-    record(actor, "numbers.released", reservation, before={"reason": reservation.reason})
+    record(actor, "numbers.released", reservation, reason=f"Was reserved for: {reservation.reason}")
     reservation.delete()
 
 
@@ -167,7 +167,7 @@ def _create(actor, category, number, origin, description, notes):
     )
     revision = PartRevision(part=part, revision=1, description=description, notes=notes)
     _save_revision(actor, revision)
-    record(actor, "part.created", part, after={"origin": origin, **_content(revision)})
+    record(actor, "part.created", part, after={"origin": origin.label, **_content(revision)})
     return part
 
 
@@ -179,7 +179,6 @@ def _content(revision):
         "revision": revision.revision,
         "description": revision.description,
         "notes": revision.notes,
-        "change_reason": revision.change_reason,
     }
 
 
@@ -218,7 +217,7 @@ def start_revision(actor, part, *, change_reason):
         change_reason=change_reason,
     )
     _save_revision(actor, revision)
-    record(actor, "revision.started", revision, after=_content(revision))
+    record(actor, "revision.started", revision, after=_content(revision), reason=change_reason)
     return revision
 
 
@@ -229,7 +228,14 @@ def edit_draft(actor, revision, version, *, description, notes):
     before = _content(revision)
     revision.description, revision.notes = description, notes
     _save_revision(actor, revision)
-    record(actor, "revision.edited", revision, before=before, after=_content(revision))
+    record(
+        actor,
+        "revision.edited",
+        revision,
+        before=before,
+        after=_content(revision),
+        reason=revision.change_reason,
+    )
     return revision
 
 
@@ -244,13 +250,15 @@ def submit(actor, revision, version):
 
 
 @transaction.atomic
-def withdraw(actor, revision, version):
+def withdraw(actor, revision, version, *, note):
     """Give up an open revision. The part keeps its number and approved content."""
     require(actor, Privilege.PART_DRAFT)
+    if not note.strip():
+        raise ValidationError("Say why it is withdrawn.")
     revision = _lock_revision(revision, version, *PartRevision.OPEN)
-    revision.state = State.WITHDRAWN
+    revision.state, revision.decision_note = State.WITHDRAWN, note
     revision.save()
-    record(actor, "revision.withdrawn", revision)
+    record(actor, "revision.withdrawn", revision, reason=note)
     return revision
 
 
@@ -274,12 +282,19 @@ def _decide(actor, revision, version, note):
 def approve(actor, revision, version, *, note=""):
     revision = _decide(actor, revision, version, note)
     part = revision.part
-    before = {"revision": part.current.revision} if part.current else None
+    before = _content(part.current) if part.current else None
     revision.state = State.APPROVED
     revision.save()
     part.current = revision
     part.save(update_fields=["current"])
-    record(actor, "revision.approved", revision, before=before, after=_content(revision))
+    record(
+        actor,
+        "revision.approved",
+        revision,
+        before=before,
+        after=_content(revision),
+        reason=note,
+    )
     return revision
 
 
@@ -290,5 +305,5 @@ def return_for_changes(actor, revision, version, *, note):
     revision = _decide(actor, revision, version, note)
     revision.state = State.DRAFT
     revision.save()
-    record(actor, "revision.returned", revision, after={"note": note})
+    record(actor, "revision.returned", revision, reason=note)
     return revision

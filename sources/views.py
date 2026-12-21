@@ -4,6 +4,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
@@ -13,6 +14,7 @@ from parts.views import fill, read_version
 from prices.services import get_prices
 from sources import services
 from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
+from sources.history import LATEST, mpn_history, part_history
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Status, match_key
 
 State = ApprovedSource.State
@@ -125,11 +127,29 @@ def mpn_detail(request, pk):
         "status_form": status_form,
         "use_form": use_form,
         "uses": [(link, services.may_decide(user, link)) for link in uses],
-        "history": item.status_history.select_related("by"),
+        "history": mpn_history(item)[:LATEST],
         "prices": get_prices(user, item, fetch=task == "prices"),
         "State": State,
     }
     return render(request, "sources/mpn_detail.html", context)
+
+
+def _history_page(request, events, title, back):
+    page = Paginator(events, 50).get_page(request.GET.get("page"))
+    context = {"page": page, "title": title, "back": back}
+    return render(request, "audit/history.html", context)
+
+
+@needs(Privilege.PART_VIEW)
+def mpn_history_page(request, pk):
+    item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
+    return _history_page(request, mpn_history(item), item, reverse("mpn_detail", args=[pk]))
+
+
+@needs(Privilege.PART_VIEW)
+def part_history_page(request, kpn):
+    part = get_object_or_404(Part, kpn=kpn)
+    return _history_page(request, part_history(part), part, reverse("part_detail", args=[kpn]))
 
 
 @require_POST
@@ -150,7 +170,11 @@ def part_add_source(request, kpn):
         return redirect("part_detail", kpn=kpn)
     try:
         link = services.propose_source(
-            request.user, part, found[0], restriction=request.POST.get("restriction", "")
+            request.user,
+            part,
+            found[0],
+            restriction=request.POST.get("restriction", ""),
+            reason=request.POST.get("reason", ""),
         )
         messages.success(request, f"{link.manufacturer_part} was proposed.")
     except ValidationError as error:

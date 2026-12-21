@@ -19,6 +19,11 @@ class MpnForm(forms.ModelForm):
         fields = ["mpn", "description", "datasheet_url", "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance._state.adding:
+            self.fields["reason"] = forms.CharField(label="Reason for the change", max_length=300)
+
     def validate_unique(self):
         pass  # the service checks this, with a clearer message
 
@@ -40,6 +45,10 @@ class UseForm(forms.Form):
         max_length=300, required=False, help_text="Optional, for example: not for medical devices."
     )
 
+    reason = forms.CharField(
+        max_length=300, required=False, help_text="Optional. Why this MPN fits, for the approver."
+    )
+
     def clean_kpns(self):
         return [kpn for kpn in re.split(r"[\s,;]+", self.cleaned_data["kpns"]) if kpn]
 
@@ -52,3 +61,4 @@ class ManufacturerForm(forms.Form):
         required=False,
         help_text="For example an old company name. It then finds this manufacturer.",
     )
+    reason = forms.CharField(label="Reason for the change", max_length=300)

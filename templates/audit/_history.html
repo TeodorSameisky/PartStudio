@@ -1,0 +1,11 @@
+<div class="table"><table>
+  <thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Why</th></tr></thead>
+  <tbody>
+  {% for event in events %}
+  <tr><td class="kpn">{{ event.at|date:"Y-m-d H:i" }}</td><td>{{ event.actor_label }}</td>
+    <td><div>{{ event.label }} <span class="sub">{{ event.entity_label }}</span></div>{% for name, before, after in event.changes %}<p class="changes"><span class="muted">{{ name }}</span> {% if before %}<del>{{ before }}</del> {% endif %}{% if after %}<ins>{{ after }}</ins>{% else %}<span class="muted">removed</span>{% endif %}</p>{% endfor %}</td>
+    <td>{{ event.reason|urlize }}</td></tr>
+  {% empty %}<tr><td colspan="4">Nothing has been recorded yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>

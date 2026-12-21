@@ -32,6 +32,11 @@ class NeedsConfirmation(ValidationError):
     """Probably a mistake, but the user may insist."""
 
 
+def _need_reason(reason):
+    if not reason.strip():
+        raise ValidationError("Say why you change this.")
+
+
 # --- Manufacturers ---------------------------------------------------------
 
 
@@ -63,9 +68,10 @@ def _create_manufacturer(actor, name):
 
 
 @transaction.atomic
-def update_manufacturer(actor, manufacturer, *, name, other_name=""):
+def update_manufacturer(actor, manufacturer, *, name, reason, other_name=""):
     """Rename it or add another spelling. Earlier names keep working."""
     require(actor, Privilege.SOURCE_DRAFT)
+    _need_reason(reason)
     manufacturer = Manufacturer.objects.select_for_update().get(pk=manufacturer.pk)
     before = _names(manufacturer)
     manufacturer.name = name
@@ -76,7 +82,14 @@ def update_manufacturer(actor, manufacturer, *, name, other_name=""):
     manufacturer.save()
     after = _names(manufacturer)
     if before != after:
-        record(actor, "manufacturer.changed", manufacturer, before=before, after=after)
+        record(
+            actor,
+            "manufacturer.changed",
+            manufacturer,
+            before=before,
+            after=after,
+            reason=reason,
+        )
     return manufacturer
 
 
@@ -145,9 +158,11 @@ def update_mpn(
     description,
     datasheet_url,
     notes,
+    reason,
     confirmed=False,
 ):
     require(actor, Privilege.SOURCE_DRAFT)
+    _need_reason(reason)
     item = _lock_mpn(item)
     if item.version != version:
         raise Outdated()
@@ -159,10 +174,12 @@ def update_mpn(
             )
         _identify(actor, item, manufacturer, mpn, confirmed)
     item.description, item.datasheet_url, item.notes = description, datasheet_url, notes
-    item.version += 1
-    item.full_clean()
-    item.save()
-    record(actor, "mpn.changed", item, before=before, after=_details(item))
+    after = _details(item)
+    if before != after:
+        item.version += 1
+        item.full_clean()
+        item.save()
+        record(actor, "mpn.changed", item, before=before, after=after, reason=reason)
     return item
 
 
@@ -188,11 +205,11 @@ def set_status(actor, item, *, status, source, last_buy_date=None):
     )
     entry.full_clean()
     entry.save()
-    before = {"status": item.status, "last_buy_date": str(item.last_buy_date or "")}
+    before = {"status": item.get_status_display(), "last_buy_date": str(item.last_buy_date or "")}
     item.status, item.last_buy_date, item.checked_at = status, last_buy_date, entry.at
     item.save(update_fields=["status", "last_buy_date", "checked_at"])
-    after = {"status": status, "last_buy_date": str(last_buy_date or ""), "source": entry.source}
-    record(actor, "mpn.status", item, before=before, after=after)
+    after = {"status": Status(status).label, "last_buy_date": str(last_buy_date or "")}
+    record(actor, "mpn.status", item, before=before, after=after, reason=entry.source)
     return item
 
 
@@ -206,22 +223,28 @@ def check_due(items):
 
 
 @transaction.atomic
-def propose_source(actor, part, item, *, restriction=""):
+def propose_source(actor, part, item, *, restriction="", reason=""):
     require(actor, Privilege.SOURCE_DRAFT)
     item = _lock_mpn(item)
     if part.sources.filter(manufacturer_part=item, state__in=ApprovedSource.OPEN).exists():
         raise ValidationError(f"{item} is already listed for {part.kpn}.")
     link = ApprovedSource(
-        part=part, manufacturer_part=item, restriction=restriction.strip(), proposed_by=actor
+        part=part,
+        manufacturer_part=item,
+        restriction=restriction.strip(),
+        reason=reason.strip(),
+        proposed_by=actor,
     )
     link.full_clean()
     link.save()
-    record(actor, "source.proposed", link, after={"restriction": link.restriction})
+    record(
+        actor, "source.proposed", link, after={"restriction": link.restriction}, reason=link.reason
+    )
     return link
 
 
 @transaction.atomic
-def propose_for_parts(actor, item, kpns, *, restriction=""):
+def propose_for_parts(actor, item, kpns, *, restriction="", reason=""):
     """Propose one MPN for several KPNs: all of them or none."""
     kpns = list(dict.fromkeys(kpns))
     if not kpns:
@@ -230,7 +253,10 @@ def propose_for_parts(actor, item, kpns, *, restriction=""):
     missing = [kpn for kpn in kpns if kpn not in parts]
     if missing:
         raise ValidationError(f"Not found: {', '.join(missing)}.")
-    return [propose_source(actor, parts[kpn], item, restriction=restriction) for kpn in kpns]
+    return [
+        propose_source(actor, parts[kpn], item, restriction=restriction, reason=reason)
+        for kpn in kpns
+    ]
 
 
 def may_decide(actor, link):
@@ -253,7 +279,7 @@ def _close(actor, link, expected, state, note):
     link.decided_by, link.decided_at = actor, timezone.now()
     link.full_clean()
     link.save()
-    record(actor, f"source.{state}", link, after={"note": link.decision_note})
+    record(actor, f"source.{state}", link, reason=link.decision_note)
     return link
 
 

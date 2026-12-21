@@ -143,6 +143,7 @@ button.bare { border-color: transparent; background: none; color: var(--muted); 
 .search > select { flex: 1 1 9rem; width: auto; min-width: 0; }
 .decide { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; max-width: 34rem; }
 .decide > input[type=text] { flex: 1 1 9rem; width: auto; min-width: 0; }
+.decide:has([name=mpn]) { max-width: 48rem; }
 .message, .errorlist { border: 1px solid var(--line); border-radius: 6px; padding: .6rem .85rem; margin: 0 0 1.25rem; max-width: 42rem; list-style: none; }
 .message.error, .errorlist { color: var(--bad); border-color: currentColor; }
 .field .errorlist { border: 0; padding: 0; margin: .3rem 0 0; }

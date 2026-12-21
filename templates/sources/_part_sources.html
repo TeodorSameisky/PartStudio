@@ -14,6 +14,7 @@
 <form method="post" action="{% url 'part_add_source' part.kpn %}" class="decide">{% csrf_token %}
   <input type="text" name="mpn" required aria-label="MPN" placeholder="MPN">
   <input type="text" name="restriction" maxlength="300" aria-label="Restriction" placeholder="Restriction (optional)">
+  <input type="text" name="reason" maxlength="300" aria-label="Reason" placeholder="Reason (optional)">
   <button class="quiet">Propose</button>
 </form></details>
 {% endif %}

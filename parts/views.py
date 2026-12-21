@@ -11,6 +11,7 @@ from accounts.views import needs
 from parts import services
 from parts.forms import CategoryForm, ContentForm, ExistingPartForm, NewPartForm, ReservationForm
 from parts.models import Category, NumberReservation, Part, PartRevision
+from sources.history import LATEST, part_history
 from sources.models import ApprovedSource
 from sources.services import may_decide as may_decide_source
 
@@ -106,6 +107,7 @@ def part_detail(request, kpn):
         "open": open_revision,
         "may_decide": bool(open_revision) and services.may_decide(request.user, open_revision),
         "State": State,
+        "history": part_history(part)[:LATEST],
         "sources": [(link, may_decide_source(request.user, link)) for link in sources],
     }
     return render(request, "parts/part_detail.html", context)
@@ -147,7 +149,7 @@ def revision_action(request, pk, action):
     user = request.user
     actions = {
         "submit": (lambda: services.submit(user, revision, version), "sent for approval"),
-        "withdraw": (lambda: services.withdraw(user, revision, version), "withdrawn"),
+        "withdraw": (lambda: services.withdraw(user, revision, version, note=note), "withdrawn"),
         "approve": (
             lambda: services.approve(user, revision, version, note=note),
             "approved",

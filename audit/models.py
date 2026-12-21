@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from audit.labels import LABELS
+
 
 class AuditEvent(models.Model):
     """What changed, by whom. A database trigger prevents changing or deleting rows."""
@@ -19,6 +21,7 @@ class AuditEvent(models.Model):
     entity_label = models.CharField(max_length=300)
     before = models.JSONField(null=True)
     after = models.JSONField(null=True)
+    reason = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-at"]
@@ -26,6 +29,10 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f"{self.at} {self.actor_label} {self.action} {self.entity_label}"
+
+    @property
+    def label(self):
+        return LABELS.get(self.action, self.action)
 
     def changes(self):
         """The fields that differ, as (name, before, after) in readable form."""
@@ -45,7 +52,7 @@ def _readable(value):
     return "" if value is None else str(value)
 
 
-def record(actor, action, entity, *, before=None, after=None):
+def record(actor, action, entity, *, before=None, after=None, reason=""):
     """Write an audit event. Call it inside the transaction that makes the change."""
     return AuditEvent.objects.create(
         actor=actor,
@@ -56,4 +63,5 @@ def record(actor, action, entity, *, before=None, after=None):
         entity_label=str(entity)[:300],
         before=before,
         after=after,
+        reason=reason,
     )

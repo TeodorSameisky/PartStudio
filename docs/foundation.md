@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 8, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts, approval and MPNs; CAD sets are next.
+Status: revision 9, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts, approval and MPNs; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -132,7 +132,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `approved_source` | KPN to MPN, approval, restriction |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
 | `import_batch`, `import_row` | source file, raw values, match result, decision |
-| `audit_event` | who, what, when, old and new; append-only |
+| `audit_event` | who, what, when, why, old and new; append-only |
 
 The KPN holds the *requirement* (at least 50 V); the manufacturer part holds the *actual* value (63 V).
 
@@ -157,7 +157,15 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
 - An administrator sets the cache time for each distributor. The default is 24 hours. DigiKey's agreement forbids building a database from its data and names no cache time, so confirm longer times with each distributor.
 
-### 4.6 Rules the database enforces
+### 4.6 History
+
+Every KPN and MPN page shows its history: what changed (old and new value), when, who did it and why. Everyone who can view parts can read it. It comes from the audit events, which cannot be changed or deleted.
+
+- The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
+- The history of an MPN includes its use for parts and changes to its manufacturer's name.
+- A reason is required to start a new revision, return or withdraw one, change MPN or manufacturer details, and reject or remove an MPN. A status check requires its source. A reason is optional for a proposal or an approval.
+
+### 4.7 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.

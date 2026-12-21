@@ -76,17 +76,19 @@ def test_empty_names_are_refused(ada, fields):
 
 def test_other_spellings_find_the_manufacturer(ada):
     item = mpn(ada, manufacturer="Texas Instruments")
-    maker = services.update_manufacturer(ada, item.manufacturer, name="TI", other_name="National")
+    maker = services.update_manufacturer(
+        ada, item.manufacturer, name="TI", other_name="National", reason="New name"
+    )
     for name in ("Texas-Instruments", "ti", "NATIONAL"):
         assert services.find_manufacturer(name) == maker
     other = mpn(ada, manufacturer="Onsemi").manufacturer
     with pytest.raises(ValidationError, match="already means TI"):
-        services.update_manufacturer(ada, other, name="Onsemi", other_name="National")
+        services.update_manufacturer(ada, other, name="Onsemi", other_name="National", reason="x")
 
 
 def test_linked_mpn_keeps_its_identity(ada, parts):
     item = mpn(ada)
-    fields = {"manufacturer": "Vishay", "datasheet_url": "", "notes": ""}
+    fields = {"manufacturer": "Vishay", "datasheet_url": "", "notes": "", "reason": "Typo"}
     item = services.update_mpn(ada, item, 1, mpn="CRCW0402", description="a", **fields)
     services.propose_source(ada, parts[0], item)
     with pytest.raises(ValidationError, match="fixed"):
@@ -248,7 +250,7 @@ def test_bad_input_on_the_mpn_page(client, ada, parts):
 def test_edit_page_warns_about_outdated_input(client, ada):
     item = mpn(ada)
     client.force_login(ada)
-    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "description": "mine"}
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "description": "mine", "reason": "Typo"}
     url = reverse("mpn_edit", args=[item.pk])
     assert client.post(url, {**data, "version": 1}).status_code == 302
     assert "Someone changed this" in client.post(url, {**data, "version": 1}).content.decode()
