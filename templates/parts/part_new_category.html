@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Create part{% endblock %}
+{% block content %}
+<h1>Create part</h1>
+<form>
+  <div class="field"><label for="category">Category</label><select id="category" name="category" required><option value="">Choose a category</option>{% for item in categories %}<option value="{{ item.code }}">{{ item }}</option>{% endfor %}</select></div>
+  <div class="actions"><button>Continue</button><a href="{% url 'part_list' %}">Cancel</a></div>
+</form>
+{% endblock %}

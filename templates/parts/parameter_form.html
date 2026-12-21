@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{% if parameter %}{{ parameter.name }}{% else %}Add a parameter{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if parameter %}Edit {{ parameter.name }}{% else %}Add a parameter{% endif %}</h1>
+<p class="muted">{{ category }}{% if used %} · Parts already have values, so the kind and unit are fixed.{% endif %}</p>
+<form method="post" class="parameter">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "parts/_field.html" with field=form.name %}
+  {% include "parts/_field.html" with field=form.kind %}
+  <div class="for-number">{% include "parts/_field.html" with field=form.unit %}</div>
+  <datalist id="units">{% for unit in units %}<option value="{{ unit }}">{% endfor %}</datalist>
+  <div class="for-choice">{% include "parts/_field.html" with field=form.choices %}</div>
+  {% include "parts/_field.html" with field=form.position %}
+  <label class="check">{{ form.required }} Required before a part can be sent for approval</label>
+  <label class="check">{{ form.active }} In use</label>
+  <div class="actions"><button>Save parameter</button><a href="{% url 'category_detail' category.code %}">Cancel</a>
+  {% if parameter and not used %}<button class="danger" formnovalidate formaction="{% url 'parameter_delete' parameter.pk %}">Delete</button>{% endif %}</div>
+</form>
+{% endblock %}

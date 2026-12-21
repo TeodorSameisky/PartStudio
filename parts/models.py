@@ -5,6 +5,8 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
 
+from parts.units import show
+
 
 class Category(models.Model):
     """The first half of a part number, for example 1102 for resistors."""
@@ -146,3 +148,66 @@ class PartRevision(models.Model):
     @property
     def is_open(self):
         return self.state in self.OPEN
+
+
+class Parameter(models.Model):
+    """A value every part of a category can have, such as the resistance."""
+
+    class Kind(models.TextChoices):
+        NUMBER = "number", "Number"
+        CHOICE = "choice", "Choice from a list"
+        TEXT = "text", "Text"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="parameters")
+    name = models.CharField(max_length=60)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.NUMBER)
+    unit = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Only for numbers, for example Ω, F, V, W, % or mm. Without k, m or µ.",
+    )
+    choices = models.JSONField(default=list, blank=True)
+    required = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+    position = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["position", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                "category", models.functions.Lower("name"), name="parameter_name_once"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.category.code} {self.name}"
+
+    @property
+    def field_name(self):
+        return f"p_{self.pk.hex}"
+
+
+class ParameterValue(models.Model):
+    """A value in one revision. The database protects it like the revision itself."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    revision = models.ForeignKey(PartRevision, on_delete=models.PROTECT, related_name="values")
+    parameter = models.ForeignKey(Parameter, on_delete=models.PROTECT, related_name="values")
+    text = models.CharField(max_length=200)  # as entered
+    # In the base unit, so 4k7 and 4700 are the same value.
+    number = models.DecimalField(max_digits=36, decimal_places=18, null=True)
+
+    class Meta:
+        ordering = ["parameter__position", "parameter__name"]
+        constraints = [models.UniqueConstraint(fields=["revision", "parameter"], name="value_once")]
+        indexes = [models.Index(fields=["parameter", "number"])]
+
+    def __str__(self):
+        return f"{self.parameter.name}: {self.shown}"
+
+    @property
+    def shown(self):
+        if self.number is None:
+            return self.text
+        return show(self.number, self.parameter.unit)

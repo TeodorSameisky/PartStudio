@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Create part{% endblock %}
 {% block content %}
-<h1>Create part</h1>
-<p class="muted">PartStudio assigns the next free number in the category. The number and category cannot be changed later.</p>
+<h1>Create part in {{ category }}</h1>
+<p class="muted">PartStudio assigns the next free number in the category. The number and category cannot be changed later. <a href="{% url 'part_new' %}">Choose another category</a></p>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% for field in form %}{% include "parts/_field.html" %}{% endfor %}

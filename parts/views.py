@@ -1,16 +1,24 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
-from parts import services
-from parts.forms import CategoryForm, ContentForm, ExistingPartForm, NewPartForm, ReservationForm
-from parts.models import Category, NumberReservation, Part, PartRevision
+from parts import parameters, services
+from parts.forms import (
+    CategoryForm,
+    ContentForm,
+    ExistingPartForm,
+    ParameterForm,
+    ReservationForm,
+)
+from parts.models import Category, NumberReservation, Parameter, Part, PartRevision
+from parts.search import find_parts, search, with_values
+from parts.units import COMMON
 from sources.history import LATEST, part_history
 from sources.models import ApprovedSource
 from sources.services import may_decide as may_decide_source
@@ -21,32 +29,24 @@ State = PartRevision.State
 @needs(Privilege.PART_VIEW)
 def part_list(request):
     query = request.GET.get("q", "").strip()
-    category = request.GET.get("category", "")
     status = request.GET.get("status", "")
-    revisions = PartRevision.objects.filter(part=OuterRef("pk"))
-    parts = Part.objects.select_related("category", "current").annotate(
-        open_state=Subquery(revisions.filter(state__in=PartRevision.OPEN).values("state")[:1]),
-        latest_description=Subquery(revisions.values("description")[:1]),
-    )
-    if query:
-        parts = parts.filter(
-            Q(kpn__icontains=query)
-            | Q(current__description__icontains=query)
-            | Q(latest_description__icontains=query)
-        )
+    category = Category.objects.filter(code=request.GET.get("category", "")).first()
+    filters, order = [], ""
     if category:
-        parts = parts.filter(category__code=category)
-    if status == "approved":
-        parts = parts.filter(current__isnull=False)
-    elif status in PartRevision.OPEN:
-        parts = parts.filter(open_state=status)
+        parts, filters, order = search(category, request.GET)
+    else:
+        parts = find_parts(query=query, status=status)
+    page = Paginator(parts, 50).get_page(request.GET.get("page"))
+    with_values(page, filters)
     context = {
-        "page": Paginator(parts, 50).get_page(request.GET.get("page")),
+        "page": page,
         "query": query,
         "category": category,
         "status": status,
+        "filters": filters,
+        "order": order,
+        "searching": query or category or status,
         "categories": Category.objects.all(),
-        "states": State,
     }
     return render(request, "parts/part_list.html", context)
 
@@ -68,14 +68,17 @@ def fill(request, form, action):
 
 @needs(Privilege.PART_DRAFT)
 def part_new(request):
-    form = NewPartForm(request.POST or None, initial={"category": request.GET.get("category")})
-    part = fill(
-        request, form, lambda data: services.create_part(request.user, data.pop("category"), **data)
-    )
+    """Choose a category first, because it decides which parameters there are."""
+    categories = Category.objects.filter(active=True)
+    category = categories.filter(code=request.GET.get("category", "")).first()
+    if category is None:
+        return render(request, "parts/part_new_category.html", {"categories": categories})
+    form = ContentForm(request.POST or None, category=category)
+    part = fill(request, form, lambda data: services.create_part(request.user, category, **data))
     if part:
         messages.success(request, f"{part.kpn} was created as a draft.")
         return redirect("part_detail", kpn=part.kpn)
-    return render(request, "parts/part_new.html", {"form": form})
+    return render(request, "parts/part_new.html", {"form": form, "category": category})
 
 
 @needs(Privilege.IMPORT_RUN)
@@ -88,6 +91,8 @@ def part_existing(request):
     )
     if part:
         messages.success(request, f"{part.kpn} was entered as a draft.")
+        if part.category.parameters.filter(active=True).exists():
+            return redirect("draft_edit", pk=part.revisions.get().pk)
         return redirect("part_detail", kpn=part.kpn)
     ranges = NumberReservation.objects.filter(closed_at=None).select_related("category")
     return render(request, "parts/part_existing.html", {"form": form, "ranges": ranges})
@@ -102,6 +107,8 @@ def part_detail(request, kpn):
         "manufacturer_part__manufacturer"
     )
     context = {
+        "values": parameters.rows(part.current) if part.current else [],
+        "open_values": parameters.rows(open_revision, part.current) if open_revision else [],
         "part": part,
         "revisions": revisions,
         "open": open_revision,
@@ -115,12 +122,12 @@ def part_detail(request, kpn):
 
 @needs(Privilege.PART_DRAFT)
 def draft_edit(request, pk):
-    revision = get_object_or_404(PartRevision.objects.select_related("part"), pk=pk)
+    revision = get_object_or_404(PartRevision.objects.select_related("part__category"), pk=pk)
     if revision.state != State.DRAFT:
         messages.error(request, "Only a draft can be edited.")
         return redirect("part_detail", kpn=revision.part.kpn)
     version = read_version(request) if request.method == "POST" else revision.version
-    form = ContentForm(request.POST or None, instance=revision)
+    form = ContentForm(request.POST or None, instance=revision, category=revision.part.category)
     saved = fill(
         request,
         form,
@@ -234,9 +241,58 @@ def category_detail(request, code):
         "form": form,
         "reservation_form": reservation_form,
         "reservations": reservations,
+        "parameters": category.parameters.all(),
         "next": services.format_kpn(category.code, services.next_free_number(category)),
     }
     return render(request, "parts/category_detail.html", context)
+
+
+def _parameter_page(request, category, parameter=None):
+    initial = {}
+    if parameter:
+        initial = {name: getattr(parameter, name) for name in ParameterForm.base_fields}
+        initial["choices"] = "\n".join(parameter.choices)
+    form = ParameterForm(request.POST or None, initial=initial)
+    saved = fill(
+        request,
+        form,
+        lambda data: parameters.save_parameter(request.user, category, parameter, **data),
+    )
+    if saved:
+        messages.success(request, f"{saved.name} was saved.")
+        return redirect("category_detail", code=category.code)
+    context = {
+        "form": form,
+        "category": category,
+        "parameter": parameter,
+        "used": bool(parameter) and parameter.values.exists(),
+        "units": COMMON,
+    }
+    return render(request, "parts/parameter_form.html", context)
+
+
+@needs(Privilege.CATEGORY_MANAGE)
+def parameter_new(request, code):
+    return _parameter_page(request, get_object_or_404(Category, code=code))
+
+
+@needs(Privilege.CATEGORY_MANAGE)
+def parameter_edit(request, pk):
+    parameter = get_object_or_404(Parameter.objects.select_related("category"), pk=pk)
+    return _parameter_page(request, parameter.category, parameter)
+
+
+@require_POST
+@needs(Privilege.CATEGORY_MANAGE)
+def parameter_delete(request, pk):
+    parameter = get_object_or_404(Parameter.objects.select_related("category"), pk=pk)
+    try:
+        parameters.delete_parameter(request.user, parameter)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        messages.success(request, f"{parameter.name} was deleted.")
+    return redirect("category_detail", code=parameter.category.code)
 
 
 @require_POST

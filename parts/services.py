@@ -10,6 +10,7 @@ from django.utils import timezone
 from accounts.privileges import Privilege
 from accounts.services import require
 from audit.models import record
+from parts import parameters
 from parts.models import Category, NumberReservation, Part, PartRevision, format_kpn
 
 State = PartRevision.State
@@ -123,7 +124,7 @@ def next_free_number(category):
 
 
 @transaction.atomic
-def create_part(actor, category, *, description, notes=""):
+def create_part(actor, category, *, description, notes="", values=None):
     """Create a part with the next free number and a first draft."""
     require(actor, Privilege.PART_DRAFT)
     category = _lock_category(category)
@@ -134,11 +135,11 @@ def create_part(actor, category, *, description, notes=""):
         raise ValidationError("This category has no numbers left.")
     category.next_number = number + 1
     category.save(update_fields=["next_number"])
-    return _create(actor, category, number, Part.Origin.AUTOMATIC, description, notes)
+    return _create(actor, category, number, Part.Origin.AUTOMATIC, description, notes, values)
 
 
 @transaction.atomic
-def create_existing_part(actor, kpn, *, description, notes=""):
+def create_existing_part(actor, kpn, *, description, notes="", values=None):
     """Enter a part that already has a number. The number must be reserved."""
     require(actor, Privilege.PART_DRAFT)
     require(actor, Privilege.IMPORT_RUN)
@@ -157,16 +158,17 @@ def create_existing_part(actor, kpn, *, description, notes=""):
         raise ValidationError(f"{kpn} is not in a range reserved for existing numbers.")
     if reserved.closed_at:
         raise ValidationError(f"The reserved range {reserved} is closed.")
-    return _create(actor, category, number, Part.Origin.EXISTING, description, notes)
+    return _create(actor, category, number, Part.Origin.EXISTING, description, notes, values)
 
 
-def _create(actor, category, number, origin, description, notes):
+def _create(actor, category, number, origin, description, notes, values):
     kpn = format_kpn(category.code, number)
     part = Part.objects.create(
         kpn=kpn, category=category, number=number, origin=origin, created_by=actor
     )
     revision = PartRevision(part=part, revision=1, description=description, notes=notes)
     _save_revision(actor, revision)
+    parameters.set_values(revision, values or {})
     record(actor, "part.created", part, after={"origin": origin.label, **_content(revision)})
     return part
 
@@ -179,6 +181,7 @@ def _content(revision):
         "revision": revision.revision,
         "description": revision.description,
         "notes": revision.notes,
+        **parameters.shown_values(revision),
     }
 
 
@@ -217,17 +220,19 @@ def start_revision(actor, part, *, change_reason):
         change_reason=change_reason,
     )
     _save_revision(actor, revision)
+    parameters.copy_values(source, revision)
     record(actor, "revision.started", revision, after=_content(revision), reason=change_reason)
     return revision
 
 
 @transaction.atomic
-def edit_draft(actor, revision, version, *, description, notes):
+def edit_draft(actor, revision, version, *, description, notes, values=None):
     require(actor, Privilege.PART_DRAFT)
     revision = _lock_revision(revision, version, State.DRAFT)
     before = _content(revision)
     revision.description, revision.notes = description, notes
     _save_revision(actor, revision)
+    parameters.set_values(revision, values or {})
     record(
         actor,
         "revision.edited",
@@ -243,6 +248,7 @@ def edit_draft(actor, revision, version, *, description, notes):
 def submit(actor, revision, version):
     require(actor, Privilege.PART_SUBMIT)
     revision = _lock_revision(revision, version, State.DRAFT)
+    parameters.check_complete(revision)
     revision.state, revision.submitted_at = State.IN_REVIEW, timezone.now()
     revision.save()
     record(actor, "revision.submitted", revision)

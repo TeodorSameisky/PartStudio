@@ -152,9 +152,10 @@ def test_whole_path_through_the_pages(client, people, make_user):
 
     data = {"kpn": "1201-007", "description": "100n", "notes": ""}
     assert client.post(reverse("part_existing"), data)["Location"] == "/parts/1201-007/"
-    category = Category.objects.get(code="1201")
-    data = {"category": category.pk, "description": "1u", "notes": ""}
-    assert client.post(reverse("part_new"), data)["Location"] == "/parts/1201-101/"
+    data = {"description": "1u", "notes": ""}
+    assert (
+        client.post(reverse("part_new") + "?category=1201", data)["Location"] == "/parts/1201-101/"
+    )
 
     part = Part.objects.get(kpn="1201-101")
     act(client, latest(part), "submit")

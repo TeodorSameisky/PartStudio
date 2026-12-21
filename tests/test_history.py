@@ -159,8 +159,14 @@ def test_withdrawing_on_the_page_keeps_the_reason(client, ada, part):
 
 def test_every_recorded_action_has_a_readable_name(settings):
     code = "".join(
-        (settings.BASE_DIR / app / "services.py").read_text(encoding="utf-8")
-        for app in ("accounts", "parts", "sources", "prices")
+        (settings.BASE_DIR / path).read_text(encoding="utf-8")
+        for path in (
+            "accounts/services.py",
+            "parts/services.py",
+            "parts/parameters.py",
+            "sources/services.py",
+            "prices/services.py",
+        )
     )
     used = set(re.findall(r'"([a-z_]+\.[a-z_]+)"', code))
     assert used and used <= set(LABELS)

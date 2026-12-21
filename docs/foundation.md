@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 9, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts, approval and MPNs; CAD sets are next.
+Status: revision 10, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval and MPNs; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -125,7 +125,8 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `number_reservation` | range of numbers kept for existing parts, reason, closed or open |
 | `part` | KPN (unique, never reused), category (fixed), current approved revision |
 | `part_revision` | description, notes, state, reason for the change; immutable once approved |
-| `parameter_definition`, `parameter_value` | typed values with units, plus the value as entered |
+| `parameter` | belongs to a category: name, kind (number, choice, text), unit, choices, required, position |
+| `parameter_value` | value in one part revision, as entered and as a number in the base unit |
 | `manufacturer`, `manufacturer_name` | main name and every known spelling |
 | `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
@@ -157,7 +158,18 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
 - An administrator sets the cache time for each distributor. The default is 24 hours. DigiKey's agreement forbids building a database from its data and names no cache time, so confirm longer times with each distributor.
 
-### 4.6 History
+### 4.6 Parameters and parametric search
+
+Each category defines its own parameters, for example resistance, tolerance and package. Every part revision has its own values, so a change of a value goes through approval and appears in the history.
+
+- Numbers accept the usual spellings: `4k7`, `4.7 kΩ` and `4700` are the same value. Unclear input such as `1,000` is refused.
+- The prefixes p to T work with Ω, F, H, V, A, W, Hz, s and J. Other units such as % and mm take plain numbers.
+- A required parameter must be filled in before a part can be sent for approval. A draft may be incomplete.
+- Once a part has a value, the parameter's kind and unit are fixed. A parameter in use cannot be deleted, only taken out of use.
+- Choosing a category on the Parts page shows a filter and a sortable column for each parameter. Number filters take a value (`4k7`), a range (`1k..10k`) or a limit (`<=1`).
+- The search uses the approved revision. Parts without one are found by their latest revision.
+
+### 4.7 History
 
 Every KPN and MPN page shows its history: what changed (old and new value), when, who did it and why. Everyone who can view parts can read it. It comes from the audit events, which cannot be changed or deleted.
 
@@ -165,11 +177,12 @@ Every KPN and MPN page shows its history: what changed (old and new value), when
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
 - A reason is required to start a new revision, return or withdraw one, change MPN or manufacturer details, and reject or remove an MPN. A status check requires its source. A reason is optional for a proposal or an approval.
 
-### 4.7 Rules the database enforces
+### 4.8 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.
 - Approved revisions cannot be updated or deleted (trigger).
+- Parameter values can only change while their revision is a draft (trigger).
 - A CAD set for one tool cannot contain another tool's items, except `NEUTRAL` ones.
 - KPN allocation locks its counter, so simultaneous requests cannot get the same number.
 

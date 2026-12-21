@@ -39,7 +39,7 @@ Storage tests for RustFS and Azure are skipped unless the `TEST_*` variables in 
 | `accounts` | Users, privileges, roles, sign-in |
 | `audit` | Append-only record of changes |
 | `files` | Files in object storage, each stored once |
-| `parts` | Categories, part numbers, parts and their approval |
+| `parts` | Categories and their parameters, part numbers, parts, their approval and the parametric search |
 | `sources` | Manufacturers, MPNs, their status and approval for a part |
 | `prices` | Price providers and the temporary price cache |
 

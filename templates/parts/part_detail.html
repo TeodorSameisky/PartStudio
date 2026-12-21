@@ -8,7 +8,8 @@
 {% if part.current %}
 <h2>Approved: revision {{ part.current.revision }}</h2>
 <dl>
-  <dt>Notes</dt><dd>{{ part.current.notes|linebreaksbr|default:"None" }}</dd>
+  {% for name, value, was in values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>
+  {% endfor %}<dt>Notes</dt><dd>{{ part.current.notes|linebreaksbr|default:"None" }}</dd>
   <dt>Approved</dt><dd>{{ part.current.decided_at|date:"Y-m-d" }} by {{ part.current.decided_by }}</dd>
 </dl>
 {% endif %}
@@ -20,7 +21,8 @@
   <dl>
     {% if open.change_reason %}<dt>Reason</dt><dd>{{ open.change_reason }}</dd>{% endif %}
     <dt>Description</dt><dd>{{ open.description }}{% if part.current and part.current.description != open.description %} <span class="sub">was: {{ part.current.description }}</span>{% endif %}</dd>
-    <dt>Notes</dt><dd>{{ open.notes|linebreaksbr|default:"None" }}{% if part.current and part.current.notes != open.notes %} <span class="sub">was: {{ part.current.notes|linebreaksbr|default:"None" }}</span>{% endif %}</dd>
+    {% for name, value, was in open_values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}{% if was %} <span class="sub">was: {{ was }}</span>{% endif %}</dd>
+    {% endfor %}<dt>Notes</dt><dd>{{ open.notes|linebreaksbr|default:"None" }}{% if part.current and part.current.notes != open.notes %} <span class="sub">was: {{ part.current.notes|linebreaksbr|default:"None" }}</span>{% endif %}</dd>
     <dt>Worked on by</dt><dd>{{ open.editors.all|join:", " }}</dd>
   </dl>
   {% if open.state == State.IN_REVIEW and may_decide %}
