@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "audit",
     "accounts",
     "files",
+    "parts",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -155,6 +156,11 @@ if OIDC_ENABLED:
             ],
         }
     }
+
+# --- Approval -------------------------------------------------------------
+
+# Lets people approve their own work. Only for very small teams.
+ALLOW_SELF_APPROVAL = env.flag("ALLOW_SELF_APPROVAL")
 
 # --- Files ----------------------------------------------------------------
 

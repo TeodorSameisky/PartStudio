@@ -47,6 +47,8 @@ Authentik normally sends group names in the `profile` scope. PartStudio uses the
 
 Set `TRUSTED_PROXY_COUNT` only if another proxy, such as Cloudflare, stands in front of Coolify. It is then 2.
 
+Nobody can approve a part revision they worked on. If you work alone, set `ALLOW_SELF_APPROVAL` to `true`.
+
 6. Deploy. The `migrate` service prepares the database, then `web` starts. If migration fails, `web` does not start.
 
 ## 5. First use
@@ -63,6 +65,7 @@ The superuser is the emergency administrator. Keep its password in a password ma
 1. Sign in once through Authentik with your own account.
 2. Sign in as the emergency administrator and give your account the *Administrator* role.
 3. Use your own account from then on.
+4. Create your categories. For each one with existing parts, reserve their number range before anyone creates new parts.
 
 ## 6. Backups
 

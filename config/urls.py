@@ -14,5 +14,6 @@ urlpatterns = [
     path("accounts/error/", social_views.login_error, name="socialaccount_login_error"),
     path("accounts/oidc/<provider_id>/login/", oidc_login, name="oidc_login"),
     path("accounts/", include("allauth.socialaccount.providers.openid_connect.urls")),
+    path("", include("parts.urls")),
     path("", include("accounts.urls")),
 ]

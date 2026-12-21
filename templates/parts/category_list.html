@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Categories{% endblock %}
+{% block content %}
+<div class="head"><h1>Categories</h1>{% if "category.manage" in user.privileges %}<a class="button" href="{% url 'category_new' %}">Create category</a>{% endif %}</div>
+<div class="scroll"><table>
+  <thead><tr><th>Code</th><th>Name</th><th>Description</th><th>Parts</th><th>Next number</th></tr></thead>
+  <tbody>
+  {% for item, next in rows %}
+  <tr><td class="kpn"><a href="{% url 'category_detail' item.code %}">{{ item.code }}</a></td><td>{{ item.name }}</td><td>{{ item.description }}</td><td>{{ item.size }}</td><td class="kpn">{% if item.active %}{{ next }}{% else %}<span class="muted">Closed for new parts</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5">There are no categories yet. Parts need one.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

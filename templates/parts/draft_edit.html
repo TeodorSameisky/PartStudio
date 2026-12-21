@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ part.kpn }}{% endblock %}
+{% block content %}
+<h1>Edit draft of {{ part.kpn }}</h1>
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="version" value="{{ version }}">
+  {{ form.non_field_errors }}
+  {% for field in form %}{% include "parts/_field.html" %}{% endfor %}
+  <div class="actions"><button>Save draft</button><a href="{% url 'part_detail' part.kpn %}">Cancel</a></div>
+</form>
+{% endblock %}

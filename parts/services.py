@@ -1,0 +1,294 @@
+"""Rules for categories, part numbers and part approval."""
+
+import re
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.privileges import Privilege
+from accounts.services import require
+from audit.models import record
+from parts.models import Category, NumberReservation, Part, PartRevision, format_kpn
+
+State = PartRevision.State
+LARGEST_NUMBER = 999_999
+
+
+class Outdated(ValidationError):
+    """Somebody else changed the record since the user opened it."""
+
+    def __init__(self):
+        super().__init__("Someone changed this in the meantime. Check the current content first.")
+
+
+# --- Categories and reserved numbers ---------------------------------------
+
+
+def _lock_category(category):
+    """Everything that hands out or reserves numbers holds this lock."""
+    return Category.objects.select_for_update().get(pk=category.pk)
+
+
+def _category_state(category):
+    return {
+        "name": category.name,
+        "description": category.description,
+        "active": category.active,
+    }
+
+
+@transaction.atomic
+def create_category(actor, *, code, name, description="", active=True):
+    require(actor, Privilege.CATEGORY_MANAGE)
+    category = Category(code=code, name=name, description=description, active=active)
+    category.full_clean()
+    category.save()
+    record(actor, "category.created", category, after=_category_state(category))
+    return category
+
+
+@transaction.atomic
+def update_category(actor, category, *, name, description, active):
+    require(actor, Privilege.CATEGORY_MANAGE)
+    category = _lock_category(category)
+    before = _category_state(category)
+    category.name, category.description, category.active = name, description, active
+    category.full_clean()
+    category.save()
+    after = _category_state(category)
+    if before != after:
+        record(actor, "category.changed", category, before=before, after=after)
+    return category
+
+
+@transaction.atomic
+def reserve_numbers(actor, category, *, first, last, reason):
+    """Keep a range for existing part numbers."""
+    require(actor, Privilege.KPN_MANAGE)
+    category = _lock_category(category)
+    if last > LARGEST_NUMBER:
+        raise ValidationError(f"The largest possible number is {LARGEST_NUMBER}.")
+    reservation = NumberReservation(category=category, first=first, last=last, reason=reason)
+    if last < first:
+        raise ValidationError("The last number must not be smaller than the first.")
+    reservation.full_clean()
+    other = category.reservations.filter(first__lte=last, last__gte=first).first()
+    if other:
+        raise ValidationError(f"This overlaps the reserved range {other}.")
+    used = category.parts.filter(number__range=(first, last)).order_by("number").first()
+    if used:
+        raise ValidationError(f"{used.kpn} is already in use. Reserve a range without it.")
+    reservation.save()
+    record(actor, "numbers.reserved", reservation, after={"reason": reason})
+    return reservation
+
+
+@transaction.atomic
+def close_reservation(actor, reservation):
+    """End the migration for this range. Its unused numbers stay blocked."""
+    require(actor, Privilege.KPN_MANAGE)
+    _lock_category(reservation.category)
+    reservation = NumberReservation.objects.get(pk=reservation.pk)
+    if reservation.closed_at is None:
+        reservation.closed_at = timezone.now()
+        reservation.save(update_fields=["closed_at"])
+        record(actor, "numbers.closed", reservation)
+    return reservation
+
+
+@transaction.atomic
+def delete_reservation(actor, reservation):
+    """Undo a reservation that was never used."""
+    require(actor, Privilege.KPN_MANAGE)
+    category = _lock_category(reservation.category)
+    used = category.parts.filter(number__range=(reservation.first, reservation.last))
+    if used.exists():
+        raise ValidationError("Numbers in this range are in use. Close the range instead.")
+    record(actor, "numbers.released", reservation, before={"reason": reservation.reason})
+    reservation.delete()
+
+
+def next_free_number(category):
+    """The number the next new part would get."""
+    number = category.next_number
+    for reservation in category.reservations.order_by("first"):
+        if reservation.first <= number <= reservation.last:
+            number = reservation.last + 1
+    return number
+
+
+# --- Creating parts --------------------------------------------------------
+
+
+@transaction.atomic
+def create_part(actor, category, *, description, notes=""):
+    """Create a part with the next free number and a first draft."""
+    require(actor, Privilege.PART_DRAFT)
+    category = _lock_category(category)
+    if not category.active:
+        raise ValidationError("This category accepts no new parts.")
+    number = next_free_number(category)
+    if number > LARGEST_NUMBER:
+        raise ValidationError("This category has no numbers left.")
+    category.next_number = number + 1
+    category.save(update_fields=["next_number"])
+    return _create(actor, category, number, Part.Origin.AUTOMATIC, description, notes)
+
+
+@transaction.atomic
+def create_existing_part(actor, kpn, *, description, notes=""):
+    """Enter a part that already has a number. The number must be reserved."""
+    require(actor, Privilege.PART_DRAFT)
+    require(actor, Privilege.IMPORT_RUN)
+    kpn = kpn.strip()
+    match = re.fullmatch(r"([0-9]{4})-([0-9]{3,6})", kpn)
+    if not match or format_kpn(match[1], int(match[2])) != kpn:
+        raise ValidationError("Write the part number like 1102-001.")
+    category = Category.objects.select_for_update().filter(code=match[1]).first()
+    if category is None:
+        raise ValidationError(f"There is no category {match[1]}.")
+    number = int(match[2])
+    if category.parts.filter(number=number).exists():
+        raise ValidationError(f"{kpn} already exists.")
+    reserved = category.reservations.filter(first__lte=number, last__gte=number).first()
+    if reserved is None:
+        raise ValidationError(f"{kpn} is not in a range reserved for existing numbers.")
+    if reserved.closed_at:
+        raise ValidationError(f"The reserved range {reserved} is closed.")
+    return _create(actor, category, number, Part.Origin.EXISTING, description, notes)
+
+
+def _create(actor, category, number, origin, description, notes):
+    kpn = format_kpn(category.code, number)
+    part = Part.objects.create(
+        kpn=kpn, category=category, number=number, origin=origin, created_by=actor
+    )
+    revision = PartRevision(part=part, revision=1, description=description, notes=notes)
+    _save_revision(actor, revision)
+    record(actor, "part.created", part, after={"origin": origin, **_content(revision)})
+    return part
+
+
+# --- Revisions and approval ------------------------------------------------
+
+
+def _content(revision):
+    return {
+        "revision": revision.revision,
+        "description": revision.description,
+        "notes": revision.notes,
+        "change_reason": revision.change_reason,
+    }
+
+
+def _save_revision(actor, revision):
+    revision.full_clean()
+    revision.save()
+    revision.editors.add(actor)
+
+
+def _lock_revision(revision, version, *states):
+    # The part is locked first everywhere, so two actions cannot block each other.
+    Part.objects.select_for_update().get(pk=revision.part_id)
+    revision = PartRevision.objects.select_related("part").get(pk=revision.pk)
+    if revision.version != version or revision.state not in states:
+        raise Outdated()
+    revision.version += 1
+    return revision
+
+
+@transaction.atomic
+def start_revision(actor, part, *, change_reason):
+    """Open a draft that begins as a copy of the approved content."""
+    require(actor, Privilege.PART_DRAFT)
+    part = Part.objects.select_for_update().get(pk=part.pk)
+    if not change_reason.strip():
+        raise ValidationError("Say why the part needs a new revision.")
+    if part.revisions.filter(state__in=PartRevision.OPEN).exists():
+        raise ValidationError("This part already has an open revision.")
+    latest = part.revisions.first()
+    source = part.current or latest
+    revision = PartRevision(
+        part=part,
+        revision=latest.revision + 1,
+        description=source.description,
+        notes=source.notes,
+        change_reason=change_reason,
+    )
+    _save_revision(actor, revision)
+    record(actor, "revision.started", revision, after=_content(revision))
+    return revision
+
+
+@transaction.atomic
+def edit_draft(actor, revision, version, *, description, notes):
+    require(actor, Privilege.PART_DRAFT)
+    revision = _lock_revision(revision, version, State.DRAFT)
+    before = _content(revision)
+    revision.description, revision.notes = description, notes
+    _save_revision(actor, revision)
+    record(actor, "revision.edited", revision, before=before, after=_content(revision))
+    return revision
+
+
+@transaction.atomic
+def submit(actor, revision, version):
+    require(actor, Privilege.PART_SUBMIT)
+    revision = _lock_revision(revision, version, State.DRAFT)
+    revision.state, revision.submitted_at = State.IN_REVIEW, timezone.now()
+    revision.save()
+    record(actor, "revision.submitted", revision)
+    return revision
+
+
+@transaction.atomic
+def withdraw(actor, revision, version):
+    """Give up an open revision. The part keeps its number and approved content."""
+    require(actor, Privilege.PART_DRAFT)
+    revision = _lock_revision(revision, version, *PartRevision.OPEN)
+    revision.state = State.WITHDRAWN
+    revision.save()
+    record(actor, "revision.withdrawn", revision)
+    return revision
+
+
+def may_decide(actor, revision):
+    if Privilege.PART_APPROVE not in actor.privileges:
+        return False
+    return settings.ALLOW_SELF_APPROVAL or not revision.editors.filter(pk=actor.pk).exists()
+
+
+def _decide(actor, revision, version, note):
+    require(actor, Privilege.PART_APPROVE)
+    revision = _lock_revision(revision, version, State.IN_REVIEW)
+    if not may_decide(actor, revision):
+        raise PermissionDenied("You worked on this revision. Someone else must decide.")
+    revision.decided_by, revision.decided_at = actor, timezone.now()
+    revision.decision_note = note
+    return revision
+
+
+@transaction.atomic
+def approve(actor, revision, version, *, note=""):
+    revision = _decide(actor, revision, version, note)
+    part = revision.part
+    before = {"revision": part.current.revision} if part.current else None
+    revision.state = State.APPROVED
+    revision.save()
+    part.current = revision
+    part.save(update_fields=["current"])
+    record(actor, "revision.approved", revision, before=before, after=_content(revision))
+    return revision
+
+
+@transaction.atomic
+def return_for_changes(actor, revision, version, *, note):
+    if not note.strip():
+        raise ValidationError("Say what needs to change.")
+    revision = _decide(actor, revision, version, note)
+    revision.state = State.DRAFT
+    revision.save()
+    record(actor, "revision.returned", revision, after={"note": note})
+    return revision

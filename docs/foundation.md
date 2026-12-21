@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 6, 2026-12-21. Milestone 1 is being built from it.
+Status: revision 7, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts and approval; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -121,9 +121,11 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 
 | Table | Key content |
 |---|---|
-| `part` | KPN (unique, never reused), current approved revision |
-| `part_revision` | category, description, state, base revision; immutable once approved |
-| `category`, `parameter_definition`, `parameter_value` | typed values with units, plus the value as entered |
+| `category` | four-digit code (fixed), name, next number |
+| `number_reservation` | range of numbers kept for existing parts, reason, closed or open |
+| `part` | KPN (unique, never reused), category (fixed), current approved revision |
+| `part_revision` | description, notes, state, reason for the change; immutable once approved |
+| `parameter_definition`, `parameter_value` | typed values with units, plus the value as entered |
 | `manufacturer`, `manufacturer_alias`, `manufacturer_part` | exact MPN, unique per manufacturer |
 | `approved_part` | KPN to MPN, status, restriction |
 | `import_batch`, `import_row` | source file, raw values, match result, decision |
@@ -131,7 +133,17 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 
 The KPN holds the *requirement* (at least 50 V); the manufacturer part holds the *actual* value (63 V).
 
-### 4.4 Rules the database enforces
+### 4.4 Part numbers
+
+A KPN is the category code and a running number: `1102-001`. After 999 the number grows to four digits: `1102-1000`. PartStudio issues all new numbers.
+
+- An administrator can reserve ranges per category for the existing library. Automatic numbering skips them.
+- An existing number can only be entered if it lies in an open reserved range.
+- After the migration the range is closed. Its unused numbers stay blocked.
+- A range cannot be reserved if a number in it is already in use, so reserve ranges **before** creating new parts.
+- The number and category of a part never change. A part in the wrong category is replaced by a new one.
+
+### 4.5 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.
@@ -293,7 +305,7 @@ BOMs, supplier data, change notices and webhooks come later.
 
 | Question | Needed before |
 |---|---|
-| What is the KPN format, and who issues numbers today? | Milestone 2 |
+| Do all existing numbers follow the `1102-001` format? | Milestone 4 |
 | Is Authentik already running, and at which address? | Milestone 1 |
 | Which address will PartStudio use? | Milestone 1 |
 | Which external location receives the backups? | Real data is entered |
@@ -309,4 +321,4 @@ BOMs, supplier data, change notices and webhooks come later.
 - MCP sign-in through django-oauth-toolkit has not been proven with a real AI client. Milestone 3 must test that first.
 - [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
 - Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the KiCad HTTP library page, these sources were read as search summaries.
-- Nothing has been tested yet.
+- Not tested yet: a real Coolify deployment and sign-in with a real Authentik or Entra ID.

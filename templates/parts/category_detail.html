@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ category }}{% endblock %}
+{% block content %}
+<h1>{{ category }}</h1>
+<p>{% if category.active %}The next new part gets <span class="kpn">{{ next }}</span>.{% else %}This category accepts no new parts.{% endif %} <a href="{% url 'part_list' %}?category={{ category.code }}">Show its parts</a></p>
+
+<h2>Reserved for existing numbers</h2>
+<p class="muted">PartStudio never assigns these itself. Use them to bring in parts that already have a number.</p>
+<div class="scroll"><table>
+  <thead><tr><th>Range</th><th>Reason</th><th>Used</th><th>Status</th>{% if "kpn.manage" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for item, used in reservations %}
+  <tr><td class="kpn">{{ item }}</td><td>{{ item.reason }}</td><td>{{ used }}</td><td>{% if item.closed_at %}Closed {{ item.closed_at|date:"Y-m-d" }}{% else %}Open{% endif %}</td>
+    {% if "kpn.manage" in user.privileges %}<td><form method="post" class="actions flush">{% csrf_token %}
+      {% if not item.closed_at %}<button class="quiet" formaction="{% url 'reservation_action' item.pk 'close' %}">Close range</button>{% endif %}
+      {% if not used %}<button class="danger" formaction="{% url 'reservation_action' item.pk 'delete' %}">Remove</button>{% endif %}
+    </form></td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="5">No numbers are reserved.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if "kpn.manage" in user.privileges %}
+<h2>Reserve a range</h2>
+<form method="post">{% csrf_token %}
+  {{ reservation_form.non_field_errors }}
+  <div class="pair">
+  {% include "parts/_field.html" with field=reservation_form.first %}
+  {% include "parts/_field.html" with field=reservation_form.last %}
+  </div>
+  {% include "parts/_field.html" with field=reservation_form.reason %}
+  <button name="reserve" value="1">Reserve numbers</button>
+</form>
+{% endif %}
+{% if "category.manage" in user.privileges %}
+<h2>Category details</h2>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "parts/_field.html" with field=form.name %}
+  {% include "parts/_field.html" with field=form.description %}
+  <label class="check">{{ form.active }} New parts can be created</label>
+  <div class="actions"><button class="quiet">Save category</button></div>
+</form>
+{% endif %}
+{% endblock %}

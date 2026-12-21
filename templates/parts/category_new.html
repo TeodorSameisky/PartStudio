@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Create category{% endblock %}
+{% block content %}
+<h1>Create category</h1>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "parts/_field.html" with field=form.code %}
+  {% include "parts/_field.html" with field=form.name %}
+  {% include "parts/_field.html" with field=form.description %}
+  <label class="check">{{ form.active }} New parts can be created</label>
+  <div class="actions"><button>Create category</button><a href="{% url 'category_list' %}">Cancel</a></div>
+</form>
+{% endblock %}

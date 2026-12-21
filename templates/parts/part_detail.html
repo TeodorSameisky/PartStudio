@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ part.kpn }}{% endblock %}
+{% block content %}
+<h1><span class="kpn">{{ part.kpn }}</span> {% if part.current %}{{ part.current.description }}{% else %}<span class="muted">Not approved yet</span>{% endif %}</h1>
+<p class="muted">{{ part.category }} · {{ part.get_origin_display }}</p>
+
+{% if part.current %}
+<h2>Approved: revision {{ part.current.revision }}</h2>
+<dl>
+  <dt>Description</dt><dd>{{ part.current.description }}</dd>
+  <dt>Notes</dt><dd>{{ part.current.notes|linebreaksbr|default:"None" }}</dd>
+  <dt>Approved</dt><dd>{{ part.current.decided_at|date:"Y-m-d" }} by {{ part.current.decided_by }}</dd>
+</dl>
+{% endif %}
+
+{% if open %}
+<section class="panel">
+  <h2>{% if open.state == State.IN_REVIEW %}Waiting for approval{% else %}Draft{% endif %}: revision {{ open.revision }}</h2>
+  {% if open.state == State.DRAFT and open.decision_note %}<p class="message error">Returned by {{ open.decided_by }}: {{ open.decision_note }}</p>{% endif %}
+  <dl>
+    {% if open.change_reason %}<dt>Reason</dt><dd>{{ open.change_reason }}</dd>{% endif %}
+    <dt>Description</dt><dd>{{ open.description }}{% if part.current and part.current.description != open.description %} <span class="was">was: {{ part.current.description }}</span>{% endif %}</dd>
+    <dt>Notes</dt><dd>{{ open.notes|linebreaksbr|default:"None" }}{% if part.current and part.current.notes != open.notes %} <span class="was">was: {{ part.current.notes|linebreaksbr|default:"None" }}</span>{% endif %}</dd>
+    <dt>Worked on by</dt><dd>{{ open.editors.all|join:", " }}</dd>
+  </dl>
+  {% if open.state == State.IN_REVIEW and may_decide %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="version" value="{{ open.version }}">
+    <div class="field"><label for="note">Note</label><textarea id="note" name="note" rows="2"></textarea><span class="muted">Required when returning it.</span></div>
+    <div class="actions">
+      <button formaction="{% url 'revision_action' open.pk 'approve' %}">Approve</button>
+      <button class="quiet" formaction="{% url 'revision_action' open.pk 'return' %}">Return for changes</button>
+    </div>
+  </form>
+  {% elif open.state == State.IN_REVIEW and "part.approve" in user.privileges %}
+  <p class="muted">You worked on this revision, so someone else must approve it.</p>
+  {% endif %}
+  {% if "part.draft" in user.privileges or "part.submit" in user.privileges %}
+  <form method="post" class="actions">{% csrf_token %}
+    <input type="hidden" name="version" value="{{ open.version }}">
+    {% if open.state == State.DRAFT %}
+      {% if "part.submit" in user.privileges %}<button formaction="{% url 'revision_action' open.pk 'submit' %}">Send for approval</button>{% endif %}
+      {% if "part.draft" in user.privileges %}<a href="{% url 'draft_edit' open.pk %}">Edit draft</a>{% endif %}
+    {% endif %}
+    {% if "part.draft" in user.privileges %}<button class="danger" formaction="{% url 'revision_action' open.pk 'withdraw' %}">Withdraw revision</button>{% endif %}
+  </form>
+  {% endif %}
+</section>
+{% elif "part.draft" in user.privileges %}
+<h2>Change this part</h2>
+<form method="post" action="{% url 'revision_start' part.kpn %}">{% csrf_token %}
+  <div class="field"><label for="change_reason">Reason for the change</label><input type="text" id="change_reason" name="change_reason" maxlength="300" required></div>
+  <button class="quiet">Start new revision</button>
+</form>
+{% endif %}
+
+<h2>History</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Revision</th><th>Status</th><th>Description</th><th>Reason</th><th>Decided</th></tr></thead>
+  <tbody>
+  {% for item in revisions %}
+  <tr><td>{{ item.revision }}</td><td>{% if item.state == State.APPROVED and item.pk != part.current_id %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</td><td>{{ item.description }}</td><td>{{ item.change_reason }}</td>
+    <td>{% if item.state == State.APPROVED %}{{ item.decided_at|date:"Y-m-d" }} by {{ item.decided_by }}{% if item.decision_note %}: {{ item.decision_note }}{% endif %}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}
