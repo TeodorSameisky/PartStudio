@@ -128,7 +128,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `parameter` | belongs to a category: name, kind (number, choice, text), unit, choices, required, position |
 | `parameter_value` | value in one part revision, as entered and as a number in the base unit |
 | `manufacturer`, `manufacturer_name` | main name and every known spelling |
-| `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, current status |
+| `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
 | `approved_source` | KPN to MPN, approval, restriction |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
@@ -160,6 +160,8 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - An MPN is proposed for a KPN and approved by someone else.
 - The Sourcing page lists parts with a discontinued MPN. Parts with no active approved MPN left come first.
 - A status check is due after a year.
+- RoHS is one of: unknown, compliant, compliant with exemption, not compliant. People set it by hand, with a reason, and it shows on every KPN using the MPN.
+- SiliconExpert is planned as a later source of part data such as status and RoHS. Values from it must stay distinguishable from values people entered, and a difference should be shown, not silently overwritten. What may be stored, and for how long, depends on the contract.
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
 - An administrator sets the cache time for each distributor. The default is 24 hours. DigiKey's agreement forbids building a database from its data and names no cache time, so confirm longer times with each distributor.
 
@@ -362,6 +364,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 | Is Authentik already running, and at which address? | Milestone 1 |
 | Which address will PartStudio use? | Milestone 1 |
 | Which distributor comes first, and who creates its API key? | Prices are connected |
+| Which SiliconExpert data does the contract cover, and may it be stored? | SiliconExpert is connected |
 | Which external location receives the backups? | Real data is entered |
 | Which PADS product and version, and can you supply a small ASCII library export? | Milestone 4 |
 

@@ -12,11 +12,11 @@ class MpnForm(forms.ModelForm):
     datasheet_url = forms.URLField(
         label="Datasheet link", max_length=500, required=False, assume_scheme="https"
     )
-    field_order = ["manufacturer", "mpn", "description", "datasheet_url", "notes"]
+    field_order = ["manufacturer", "mpn", "description", "datasheet_url", "rohs", "notes"]
 
     class Meta:
         model = ManufacturerPart
-        fields = ["mpn", "description", "datasheet_url", "notes"]
+        fields = ["mpn", "description", "datasheet_url", "rohs", "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, **kwargs):

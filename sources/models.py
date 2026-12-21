@@ -48,6 +48,13 @@ class Status(models.TextChoices):
 ENDING = (Status.NRND, Status.LAST_BUY, Status.OBSOLETE)
 
 
+class Rohs(models.TextChoices):
+    UNKNOWN = "unknown", "Unknown"
+    COMPLIANT = "compliant", "Compliant"
+    EXEMPTION = "exemption", "Compliant with exemption"
+    NOT_COMPLIANT = "not_compliant", "Not compliant"
+
+
 class ManufacturerPart(models.Model):
     """One MPN. Its status exists once and shows on every KPN that uses it."""
 
@@ -57,6 +64,7 @@ class ManufacturerPart(models.Model):
     key = models.CharField(max_length=100, db_index=True, editable=False)
     description = models.CharField(max_length=200, blank=True)
     datasheet_url = models.URLField("Datasheet link", max_length=500, blank=True)
+    rohs = models.CharField("RoHS", max_length=15, choices=Rohs.choices, default=Rohs.UNKNOWN)
     notes = models.TextField(blank=True)
     # Copied from the newest StatusRecord.
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.UNKNOWN)
@@ -86,6 +94,14 @@ class ManufacturerPart(models.Model):
         return {Status.ACTIVE: "good", Status.NRND: "wait", Status.LAST_BUY: "wait"}.get(
             self.status, ""
         )
+
+    @property
+    def rohs_tone(self):
+        return {
+            Rohs.COMPLIANT: "good",
+            Rohs.EXEMPTION: "wait",
+            Rohs.NOT_COMPLIANT: "bad",
+        }.get(self.rohs, "")
 
 
 class StatusRecord(models.Model):

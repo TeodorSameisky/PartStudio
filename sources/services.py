@@ -5,7 +5,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Q, When
 from django.utils import timezone
 
 from accounts.privileges import Privilege
@@ -19,6 +19,7 @@ from sources.models import (
     Manufacturer,
     ManufacturerName,
     ManufacturerPart,
+    Rohs,
     Status,
     StatusRecord,
     match_key,
@@ -107,6 +108,7 @@ def _details(item):
         "mpn": item.mpn,
         "description": item.description,
         "datasheet_url": item.datasheet_url,
+        "rohs": item.get_rohs_display(),
         "notes": item.notes,
     }
 
@@ -134,11 +136,23 @@ def _identify(actor, item, manufacturer_name, mpn, confirmed):
 
 @transaction.atomic
 def create_mpn(
-    actor, *, manufacturer, mpn, description="", datasheet_url="", notes="", confirmed=False
+    actor,
+    *,
+    manufacturer,
+    mpn,
+    description="",
+    datasheet_url="",
+    rohs=Rohs.UNKNOWN,
+    notes="",
+    confirmed=False,
 ):
     require(actor, Privilege.SOURCE_DRAFT)
     item = ManufacturerPart(
-        description=description, datasheet_url=datasheet_url, notes=notes, created_by=actor
+        description=description,
+        datasheet_url=datasheet_url,
+        rohs=rohs,
+        notes=notes,
+        created_by=actor,
     )
     _identify(actor, item, manufacturer, mpn, confirmed)
     item.full_clean()
@@ -159,6 +173,7 @@ def update_mpn(
     datasheet_url,
     notes,
     reason,
+    rohs=None,
     confirmed=False,
 ):
     require(actor, Privilege.SOURCE_DRAFT)
@@ -174,6 +189,7 @@ def update_mpn(
             )
         _identify(actor, item, manufacturer, mpn, confirmed)
     item.description, item.datasheet_url, item.notes = description, datasheet_url, notes
+    item.rohs = rohs or item.rohs
     after = _details(item)
     if before != after:
         item.version += 1
@@ -323,3 +339,26 @@ def parts_at_risk():
         .filter(ending__gt=0)
         .order_by("active", "category__code", "number")
     )
+
+
+# --- Suggestions -----------------------------------------------------------
+
+SUGGESTIONS = 10
+
+
+def suggest_mpns(part, text):
+    """MPNs not listed for the part. Every word must match the MPN, maker or description."""
+    words = text.split()[:8]
+    if not any(match_key(word) for word in words):
+        return ManufacturerPart.objects.none()
+    listed = part.sources.filter(state__in=ApprovedSource.OPEN).values("manufacturer_part")
+    found = ManufacturerPart.objects.exclude(pk__in=listed)
+    for word in words:
+        wanted = Q(description__icontains=word)
+        if key := match_key(word):
+            makers = ManufacturerName.objects.filter(key__contains=key).values("manufacturer")
+            wanted |= Q(key__contains=key) | Q(manufacturer__in=makers)
+        found = found.filter(wanted)
+    first = Case(When(key__startswith=match_key(text), then=0), default=1)
+    found = found.select_related("manufacturer").order_by(first, "mpn", "manufacturer__name")
+    return found[:SUGGESTIONS]

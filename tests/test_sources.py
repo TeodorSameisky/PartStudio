@@ -216,7 +216,7 @@ def test_database_keeps_history(ada, ben, parts, sql):
 
 def test_whole_path_through_the_pages(client, ada, ben, parts):
     client.force_login(ada)
-    data = {"manufacturer": "Vishay", "mpn": "CRCW0603"}
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "rohs": "compliant"}
     doubtful = client.post(reverse("mpn_new"), data)
     assert "new manufacturer" in doubtful.content.decode()
     page = client.post(reverse("mpn_new"), {**data, "confirm": "on"})["Location"]
@@ -264,10 +264,63 @@ def test_remove_icon_has_a_name(client, ada, ben, parts):
     assert page.count('aria-label="Remove Vishay CRCW0603 for 1102-001"') == 2
 
 
+def test_rohs(client, ada, ben, parts):
+    item = mpn(ada, rohs="compliant")
+    assert mpn(ada, "OTHER").rohs == "unknown"
+    approved(ada, ben, parts[0], item)
+    client.force_login(ada)
+    url = reverse("mpn_edit", args=[item.pk])
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "version": 1, "reason": "Lead"}
+    assert client.post(url, {**data, "rohs": "maybe"}).status_code == 200
+    assert client.post(url, {**data, "rohs": "exemption"}).status_code == 302
+    event = AuditEvent.objects.latest("at")
+    assert event.changes() == [("rohs", "Compliant", "Compliant with exemption")]
+    assert "Compliant with exemption" in client.get("/parts/1102-001/").content.decode()
+    listed = client.get(reverse("mpn_list"), {"rohs": "exemption"}).content.decode()
+    assert "CRCW0603" in listed and "OTHER" not in listed
+
+
+def test_mpn_suggestions(client, make_user, ada, parts):
+    for number, maker in (("CRCW0603-10K", "Vishay"), ("RC0603", "Yageo"), ("X-RC0603", "Yageo")):
+        mpn(ada, number, maker, description="Chip resistor")
+    services.propose_source(ada, parts[0], mpn(ada, "RC0603-USED", "Yageo"))
+    mpn(ada, "<b>RC0603", "Evil & Co")
+
+    def suggested(text):
+        return [item.mpn for item in services.suggest_mpns(parts[0], text)]
+
+    assert suggested("crcw 0603 10k") == ["CRCW0603-10K"]
+    assert suggested("yageo") == ["RC0603", "X-RC0603"]
+    assert suggested("chip vishay") == ["CRCW0603-10K"]
+    assert suggested("rc0603")[-1] == "X-RC0603"  # those that start with the text come first
+    assert suggested(" ") == suggested("--") == suggested("nothing") == []
+    assert "RC0603-USED" in [item.mpn for item in services.suggest_mpns(parts[1], "yageo")]
+
+    client.force_login(ada)
+    url = reverse("mpn_suggestions", args=["1102-001"])
+    page = client.get(url, {"q": "rc0603"}).content.decode()
+    assert "&lt;b&gt;RC0603" in page and "<b><b>" not in page
+    assert "No other MPN matches" in client.get(url, {"q": "zzz"}).content.decode()
+    client.force_login(make_user("viewer", "part.view"))
+    assert client.get(url).status_code == 403
+
+
+def test_the_chosen_suggestion_is_proposed(client, ada, parts):
+    mpn(ada, "SAME-1", "Vishay")
+    second = mpn(ada, "SAME-1", "Yageo")
+    client.force_login(ada)
+    url = "/parts/1102-001/mpns/"
+    assert "Several MPNs" in client.post(url, {"mpn": "SAME-1"}, follow=True).content.decode()
+    client.post(url, {"mpn": "SAME-1", "item": second.pk})
+    assert ApprovedSource.objects.get().manufacturer_part == second
+    assert client.post(url, {"mpn": "SAME-1", "item": "x"}).status_code == 404
+
+
 def test_edit_page_warns_about_outdated_input(client, ada):
     item = mpn(ada)
     client.force_login(ada)
     data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "description": "mine", "reason": "Typo"}
+    data["rohs"] = "unknown"
     url = reverse("mpn_edit", args=[item.pk])
     assert client.post(url, {**data, "version": 1}).status_code == 302
     assert "Someone changed this" in client.post(url, {**data, "version": 1}).content.decode()

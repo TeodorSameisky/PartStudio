@@ -8,14 +8,15 @@
 <form class="search" role="search">
   <input type="search" name="q" value="{{ query }}" aria-label="Search MPNs" placeholder="MPN, manufacturer or description">
   <select name="status" aria-label="Status"><option value="">Any status</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}<option value="due"{% if status == "due" %} selected{% endif %}>Status check due</option></select>
+  <select name="rohs" aria-label="RoHS"><option value="">Any RoHS</option>{% for value, label in rohs_choices %}<option value="{{ value }}"{% if value == rohs %} selected{% endif %}>RoHS: {{ label|lower }}</option>{% endfor %}</select>
   <button class="quiet">Search</button>
 </form>
 <div class="table"><table>
-  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>Last checked</th><th>Used by</th></tr></thead>
+  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>RoHS</th><th>Last checked</th><th>Used by</th></tr></thead>
   <tbody>
   {% for item in page %}
-  <tr><td><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a></td><td>{{ item.manufacturer }}</td><td>{{ item.description }}</td><td>{% include "sources/_status.html" %}</td><td class="kpn">{{ item.checked_at|date:"Y-m-d"|default:"Never" }}</td><td>{{ item.used }} part{{ item.used|pluralize }}</td></tr>
-  {% empty %}<tr><td colspan="6">{% if query or status %}No MPNs match this search.{% else %}There are no MPNs yet.{% endif %}</td></tr>
+  <tr><td><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a></td><td>{{ item.manufacturer }}</td><td>{{ item.description }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td class="kpn">{{ item.checked_at|date:"Y-m-d"|default:"Never" }}</td><td>{{ item.used }} part{{ item.used|pluralize }}</td></tr>
+  {% empty %}<tr><td colspan="7">{% if query or status or rohs %}No MPNs match this search.{% else %}There are no MPNs yet.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

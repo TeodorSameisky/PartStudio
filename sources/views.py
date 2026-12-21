@@ -16,7 +16,7 @@ from prices.services import get_prices
 from sources import services
 from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
 from sources.history import mpn_history, part_history
-from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Status, match_key
+from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Rohs, Status, match_key
 
 State = ApprovedSource.State
 
@@ -37,7 +37,12 @@ def mpn_list(request):
         items = services.check_due(items)
     elif status in Status.values:
         items = items.filter(status=status)
+    rohs = request.GET.get("rohs", "")
+    if rohs in Rohs.values:
+        items = items.filter(rohs=rohs)
     context = {
+        "rohs": rohs,
+        "rohs_choices": Rohs.choices,
         "page": Paginator(items.order_by("mpn", "manufacturer__name"), 50).get_page(
             request.GET.get("page")
         ),
@@ -146,14 +151,28 @@ def part_history_page(request, kpn):
     return history_page(request, part_history(part), part, reverse("part_detail", args=[kpn]))
 
 
+@needs(Privilege.SOURCE_DRAFT)
+def mpn_suggestions(request, kpn):
+    """List items for the MPN field on the page of a KPN."""
+    part = get_object_or_404(Part, kpn=kpn)
+    items = services.suggest_mpns(part, request.GET.get("q", ""))
+    return render(request, "sources/_suggestions.html", {"items": items})
+
+
 @require_POST
 @needs(Privilege.SOURCE_DRAFT)
 def part_add_source(request, kpn):
     """Propose an MPN from the page of a KPN."""
     part = get_object_or_404(Part, kpn=kpn)
-    found = ManufacturerPart.objects.filter(key=match_key(request.POST.get("mpn", "")))
-    exact = found.filter(mpn=request.POST.get("mpn", "").strip())
-    found = exact if exact.count() == 1 else found
+    if request.POST.get("item"):  # chosen from the suggestions
+        try:
+            found = ManufacturerPart.objects.filter(pk=request.POST["item"])
+        except ValidationError as error:
+            raise Http404 from error
+    else:
+        found = ManufacturerPart.objects.filter(key=match_key(request.POST.get("mpn", "")))
+        exact = found.filter(mpn=request.POST.get("mpn", "").strip())
+        found = exact if exact.count() == 1 else found
     if found.count() != 1:
         text = (
             "Several MPNs match. Open the right one and add the part number there."

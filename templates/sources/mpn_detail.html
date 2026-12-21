@@ -6,6 +6,7 @@
 <dl>
   <dt>Status</dt><dd>{% include "sources/_status.html" %}</dd>
   <dt>Last checked</dt><dd>{{ item.checked_at|date:"Y-m-d"|default:"Never" }}</dd>
+  <dt>RoHS</dt><dd>{% include "sources/_rohs.html" %}</dd>
   <dt>Description</dt><dd>{{ item.description|default:"None" }}</dd>
   <dt>Datasheet</dt><dd>{% if item.datasheet_url %}<a href="{{ item.datasheet_url }}" rel="noopener noreferrer" target="_blank">Open datasheet</a>{% else %}None{% endif %}</dd>
   <dt>Notes</dt><dd>{{ item.notes|linebreaksbr|default:"None" }}</dd>

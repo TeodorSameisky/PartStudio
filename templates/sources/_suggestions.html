@@ -1,0 +1,3 @@
+{% for item in items %}<li role="option" id="mpn-option-{{ forloop.counter }}" aria-selected="false" data-id="{{ item.pk }}" data-value="{{ item.mpn }}"><span><b>{{ item.mpn }}</b> <span class="muted">{{ item.manufacturer }}</span>{% if item.description %}<span class="sub">{{ item.description }}</span>{% endif %}</span>{% include "sources/_status.html" %}</li>
+{% empty %}<li role="option" aria-disabled="true" class="muted">No other MPN matches.</li>
+{% endfor %}
