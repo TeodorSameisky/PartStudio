@@ -26,6 +26,7 @@ from products.forms import (
 )
 from products.models import Family, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
 from products.usage import newest_released, pcb_history, product_history, where_used
+from reviews.compare import compare_pcb
 from reviews.services import panel
 
 
@@ -324,6 +325,7 @@ def pcb_revision(request, pk):
         "bom_form": bom_form,
         "file_form": file_form,
         "review": panel(user, revision),
+        "comparison": compare_pcb(revision),
     }
     return render(request, "products/pcb_revision.html", context)
 

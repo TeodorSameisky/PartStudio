@@ -103,6 +103,13 @@ th[aria-sort=descending] a::after { content: " ↓" / ""; }
 .changes { margin: 0; }
 .changes del { color: var(--muted); }
 .changes ins { text-decoration: none; }
+.compare.values { table-layout: fixed; }
+.compare tr:not(.changed) td { color: var(--muted); font-weight: 400; }
+.compare .changed { background: var(--hover); }
+.compare .changed { box-shadow: inset 2px 0 var(--wait); }
+.compare th:first-child, .compare td:first-child { padding-left: .75rem; }
+.compare del { color: var(--muted); text-decoration: none; }
+.compare ins { text-decoration: none; font-weight: 550; }
 /* On narrow screens each row becomes a small block. The script adds the labels. */
 @container (width < 40rem) {
   .labelled, .labelled tbody, .labelled tr { display: block; }
@@ -115,6 +122,7 @@ th[aria-sort=descending] a::after { content: " ↓" / ""; }
   .labelled td summary { margin-left: 0; }
   .labelled td:empty, .labelled td.actions-cell::before { display: none; }
   .labelled td[colspan] { display: block; }
+  .labelled.compare td { padding-left: .75rem; }
 }
 
 /* --- Facts --- */

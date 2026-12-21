@@ -20,11 +20,12 @@
   {% if open.state == State.DRAFT and open.decision_note %}<p class="message error">Returned by {{ open.decided_by }}: {{ open.decision_note }}</p>{% endif %}
   <dl>
     {% if open.change_reason %}<dt>Reason</dt><dd>{{ open.change_reason }}</dd>{% endif %}
-    <dt>Description</dt><dd>{{ open.description }}{% if part.current and part.current.description != open.description %} <span class="sub">was: {{ part.current.description }}</span>{% endif %}</dd>
-    {% for name, value, was in open_values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}{% if was %} <span class="sub">was: {{ was }}</span>{% endif %}</dd>
-    {% endfor %}<dt>Notes</dt><dd>{{ open.notes|linebreaksbr|default:"None" }}{% if part.current and part.current.notes != open.notes %} <span class="sub">was: {{ part.current.notes|linebreaksbr|default:"None" }}</span>{% endif %}</dd>
+    {% if not comparison %}<dt>Description</dt><dd>{{ open.description }}</dd>
+    {% for name, value, was in open_values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>
+    {% endfor %}<dt>Notes</dt><dd>{{ open.notes|linebreaksbr|default:"None" }}</dd>{% endif %}
     <dt>Worked on by</dt><dd>{{ open.editors.all|join:", " }}</dd>
   </dl>
+  {% if comparison %}{% include "reviews/_compare.html" with word="approved" base=comparison.before.revision %}{% endif %}
   {% if open.state == State.IN_REVIEW and may_decide %}
   <form method="post">{% csrf_token %}
     <input type="hidden" name="version" value="{{ open.version }}">

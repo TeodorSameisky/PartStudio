@@ -7,9 +7,11 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import User
 from parts.models import PartRevision
+from parts.parameters import rows
 from parts.views import read_version
 from products.models import PcbRevision
 from reviews import services
+from reviews.compare import compare_part
 from reviews.models import Reviewer
 from sources.models import ApprovedSource
 from sources.services import may_decide
@@ -61,7 +63,16 @@ def review(request, kind, pk):
         return redirect(url)
     context = {"subject": subject, "review": services.panel(request.user, subject)}
     if isinstance(subject, ApprovedSource):
-        context |= {"link": subject, "may_decide": may_decide(request.user, subject)}
+        others = subject.part.sources.filter(state=ApprovedSource.State.APPROVED)
+        others = others.select_related("manufacturer_part__manufacturer")
+        context |= {
+            "link": subject,
+            "may_decide": may_decide(request.user, subject),
+            "approved": [subject, *others] if others else [],
+        }
+    else:
+        context["comparison"] = compare_part(subject)
+        context["values"] = [("Description", subject.description, ""), *rows(subject)]
     return render(request, "reviews/review.html", context)
 
 

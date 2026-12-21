@@ -9,6 +9,10 @@
   <dt>Tag or commit</dt><dd>{{ revision.repository_ref|default:"Not set" }}</dd>
   <dt>Used in</dt><dd>{% for use in uses %}<a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a>{% if not forloop.last %}, {% endif %}{% empty %}No product{% endfor %}</dd>
 </dl>
+{% if comparison %}
+<h2>What changed</h2>
+{% include "reviews/_compare.html" with word="released" base=comparison.before.name %}
+{% endif %}
 {% if revision.is_draft and "product.release" in user.privileges %}
 <details><summary>Release this revision</summary>
 <p class="muted">After the release its BOM and files can never be changed.</p>

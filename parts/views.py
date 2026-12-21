@@ -20,6 +20,7 @@ from parts.models import Category, NumberReservation, Parameter, Part, PartRevis
 from parts.search import find_parts, search, with_values
 from parts.units import COMMON
 from products.usage import where_used
+from reviews.compare import compare_part
 from reviews.services import panel, with_comments
 from sources.models import ApprovedSource
 from sources.services import may_decide as may_decide_source
@@ -112,7 +113,8 @@ def part_detail(request, kpn):
         "used": [line for line in used if line.current],
         "used_before": sum(not line.current for line in used),
         "values": parameters.rows(part.current) if part.current else [],
-        "open_values": parameters.rows(open_revision, part.current) if open_revision else [],
+        "open_values": parameters.rows(open_revision) if open_revision else [],
+        "comparison": compare_part(open_revision) if open_revision else None,
         "part": part,
         "revisions": revisions,
         "open": open_revision,

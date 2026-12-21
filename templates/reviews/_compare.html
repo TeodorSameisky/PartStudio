@@ -1,0 +1,17 @@
+{# Changed rows stand out by weight and a mark at the side, not only by colour. #}
+<p class="muted">{% if comparison.changes %}{{ comparison.changes }} change{{ comparison.changes|pluralize }} since the last {{ word }} revision, {{ base }}.{% else %}Nothing differs from the last {{ word }} revision, {{ base }}.{% endif %}</p>
+{% for group in comparison.groups %}
+{% if group.rows %}
+<div class="table"><table class="compare values">
+  <thead><tr><th>{{ group.title }}</th><th>Before</th><th>After</th></tr></thead>
+  <tbody>
+  {% for row in group.rows %}
+  <tr{% if row.changed %} class="changed"{% endif %}><td>{{ row.name }}{% if row.note %} <span class="sub">{{ row.note }}</span>{% endif %}</td>
+    <td>{% if row.before is None %}<span class="muted">Not included</span>{% elif row.changed and row.before %}<del>{{ row.before|linebreaksbr }}</del>{% else %}{{ row.before|linebreaksbr|default:"Not set" }}{% endif %}</td>
+    <td>{% if row.after is None %}<span class="state bad">Removed</span>{% elif row.changed %}<ins>{{ row.after|linebreaksbr|default:"Not set" }}</ins>{% else %}{{ row.after|linebreaksbr|default:"Not set" }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% if group.unchanged %}<p class="muted">{{ group.title }}: {{ group.unchanged }} unchanged.</p>{% endif %}
+{% endfor %}

@@ -1,5 +1,6 @@
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
 from django.urls import reverse
 
@@ -9,6 +10,7 @@ from parts.models import Category
 from parts.services import Outdated
 from products import services as products
 from reviews import services
+from reviews.compare import compare_part, compare_pcb
 from reviews.models import Comment, Reviewer
 from sources import services as sources
 
@@ -161,6 +163,94 @@ def test_pages(client, ada, ben, eve, waiting, proposal):
     assert "Add comment" not in client.get(talk).content.decode()
     assert client.get(reverse("review", args=["pcb", proposal.pk])).status_code == 403
     assert client.get(reverse("review", args=["part", waiting.pk]))["Location"].startswith(page)
+
+
+def test_part_comparison(client, ada, ben, draft, waiting):
+    assert compare_part(waiting) is None
+    first = parts.approve(ben, waiting, waiting.version)
+    second = parts.start_revision(ada, first.part, change_reason="Better text")
+    assert compare_part(second).changes == 0
+    second = parts.edit_draft(ada, second, second.version, description="Resistor", notes="<i>70 °C")
+    found = compare_part(second)
+    assert [(r.name, r.before, r.after) for r in found.groups[0].rows if r.changed] == [
+        ("Notes", "", "<i>70 °C")
+    ]
+    client.force_login(ben)
+    page = client.get("/parts/1102-001/").content.decode()
+    assert "1 change since the last approved revision, 1" in page
+    assert "<ins>&lt;i&gt;70 °C</ins>" in page
+    # Afterwards the review page still shows what this revision changed.
+    second = parts.submit(ada, second, second.version)
+    second = parts.approve(ben, second, second.version)
+    kept = client.get(reverse("review", args=["part", second.pk])).content.decode()
+    assert "1 change since" in kept
+    old = client.get(reverse("review", args=["part", first.pk])).content.decode()
+    assert "What changed" not in old and "Content" in old
+
+
+def test_pcb_comparison(client, make_user, settings, tmp_path):
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "blobs": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {"location": tmp_path, "allow_overwrite": True},
+        },
+    }
+    ann = make_user("ann", "product.view", "product.edit", "product.release")
+    pcb = products.create_pcb(ann, name="Control")
+
+    def build(name, bom, files):
+        revision = products.start_pcb_revision(ann, pcb, name=name, repository_ref=f"v{name}")
+        text = "KPN,Qty,Reference,Value\n" + bom
+        revision = products.upload_bom(ann, revision, SimpleUploadedFile("bom.csv", text.encode()))
+        for file_name, content in files.items():
+            products.add_file(
+                ann,
+                revision,
+                kind="fabrication" if "gerber" in file_name else "test",
+                upload=SimpleUploadedFile(file_name, content),
+            )
+        revision.refresh_from_db()
+        return revision
+
+    first = build(
+        "A",
+        "1-1,2,R1 R2,\n1-2,1,C1,\n1-3,1,L1,\n,1,X1,Screw\n",
+        {"gerber.zip": b"one", "plan.txt": b"same", "old.txt": b"old"},
+    )
+    assert compare_pcb(first) is None
+    products.release(ann, first, first.version)
+    second = build(
+        "B",
+        "1-1,2,R2 R1,\n1-2,3,C1 C2 C3,\n1-4,1,L1,\n,1,X1,Screw\n",
+        {"gerber.zip": b"two", "plan.txt": b"same"},
+    )
+    details, bom, files = compare_pcb(second).groups
+    assert [(r.before, r.after) for r in details.rows] == [("vA", "vB")]
+    assert [(r.name, r.before is None, r.after is None) for r in bom.rows] == [
+        ("1-2", False, False),
+        ("1-4", True, False),
+        ("1-3", False, True),
+    ]
+    assert bom.unchanged == 2  # another order of the references is no change
+    assert [(r.before, r.after, r.note) for r in files.rows] == [
+        ("gerber.zip", "gerber.zip", "Same name, new content"),
+        ("old.txt", None, ""),
+    ]
+    assert files.unchanged == 1
+    client.force_login(ann)
+    shown = client.get(reverse("pcb_revision", args=[second.pk])).content.decode()
+    assert "6 changes since the last released revision, A" in shown
+
+
+def test_mpn_comparison(client, ada, ben, draft, proposal):
+    client.force_login(ben)
+    page = reverse("review", args=["mpn", proposal.pk])
+    assert "this would be the first" in client.get(page).content.decode()
+    other = sources.create_mpn(ada, manufacturer="Yageo", mpn="RC0603", confirmed=True)
+    sources.approve_source(ben, sources.propose_source(ada, draft.part, other))
+    shown = client.get(page).content.decode().split("Compared with")[1]
+    assert shown.index("CRCW0603") < shown.index(">RC0603<")
 
 
 def test_pcb_drafts(client, make_user, ada):

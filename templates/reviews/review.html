@@ -13,5 +13,25 @@
   <dt>Approval</dt><dd><span class="state {% if subject.state == "approved" %}good{% elif review.open %}wait{% endif %}">{{ subject.get_state_display }}</span>{% if subject.decided_by %} <span class="sub">{{ subject.decided_at|date:"Y-m-d" }} by {{ subject.decided_by }}</span>{% endif %}</dd>
 </dl>
 {% if link and review.open and may_decide %}<div class="actions">{% include "sources/_decide.html" with back="review" %}</div>{% endif %}
+{% if comparison %}
+<h2>What changed</h2>
+{% include "reviews/_compare.html" with word="approved" base=comparison.before.revision %}
+{% elif values %}
+<h2>Content</h2>
+<dl>{% for name, value, was in values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>{% endfor %}<dt>Notes</dt><dd>{{ subject.notes|linebreaksbr|default:"None" }}</dd></dl>
+{% endif %}
+{% if link and review.open %}
+<h2>Compared with the approved MPNs</h2>
+{% if approved %}
+<div class="table"><table class="compare">
+  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>RoHS</th><th>Restriction</th></tr></thead>
+  <tbody>
+  {% for other in approved %}{% with item=other.manufacturer_part %}
+  <tr{% if other.pk == link.pk %} class="changed"{% endif %}><td class="mpn"><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span>{% if other.pk == link.pk %} <span class="sub">Proposed</span>{% endif %}</td><td>{{ item.manufacturer }}</td><td>{{ item.description }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td>{{ other.restriction }}</td></tr>
+  {% endwith %}{% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">No MPN is approved for this part yet, so this would be the first.</p>{% endif %}
+{% endif %}
 {% include "reviews/_panel.html" %}
 {% endblock %}
