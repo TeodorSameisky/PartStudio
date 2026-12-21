@@ -68,6 +68,8 @@ p { max-width: 42rem; }
 .plain li { padding: .2rem 0; break-inside: avoid; }
 
 .with-icon { display: inline-flex; align-items: center; gap: .25rem; }
+.tools { display: flex; align-items: center; gap: .75rem; min-height: 1.875rem; }
+.tools .icon { margin-right: -.25rem; }
 .icon { display: inline-flex; flex: none; padding: .25rem; margin-block: -.25rem; border-radius: 6px; color: var(--muted); }
 .icon:hover { color: var(--ink); background: var(--hover); }
 

@@ -308,7 +308,9 @@ def test_whole_path_through_the_pages(client, ada, ben):
     revision = PcbRevision.objects.get()
     client.post(product_page, {"revision": revision.pk, "quantity": 2, "reason": ""})
     text = client.get(product_page).content.decode()
-    assert "https://git.example.com/control" in text and "PCB added to product" in text
+    history = reverse("product_history", args=[product.pk])
+    assert "https://git.example.com/control" in text and f'href="{history}"' in text
+    assert "PCB added to product" in client.get(history).content.decode()
     use = product.pcbs.get()
     change = reverse("use_action", args=[use.pk, "change"])
     client.post(change, {"revision": revision.pk, "quantity": 3, "reason": "Three axes"})

@@ -176,7 +176,7 @@ Each category defines its own parameters, for example resistance, tolerance and 
 
 ### 4.7 History
 
-Every KPN and MPN page shows its history: what changed (old and new value), when, who did it and why. Everyone who can view parts can read it. It comes from the audit events, which cannot be changed or deleted.
+KPNs, MPNs, products and PCBs have a history, opened with the clock icon at the top of their page. It shows what changed (old and new value), when, who did it and why. Everyone who can open the page can read it. It comes from the audit events, which cannot be changed or deleted.
 
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.

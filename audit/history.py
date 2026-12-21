@@ -4,8 +4,6 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import render
 
-LATEST = 10  # shown on the page of the record itself
-
 
 def about(objects):
     """Events about these objects of one kind."""

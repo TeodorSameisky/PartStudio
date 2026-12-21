@@ -126,26 +126,16 @@ def test_saving_without_a_change_adds_nothing(ada, item):
 def test_history_on_the_pages(client, make_user, ada, part, item):
     link = sources.propose_source(ada, part, item, reason="Second <b>source</b>")
     client.force_login(make_user("viewer", "part.view"))
-    for url in (
-        reverse("part_detail", args=[part.kpn]),
-        reverse("part_history", args=[part.kpn]),
-        reverse("mpn_detail", args=[link.manufacturer_part_id]),
-        reverse("mpn_history", args=[link.manufacturer_part_id]),
-    ):
+    for name, key in (("part", part.kpn), ("mpn", link.manufacturer_part_id)):
+        url = reverse(f"{name}_history", args=[key])
         page = client.get(url).content.decode()
         assert "MPN proposed" in page and "Second &lt;b&gt;source" in page, url
+        # The page itself only links to it.
+        page = client.get(reverse(f"{name}_detail", args=[key])).content.decode()
+        assert f'href="{url}"' in page and "MPN proposed" not in page
     client.force_login(make_user("nobody"))
     assert client.get(reverse("part_history", args=[part.kpn])).status_code == 403
     assert client.get(reverse("mpn_history", args=[item.pk])).status_code == 403
-
-
-def test_page_shows_the_latest_ten_and_links_to_all(client, ada, item):
-    for number in range(12):
-        sources.set_status(ada, item, status=Status.ACTIVE, source=f"check {number}.")
-    client.force_login(ada)
-    page = client.get(reverse("mpn_detail", args=[item.pk])).content.decode()
-    assert "check 11." in page and "check 1." not in page
-    assert "check 1." in client.get(reverse("mpn_history", args=[item.pk])).content.decode()
 
 
 def test_withdrawing_on_the_page_keeps_the_reason(client, ada, part):

@@ -8,7 +8,6 @@ from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
-from audit.history import LATEST
 from parts import parameters, services
 from parts.forms import (
     CategoryForm,
@@ -21,7 +20,6 @@ from parts.models import Category, NumberReservation, Parameter, Part, PartRevis
 from parts.search import find_parts, search, with_values
 from parts.units import COMMON
 from products.usage import where_used
-from sources.history import part_history
 from sources.models import ApprovedSource
 from sources.services import may_decide as may_decide_source
 
@@ -119,7 +117,6 @@ def part_detail(request, kpn):
         "open": open_revision,
         "may_decide": bool(open_revision) and services.may_decide(request.user, open_revision),
         "State": State,
-        "history": part_history(part)[:LATEST],
         "sources": [(link, may_decide_source(request.user, link)) for link in sources],
     }
     return render(request, "parts/part_detail.html", context)

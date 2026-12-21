@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
-from audit.history import LATEST, history_page
+from audit.history import history_page
 from files.services import open_file
 from parts.models import Part
 from parts.search import find_parts
@@ -143,7 +143,6 @@ def product_detail(request, pk):
         "product": product,
         "rows": rows,
         "form": form if may_edit and free.exists() else None,
-        "history": product_history(product)[:LATEST],
     }
     return render(request, "products/product_detail.html", context)
 
@@ -248,7 +247,6 @@ def pcb_detail(request, pk):
         "pcb": pcb,
         "revisions": pcb.revisions.select_related("released_by"),
         "uses": pcb.uses.select_related("product__family", "revision").order_by("product__name"),
-        "history": pcb_history(pcb)[:LATEST],
     }
     return render(request, "products/pcb_detail.html", context)
 

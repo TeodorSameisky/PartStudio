@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ product }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ product }}</h1>{% if "product.edit" in user.privileges %}<a href="{% url 'product_edit' product.pk %}">Edit product</a>{% endif %}</div>
+<div class="head"><h1>{{ product }}</h1><div class="tools">{% if "product.edit" in user.privileges %}<a href="{% url 'product_edit' product.pk %}">Edit product</a>{% endif %}{% url 'product_history' product.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=product %}</div></div>
 <dl>
   <dt>Family</dt><dd>{{ product.family }}</dd>
   <dt>Tags</dt><dd>{{ product.tags.all|join:", "|default:"None" }}</dd>
@@ -37,8 +37,4 @@
 </form></details>
 {% elif "product.edit" in user.privileges and not rows %}<p class="muted">There is no PCB to add yet. <a href="{% url 'pcb_new' %}">Create a PCB</a></p>
 {% endif %}
-
-<h2>History</h2>
-{% include "audit/_history.html" with events=history %}
-<p><a href="{% url 'product_history' product.pk %}">Show the full history</a></p>
 {% endblock %}
