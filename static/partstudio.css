@@ -148,11 +148,16 @@ button.bare { border-color: transparent; background: none; color: var(--muted); 
 .search:has(.filters) { max-width: none; }
 .filters { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .75rem; margin-top: .5rem; }
 .filters .error { color: var(--bad); font-size: .8125rem; margin: .25rem 0 0; }
+.tags { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: .25rem 0 0; }
+.tags legend { float: left; margin: 0; padding: .25rem 0; font-weight: 550; }
 .hint { flex: 1 0 100%; font-size: .8125rem; margin: 0; }
 .parameter:has([value=number]:checked) .for-choice, .parameter:has([value=choice]:checked) .for-number,
 .parameter:has([value=text]:checked) :is(.for-number, .for-choice) { display: none; }
 .decide { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; max-width: 34rem; }
 .decide > input[type=text] { flex: 1 1 9rem; width: auto; min-width: 0; }
+.decide > input[type=number] { flex: 0 1 5rem; width: auto; }
+.decide > select { flex: 1 1 9rem; width: auto; }
+.decide > label { margin: 0; }
 .decide:has([name=mpn]) { max-width: 48rem; }
 .message, .errorlist { border: 1px solid var(--line); border-radius: 6px; padding: .6rem .85rem; margin: 0 0 1.25rem; max-width: 42rem; list-style: none; }
 .message.error, .errorlist { color: var(--bad); border-color: currentColor; }

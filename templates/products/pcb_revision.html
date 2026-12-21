@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ revision }}{% endblock %}
+{% block content %}
+<div class="head"><h1><a href="{% url 'pcb_detail' revision.pcb.pk %}">{{ revision.pcb }}</a> revision {{ revision.name }}</h1>{% if revision.is_draft and "product.edit" in user.privileges %}<a href="{% url 'pcb_revision_edit' revision.pk %}">Edit draft</a>{% endif %}</div>
+<dl>
+  <dt>Status</dt><dd><span class="state{% if not revision.is_draft %} good{% endif %}">{{ revision.get_state_display }}</span>{% if revision.released_at %} <span class="sub">{{ revision.released_at|date:"Y-m-d" }} by {{ revision.released_by }}</span>{% endif %}</dd>
+  <dt>What is new</dt><dd>{{ revision.notes|linebreaksbr|default:"Not described" }}</dd>
+  <dt>Repository</dt><dd>{% if revision.pcb.repository_url %}<a href="{{ revision.pcb.repository_url }}" rel="noopener noreferrer">{{ revision.pcb.repository_url }}</a>{% else %}Not set{% endif %}</dd>
+  <dt>Tag or commit</dt><dd>{{ revision.repository_ref|default:"Not set" }}</dd>
+  <dt>Used in</dt><dd>{% for use in uses %}<a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a>{% if not forloop.last %}, {% endif %}{% empty %}No product{% endfor %}</dd>
+</dl>
+{% if revision.is_draft and "product.release" in user.privileges %}
+<details><summary>Release this revision</summary>
+<p class="muted">After the release its BOM and files can never be changed.</p>
+<form method="post" action="{% url 'pcb_release' revision.pk %}" class="decide">{% csrf_token %}
+  <input type="hidden" name="version" value="{{ revision.version }}">
+  <input type="text" name="note" maxlength="300" aria-label="Note" placeholder="Note (optional)"><button>Release</button>
+</form></details>
+{% endif %}
+
+<h2>Manufacturing files</h2>
+<div class="table"><table>
+  <thead><tr><th>File</th><th>Kind</th><th>Size</th>{% if revision.is_draft and "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for item in files %}
+  <tr><td>{% if "product.download" in user.privileges %}<a href="{% url 'file_download' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</td><td>{{ item.get_kind_display }}</td><td>{{ item.file.size|filesizeformat }}</td>{% if revision.is_draft and "product.edit" in user.privileges %}<td><form method="post" action="{% url 'file_remove' item.pk %}">{% csrf_token %}<button class="danger">Remove</button></form></td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="4">No files have been added.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if revision.is_draft and "product.edit" in user.privileges %}
+<details{% if file_form.errors %} open{% endif %}><summary>Add a file</summary>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="form" value="file">
+  {{ file_form.non_field_errors }}
+  {% for field in file_form %}{% include "parts/_field.html" %}{% endfor %}
+  <button>Add file</button>
+</form></details>
+{% endif %}
+
+<h2>BOM</h2>
+{% if revision.bom_file_id %}<p class="muted">{{ lines|length }} line{{ lines|length|pluralize }} from {% if "product.download" in user.privileges %}<a href="{% url 'bom_download' revision.pk %}">{{ revision.bom_name }}</a>{% else %}{{ revision.bom_name }}{% endif %}{% if revision.not_fitted %}. {{ revision.not_fitted }} not fitted row{{ revision.not_fitted|pluralize }} left out{% endif %}</p>{% endif %}
+{% if unknown %}<p><span class="state wait">{{ unknown }} line{{ unknown|pluralize }} without a known part number</span></p>{% endif %}
+{% if not_approved %}<p><span class="state wait">{{ not_approved }} part{{ not_approved|pluralize }} not approved</span></p>{% endif %}
+{% if revision.is_draft and "product.edit" in user.privileges %}
+<details{% if bom_form.errors %} open{% endif %}><summary>{% if lines %}Replace the BOM{% else %}Upload the BOM{% endif %}</summary>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="form" value="bom">
+  {{ bom_form.non_field_errors }}
+  {% include "parts/_field.html" with field=bom_form.file %}
+  <button>Save BOM</button>
+</form></details>
+{% endif %}
+<div class="table"><table>
+  <thead><tr><th>Part number</th><th>Description</th><th>Quantity</th><th>References</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for line in lines %}
+  <tr><td class="kpn">{% if line.part and "part.view" in user.privileges %}<a href="{% url 'part_detail' line.kpn %}">{{ line.kpn }}</a>{% else %}{{ line.kpn|default:"None" }}{% endif %}</td><td>{% if line.part %}{{ line.part.shown_description }}{% else %}{{ line.description }}{% endif %}</td><td>{{ line.amount }}</td><td>{{ line.designators }}</td>
+    <td><span class="state {% if not line.part %}wait{% elif line.part.current_id %}good{% else %}wait{% endif %}">{% if not line.part %}{% if line.kpn %}Unknown number{% else %}No part number{% endif %}{% elif line.part.current_id %}Approved{% else %}Not approved{% endif %}</span></td></tr>
+  {% empty %}<tr><td colspan="5">No BOM has been uploaded.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

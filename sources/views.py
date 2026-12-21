@@ -9,12 +9,13 @@ from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
+from audit.history import LATEST, history_page
 from parts.models import Part
 from parts.views import fill, read_version
 from prices.services import get_prices
 from sources import services
 from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
-from sources.history import LATEST, mpn_history, part_history
+from sources.history import mpn_history, part_history
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Status, match_key
 
 State = ApprovedSource.State
@@ -134,22 +135,16 @@ def mpn_detail(request, pk):
     return render(request, "sources/mpn_detail.html", context)
 
 
-def _history_page(request, events, title, back):
-    page = Paginator(events, 50).get_page(request.GET.get("page"))
-    context = {"page": page, "title": title, "back": back}
-    return render(request, "audit/history.html", context)
-
-
 @needs(Privilege.PART_VIEW)
 def mpn_history_page(request, pk):
     item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
-    return _history_page(request, mpn_history(item), item, reverse("mpn_detail", args=[pk]))
+    return history_page(request, mpn_history(item), item, reverse("mpn_detail", args=[pk]))
 
 
 @needs(Privilege.PART_VIEW)
 def part_history_page(request, kpn):
     part = get_object_or_404(Part, kpn=kpn)
-    return _history_page(request, part_history(part), part, reverse("part_detail", args=[kpn]))
+    return history_page(request, part_history(part), part, reverse("part_detail", args=[kpn]))
 
 
 @require_POST

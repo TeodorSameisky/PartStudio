@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
+from audit.history import LATEST
 from parts import parameters, services
 from parts.forms import (
     CategoryForm,
@@ -19,7 +20,8 @@ from parts.forms import (
 from parts.models import Category, NumberReservation, Parameter, Part, PartRevision
 from parts.search import find_parts, search, with_values
 from parts.units import COMMON
-from sources.history import LATEST, part_history
+from products.usage import where_used
+from sources.history import part_history
 from sources.models import ApprovedSource
 from sources.services import may_decide as may_decide_source
 
@@ -106,7 +108,10 @@ def part_detail(request, kpn):
     sources = part.sources.filter(state__in=ApprovedSource.OPEN).select_related(
         "manufacturer_part__manufacturer"
     )
+    used = where_used(part.kpn) if Privilege.PRODUCT_VIEW in request.user.privileges else []
     context = {
+        "used": [line for line in used if line.current],
+        "used_before": sum(not line.current for line in used),
         "values": parameters.rows(part.current) if part.current else [],
         "open_values": parameters.rows(open_revision, part.current) if open_revision else [],
         "part": part,

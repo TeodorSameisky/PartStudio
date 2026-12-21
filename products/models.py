@@ -1,0 +1,197 @@
+import uuid
+
+from django.conf import settings
+from django.core.validators import URLValidator
+from django.db import models
+from django.db.models.functions import Lower
+
+from files.models import StoredFile
+
+
+class Family(models.Model):
+    """A group of related products, such as one range of servo drives."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "families"
+        constraints = [models.UniqueConstraint(Lower("name"), name="family_name_once")]
+
+    def __str__(self):
+        return self.name
+
+
+class Tag(models.Model):
+    """A free label, such as HV or 20 A."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=40)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(Lower("name"), name="tag_name_once")]
+
+    def __str__(self):
+        return self.name
+
+
+class Pcb(models.Model):
+    """A board with its own EDA project. Several products can use it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=300, blank=True)
+    repository_url = models.URLField(
+        "repository",
+        max_length=500,
+        blank=True,
+        validators=[URLValidator(schemes=["http", "https"])],
+        help_text="Web address of the repository with the EDA project.",
+    )
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "PCB"
+        constraints = [models.UniqueConstraint(Lower("name"), name="pcb_name_once")]
+
+    def __str__(self):
+        return self.name
+
+
+class PcbRevision(models.Model):
+    """What is built: a BOM and manufacturing files. Fixed once released."""
+
+    class State(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        RELEASED = "released", "Released"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pcb = models.ForeignKey(Pcb, on_delete=models.PROTECT, related_name="revisions")
+    name = models.CharField("revision", max_length=20, help_text="For example A or 1.2.")
+    notes = models.TextField("what is new", blank=True)
+    repository_ref = models.CharField(
+        "tag or commit",
+        max_length=100,
+        blank=True,
+        help_text="The state of the repository this revision was made from.",
+    )
+    bom_file = models.ForeignKey(
+        StoredFile, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    bom_name = models.CharField(max_length=200, blank=True)
+    not_fitted = models.PositiveIntegerField(default=0)  # BOM rows left out
+    state = models.CharField(max_length=10, choices=State.choices, default=State.DRAFT)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+    released_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint("pcb", Lower("name"), name="pcb_revision_once"),
+            models.CheckConstraint(
+                condition=models.Q(state="draft", released_at=None)
+                | models.Q(state="released", released_at__isnull=False),
+                name="pcb_revision_released_at",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.pcb} revision {self.name}"
+
+    @property
+    def is_draft(self):
+        return self.state == self.State.DRAFT
+
+
+class BomLine(models.Model):
+    """The KPN is kept as text, so a line finds its part even if that is entered later."""
+
+    revision = models.ForeignKey(PcbRevision, on_delete=models.PROTECT, related_name="lines")
+    kpn = models.CharField(max_length=60, blank=True, db_index=True)
+    quantity = models.DecimalField(max_digits=16, decimal_places=4)
+    designators = models.TextField(blank=True)
+    description = models.CharField(max_length=300, blank=True)  # as in the uploaded file
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["revision", "kpn"], condition=~models.Q(kpn=""), name="bom_kpn_once"
+            ),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="bom_quantity"),
+        ]
+
+    def __str__(self):
+        return f"{self.kpn} × {self.amount}"
+
+    @property
+    def amount(self):
+        return format(self.quantity.normalize(), "f")
+
+
+class PcbFile(models.Model):
+    """A manufacturing file of a revision."""
+
+    class Kind(models.TextChoices):
+        FABRICATION = "fabrication", "PCB fabrication"
+        PLACEMENT = "placement", "Pick and place"
+        ASSEMBLY = "assembly", "Assembly"
+        TEST = "test", "Test"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    revision = models.ForeignKey(PcbRevision, on_delete=models.PROTECT, related_name="files")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    name = models.CharField(max_length=200)
+    file = models.ForeignKey(StoredFile, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["kind", "name"]
+        constraints = [models.UniqueConstraint("revision", Lower("name"), name="pcb_file_once")]
+
+    def __str__(self):
+        return self.name
+
+
+class Product(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    family = models.ForeignKey(Family, on_delete=models.PROTECT, related_name="products")
+    tags = models.ManyToManyField(Tag, blank=True, related_name="products")
+    description = models.CharField(max_length=300, blank=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["family__name", "name"]
+        constraints = [models.UniqueConstraint(Lower("name"), name="product_name_once")]
+
+    def __str__(self):
+        return self.name
+
+
+class ProductPcb(models.Model):
+    """A product is built with this revision of a PCB."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="pcbs")
+    pcb = models.ForeignKey(Pcb, on_delete=models.PROTECT, related_name="uses")
+    revision = models.ForeignKey(PcbRevision, on_delete=models.PROTECT, related_name="uses")
+    quantity = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["pcb__name"]
+        constraints = [
+            models.UniqueConstraint(fields=["product", "pcb"], name="product_pcb_once"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="product_pcb_quantity"),
+        ]
+
+    def __str__(self):
+        return f"{self.revision} in {self.product}"

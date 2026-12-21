@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Product families{% endblock %}
+{% block content %}
+<div class="head"><h1>Product families</h1><a href="{% url 'product_list' %}">Products</a></div>
+<div class="table"><table>
+  <thead><tr><th>Family</th><th>Description</th><th>Products</th>{% if "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for family in families %}
+  <tr><td><a href="{% url 'product_list' %}?family={{ family.pk }}">{{ family }}</a></td><td>{{ family.description }}</td><td>{{ family.size }}</td>{% if "product.edit" in user.privileges %}<td><a href="{% url 'family_edit' family.pk %}">Edit</a></td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="4">There are no families yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if "product.edit" in user.privileges %}
+<h2>Create a family</h2>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}{% include "parts/_field.html" %}{% endfor %}
+  <button>Create family</button>
+</form>
+{% endif %}
+{% endblock %}

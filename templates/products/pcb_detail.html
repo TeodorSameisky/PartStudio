@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ pcb }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ pcb }}</h1>{% if "product.edit" in user.privileges %}<a href="{% url 'pcb_edit' pcb.pk %}">Edit PCB</a>{% endif %}</div>
+<dl>
+  <dt>Description</dt><dd>{{ pcb.description|default:"None" }}</dd>
+  <dt>Repository</dt><dd>{% if pcb.repository_url %}<a href="{{ pcb.repository_url }}" rel="noopener noreferrer">{{ pcb.repository_url }}</a>{% else %}Not set{% endif %}</dd>
+</dl>
+
+<h2>Revisions</h2>
+<div class="table"><table>
+  <thead><tr><th>Revision</th><th>Status</th><th>What is new</th><th>Tag or commit</th><th>Released</th></tr></thead>
+  <tbody>
+  {% for item in revisions %}
+  <tr><td><a href="{% url 'pcb_revision' item.pk %}">{{ item.name }}</a></td><td><span class="state{% if item.pk == pcb.newest %} good{% endif %}">{% if not item.is_draft and item.pk != pcb.newest %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</span></td><td>{{ item.notes }}</td><td>{{ item.repository_ref }}</td>
+    <td>{% if item.released_at %}{{ item.released_at|date:"Y-m-d" }} by {{ item.released_by }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5">This PCB has no revision yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if "product.edit" in user.privileges %}<p><a href="{% url 'pcb_revision_new' pcb.pk %}">Start a new revision</a></p>{% endif %}
+
+<h2>Used in products</h2>
+<div class="table"><table>
+  <thead><tr><th>Product</th><th>Family</th><th>Revision</th><th>Quantity</th></tr></thead>
+  <tbody>
+  {% for use in uses %}
+  <tr><td><a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a></td><td>{{ use.product.family }}</td><td>{{ use.revision.name }}</td><td>{{ use.quantity }}</td></tr>
+  {% empty %}<tr><td colspan="4">No product uses this PCB.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>History</h2>
+{% include "audit/_history.html" with events=history %}
+<p><a href="{% url 'pcb_history' pcb.pk %}">Show the full history</a></p>
+{% endblock %}

@@ -166,6 +166,7 @@ def test_every_recorded_action_has_a_readable_name(settings):
             "parts/parameters.py",
             "sources/services.py",
             "prices/services.py",
+            "products/services.py",
         )
     )
     used = set(re.findall(r'"([a-z_]+\.[a-z_]+)"', code))

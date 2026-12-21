@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 10, 2026-12-21. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval and MPNs; CAD sets are next.
+Status: revision 11, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -132,6 +132,11 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
 | `approved_source` | KPN to MPN, approval, restriction |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
+| `family`, `tag`, `product` | product name, one family, any number of tags |
+| `pcb` | name, repository address; can be used by several products |
+| `pcb_revision`, `pcb_file` | tag or commit, BOM file, manufacturing files; immutable once released |
+| `bom_line` | KPN as text, quantity, references |
+| `product_pcb` | the PCB revision a product is built with, and how many |
 | `import_batch`, `import_row` | source file, raw values, match result, decision |
 | `audit_event` | who, what, when, why, old and new; append-only |
 
@@ -177,13 +182,25 @@ Every KPN and MPN page shows its history: what changed (old and new value), when
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
 - A reason is required to start a new revision, return or withdraw one, change MPN or manufacturer details, and reject or remove an MPN. A status check requires its source. A reason is optional for a proposal or an approval.
 
-### 4.8 Rules the database enforces
+### 4.8 Products, PCBs and where used
+
+A product belongs to one family, such as a range of servo drives, and carries tags such as `HV` or `20 A`. The product list filters by family and tags.
+
+- Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to a PCB revision, so one PCB can serve several products.
+- A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`; after that nothing in it can change.
+- A product keeps its PCB revision until someone changes it, with a reason. The page points out a newer release.
+- A BOM is a CSV file with KPN, quantity and references. Rows marked as not fitted are left out. A file with problems is refused with a list of rows.
+- BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
+- **Where used** on a KPN searches every BOM. It shows drafts, the newest release of each PCB, and any revision a product still uses, with the quantity per product. Other replaced revisions are on a second page.
+
+### 4.9 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.
 - Approved revisions cannot be updated or deleted (trigger).
 - Parameter values can only change while their revision is a draft (trigger).
 - A CAD set for one tool cannot contain another tool's items, except `NEUTRAL` ones.
+- A released PCB revision, its BOM lines and its files cannot be changed or deleted (trigger).
 - KPN allocation locks its counter, so simultaneous requests cannot get the same number.
 
 ## 5. Library parity
@@ -239,6 +256,7 @@ Privileges are a fixed list in the code, because each one guards a specific acti
 | Parts | `part.view`, `part.draft`, `part.submit`, `part.approve` |
 | CAD data | `cad.view`, `cad.download`, `cad.draft`, `cad.approve` |
 | Approved manufacturers | `source.draft`, `source.approve` |
+| Products and PCBs | `product.view`, `product.download`, `product.edit`, `product.release` |
 | Parity | `parity.view`, `parity.verify` |
 | Import and export | `import.run`, `export.run` |
 | Administration | `kpn.manage`, `category.manage`, `price.manage`, `user.manage`, `audit.view` |
@@ -334,7 +352,7 @@ Nothing Azure-specific is built beyond the tested storage backend until a move i
 | 6 | **First EDA connection** | An engineer places a part from the current tool |
 | 7 | **Second EDA connection** | The same KPN can be placed in the new tool |
 
-BOMs, supplier offers beyond prices, change notices and webhooks come later.
+Assembly variants of one PCB, supplier offers beyond prices, change notices and webhooks come later.
 
 ## 10. Still needed
 

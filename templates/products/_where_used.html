@@ -1,0 +1,12 @@
+<div class="table"><table>
+  <thead><tr><th>PCB</th><th>Revision</th><th>Per PCB</th><th>References</th><th>Products</th></tr></thead>
+  <tbody>
+  {% for line in used %}{% with revision=line.revision %}
+  <tr><td><a href="{% url 'pcb_detail' revision.pcb.pk %}">{{ revision.pcb }}</a></td>
+    <td><a href="{% url 'pcb_revision' revision.pk %}">{{ revision.name }}</a><span class="sub">{% if line.replaced %}Replaced{% else %}{{ revision.get_state_display }}{% endif %}</span></td>
+    <td>{{ line.amount }}</td><td>{{ line.designators }}</td>
+    <td>{% for product, amount in line.products %}<div><a href="{% url 'product_detail' product.pk %}">{{ product }}</a> <span class="sub">{{ product.family }}, {{ amount }} per product</span></div>{% endfor %}</td></tr>
+  {% endwith %}{% empty %}<tr><td colspan="5">{{ nothing }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>

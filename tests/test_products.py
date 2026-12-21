@@ -1,0 +1,370 @@
+import io
+import re
+from decimal import Decimal
+
+import pytest
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError, transaction
+from django.urls import reverse
+
+from accounts.models import Role
+from files.models import StoredFile
+from parts import services as parts
+from parts.models import Category
+from parts.services import Outdated
+from products import services
+from products.bom_file import BomProblems, read_bom
+from products.models import BomLine, Family, PcbFile, PcbRevision, Product, Tag
+from products.usage import pcb_history, product_history, where_used
+
+BOM = "Reference,Qty,KPN,Value\n"
+
+
+@pytest.fixture(autouse=True)
+def storage(settings, tmp_path):
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "blobs": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {"location": tmp_path, "allow_overwrite": True},
+        },
+    }
+
+
+@pytest.fixture
+def ada(make_user):
+    return make_user("ada", "part.view", "part.draft", "product.view", "product.edit")
+
+
+@pytest.fixture
+def ben(make_user):
+    return make_user("ben", "part.view", "product.view", "product.download", "product.release")
+
+
+def upload(text, name="bom.csv"):
+    return SimpleUploadedFile(name, text.encode() if isinstance(text, str) else text)
+
+
+@pytest.fixture
+def make(ada, ben):
+    """A PCB revision with a BOM of KPN to number of pieces."""
+
+    def make(pcb, name, bom, released=True):
+        if isinstance(pcb, str):
+            pcb = services.create_pcb(ada, name=pcb)
+        revision = services.start_pcb_revision(ada, pcb, name=name)
+        text = "KPN,Qty\n" + "".join(f"{kpn},{number}\n" for kpn, number in bom.items())
+        revision = services.upload_bom(ada, revision, upload(text))
+        return services.release(ben, revision, revision.version) if released else revision
+
+    return make
+
+
+@pytest.fixture
+def drive(ada):
+    family = services.save_family(ada, name="Servo X")
+    return services.create_product(ada, name="X-HV-20", family=family, tags=["HV", " 20  A", "hv"])
+
+
+# --- Reading BOM files -----------------------------------------------------
+
+
+def rows(content):
+    result = read_bom(content if isinstance(content, bytes) else content.encode())
+    return [(r.kpn, r.quantity, r.designators, r.description) for r in result.rows]
+
+
+def test_kicad_export_is_read():
+    text = (
+        '"Reference","Value","Qty","DNP","KPN"\n'
+        '"R1,R2","10k","2","","1102-001"\n'
+        '"C1","100n","1","DNP","1201-001"\n'
+        '"H1","Hole","1","","~"\n'
+        '"R7","10k","1","","1102-001"\n'
+    )
+    assert rows(text) == [
+        ("1102-001", 3, ["R1", "R2", "R7"], "10k"),
+        ("", 1, ["H1"], "Hole"),
+    ]
+    assert read_bom(text.encode()).not_fitted == 1
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "KPN;Menge\n1102-001;2\n",
+        "\ufeffkpn,quantity\r\n1102-001,2\r\n",
+        "Drive X\n\nKPN\tRef Des\n1102-001\tR1 R2\n",
+        "KPN;Menge\n1102-001;2\n".encode("utf-16"),
+        "Designation;KPN;Quantity\nWiderstand für X;1102-001;2\n".encode("cp1252"),
+    ],
+)
+def test_other_layouts_are_read(content):
+    assert [row[:2] for row in rows(content)] == [("1102-001", 2)]
+
+
+def test_amounts_can_be_fractions():
+    assert rows("KPN;Menge\n9001-001;0,5\n")[0][1] == Decimal("0.5")
+
+
+def test_problems_are_listed_by_row():
+    text = BOM + "R1,many,1102-001,\nR2 R3,3,1102-002,\nR4,1,1102-003,\nR4,1,1102-004,\n"
+    with pytest.raises(BomProblems) as error:
+        read_bom(text.encode())
+    problems = error.value.problems
+    assert [problem.split(":")[0] for problem in problems] == ["Row 2", "Row 3", "Row 5"]
+    assert "R4 is already in row 4" in problems[2]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"PK\x03\x04\x00\x00", b"MPN,Qty\nX,1\n", b"KPN,Qty\n", b"KPN,Qty\n1,0\n",
+     b"KPN,Qty\n1,\n", b'KPN,Qty\n1,"1,000"\n', b"\xff\xfe\x00"],
+)  # fmt: skip
+def test_unusable_files_are_refused(content):
+    with pytest.raises(BomProblems):
+        read_bom(content)
+
+
+def test_ranges_do_not_have_to_match_the_quantity():
+    assert rows(BOM + "R1-R4,4,1102-001,\n")[0][1] == 4
+
+
+# --- Products, families and tags -------------------------------------------
+
+
+def test_tags_are_reused_whatever_their_case(ada, drive):
+    assert sorted(tag.name for tag in drive.tags.all()) == ["20 A", "HV"]
+    services.create_product(ada, name="X-HV-40", family=drive.family, tags=["hv", "40 A"])
+    assert Tag.objects.count() == 3
+
+
+def test_names_are_unique(ada, drive):
+    with pytest.raises(ValidationError):
+        services.create_product(ada, name="x-hv-20", family=drive.family)
+    with pytest.raises(ValidationError):
+        services.save_family(ada, name="SERVO X")
+
+
+def test_product_changes_are_in_its_history(ada, drive):
+    data = {"name": "X-HV-20", "family": drive.family, "description": ""}
+    with pytest.raises(ValidationError, match="why"):
+        services.update_product(ada, drive, 1, tags=["HV"], reason=" ", **data)
+    services.update_product(ada, drive, 1, tags=["HV"], reason="Wrong range", **data)
+    event = product_history(drive)[0]
+    assert (event.changes(), event.reason) == ([("tags", "20 A, HV", "HV")], "Wrong range")
+    with pytest.raises(Outdated):
+        services.update_product(ada, drive, 1, tags=[], reason="x", **data)
+
+
+def test_a_pcb_is_shared_by_products(ada, make, drive):
+    a = make("Control", "A", {"1102-001": 2})
+    b = make(a.pcb, "B", {"1102-001": 3})
+    other = services.create_product(ada, name="Y", family=drive.family)
+    use = services.add_pcb(ada, drive, a, quantity=2)
+    services.add_pcb(ada, other, b)
+    with pytest.raises(ValidationError, match="already uses"):
+        services.add_pcb(ada, drive, b)
+    with pytest.raises(ValidationError, match="another PCB"):
+        services.change_pcb(ada, use, make("Power", "A", {"1": 1}), quantity=1, reason="x")
+    services.change_pcb(ada, use, b, quantity=1, reason="New layout")
+    event = product_history(drive)[0]
+    assert sorted(event.changes()) == [("quantity", "2", "1"), ("revision", "A", "B")]
+    assert event.reason == "Control: New layout"
+    services.remove_pcb(ada, use, reason="Not needed")
+    assert not drive.pcbs.exists() and other.pcbs.count() == 1
+
+
+# --- PCB revisions ---------------------------------------------------------
+
+
+def test_release_needs_a_bom_and_a_current_view(ada, ben):
+    pcb = services.create_pcb(ada, name="Control")
+    revision = services.start_pcb_revision(ada, pcb, name="A")
+    with pytest.raises(ValidationError, match="BOM"):
+        services.release(ben, revision, 1)
+    services.upload_bom(ada, revision, upload("KPN,Qty\n1102-001,1\n"))
+    with pytest.raises(Outdated):  # ben has not seen the BOM yet
+        services.release(ben, revision, 1)
+    with pytest.raises(PermissionDenied):
+        services.release(ada, revision, 2)
+    released = services.release(ben, revision, 2, note="First series")
+    assert (released.released_by, released.state) == (ben, "released")
+    assert pcb_history(pcb)[0].reason == "First series"
+
+
+def test_a_released_revision_is_fixed(ada, make):
+    revision = make("Control", "A", {"1102-001": 1})
+    data = {"name": "Z", "notes": "", "repository_ref": ""}
+    for change in (
+        lambda: services.upload_bom(ada, revision, upload("KPN,Qty\n1,1\n")),
+        lambda: services.add_file(ada, revision, kind="other", upload=upload("x")),
+        lambda: services.update_pcb_revision(ada, revision, revision.version, **data),
+    ):
+        with pytest.raises(ValidationError, match="released"):
+            change()
+    stored = StoredFile.objects.first()
+    for change in (
+        lambda: PcbRevision.objects.update(notes="x"),
+        lambda: BomLine.objects.update(quantity=5),
+        lambda: BomLine.objects.all().delete(),
+        lambda: BomLine.objects.create(revision=revision, kpn="1", quantity=1),
+        lambda: PcbFile.objects.create(revision=revision, kind="other", name="x", file=stored),
+    ):
+        with pytest.raises(DatabaseError, match="released PCB revision"), transaction.atomic():
+            change()
+
+
+def test_a_bad_bom_keeps_the_old_one(ada, make):
+    revision = make("Control", "A", {"1102-001": 1}, released=False)
+    with pytest.raises(ValidationError, match="Row 2"):
+        services.upload_bom(ada, revision, upload("KPN,Qty\n1102-002,x\n"))
+    assert [line.kpn for line in revision.lines.all()] == ["1102-001"]
+
+
+def test_files_are_stored_once(ada, make):
+    first = make("Control", "A", {"1": 1}, released=False)
+    second = make("Power", "A", {"1": 1}, released=False)
+    before = StoredFile.objects.count()
+    item = services.add_file(ada, first, kind="fabrication", upload=upload("same", "gerber.zip"))
+    services.add_file(ada, second, kind="fabrication", upload=upload("same", "gerber.zip"))
+    assert StoredFile.objects.count() == before + 1
+    with pytest.raises(ValidationError, match="already|exists"):
+        services.add_file(ada, first, kind="other", upload=upload("new", "GERBER.zip"))
+    services.remove_file(ada, item)
+    assert not first.files.exists() and second.files.exists()
+
+
+# --- Where used ------------------------------------------------------------
+
+
+def test_where_used_reads_every_bom(ada, make, drive):
+    a = make("Control", "A", {"1102-001": 2, "1102-002": 1})
+    make(a.pcb, "B", {"1102-001": 3})
+    make(a.pcb, "C", {"1102-001": 4}, released=False)
+    power = make("Power", "A", {"1102-001": 5, "1102-0011": 9})
+    services.add_pcb(ada, drive, power, quantity=2)
+
+    def used(kpn, current=True):
+        return [
+            (line.revision.pcb.name, line.revision.name, line.amount)
+            for line in where_used(kpn)
+            if line.current is current
+        ]
+
+    assert used("1102-001") == [("Control", "C", "4"), ("Control", "B", "3"), ("Power", "A", "5")]
+    assert used("1102-001", current=False) == [("Control", "A", "2")]
+    assert used("1102-002") == []
+    line = next(line for line in where_used("1102-001") if line.revision == power)
+    assert line.products == [(drive, "10")]
+    # A replaced revision still counts while a product is built with it.
+    services.add_pcb(ada, drive, a)
+    assert used("1102-002") == [("Control", "A", "1")]
+
+
+def test_where_used_on_the_pages(client, make_user, ada, make):
+    make("Control", "A", {"1102-001": 2})
+    category = Category.objects.create(code="1102", name="Resistors")
+    part = parts.create_part(ada, category, description="10k")  # entered after the BOM
+    assert part.kpn == "1102-001"
+    client.force_login(ada)
+    for url in ("part_detail", "where_used"):
+        assert "Control" in client.get(reverse(url, args=[part.kpn])).content.decode()
+    client.force_login(make_user("viewer", "part.view"))
+    assert "Where used" not in client.get(reverse("part_detail", args=[part.kpn])).content.decode()
+    assert client.get(reverse("where_used", args=[part.kpn])).status_code == 403
+
+
+# --- Pages -----------------------------------------------------------------
+
+
+def test_whole_path_through_the_pages(client, ada, ben):
+    client.force_login(ada)
+    assert client.get(reverse("product_new"))["Location"] == reverse("family_list")
+    client.post(reverse("family_list"), {"name": "Servo X", "description": ""})
+    family = Family.objects.get()
+    data = {"name": "X-MV-10", "family": family.pk, "tags": "MV, 10 A", "description": "Small"}
+    product_page = client.post(reverse("product_new"), data)["Location"]
+    product = Product.objects.get()
+
+    bad = {"name": "Control", "description": "", "repository_url": "javascript:alert(1)"}
+    assert client.post(reverse("pcb_new"), bad).status_code == 200
+    good = bad | {"repository_url": "https://git.example.com/control"}
+    new_revision = client.post(reverse("pcb_new"), good)["Location"]
+    data = {"name": "A", "repository_ref": "v1.0", "notes": "First"}
+    page = client.post(new_revision, data)["Location"]
+    refused = client.post(page, {"form": "bom", "file": upload(BOM + "R1,x,1102-001,\n")})
+    assert "Row 2" in refused.content.decode()
+    client.post(page, {"form": "bom", "file": upload(BOM + "R1 R2,2,1102-001,10k\n")})
+    gerber = io.BytesIO(b"<script>")
+    gerber.name = "gerber.html"
+    client.post(page, {"form": "file", "kind": "fabrication", "upload": gerber})
+    text = client.get(page).content.decode()
+    assert "Unknown number" in text and "gerber.html" in text and "R1, R2" in text
+    item = PcbFile.objects.get()
+    assert client.get(reverse("file_download", args=[item.pk])).status_code == 403
+
+    revision = PcbRevision.objects.get()
+    client.post(product_page, {"revision": revision.pk, "quantity": 2, "reason": ""})
+    text = client.get(product_page).content.decode()
+    assert "https://git.example.com/control" in text and "PCB added to product" in text
+    use = product.pcbs.get()
+    change = reverse("use_action", args=[use.pk, "change"])
+    client.post(change, {"revision": revision.pk, "quantity": 3, "reason": "Three axes"})
+    use.refresh_from_db()
+    assert use.quantity == 3
+    for url in ("product_list", "pcb_list", "family_list"):
+        assert client.get(reverse(url)).status_code == 200
+    edit = client.get(reverse("product_edit", args=[product.pk])).content.decode()
+    assert 'value="10 A, MV"' in edit
+
+    client.force_login(ben)
+    release = reverse("pcb_release", args=[revision.pk])
+    client.post(release, {"version": revision.version})
+    revision.refresh_from_db()
+    assert not revision.is_draft
+    sent = client.get(reverse("file_download", args=[item.pk]))
+    assert b"".join(sent.streaming_content) == b"<script>"
+    assert sent["Content-Type"] == "application/octet-stream"
+    assert sent["Content-Disposition"].startswith("attachment")
+    assert client.get(reverse("bom_download", args=[revision.pk])).status_code == 200
+    for url, pk in (("pcb_detail", revision.pcb_id), ("pcb_history", revision.pcb_id),
+                    ("product_history", product.pk)):  # fmt: skip
+        assert client.get(reverse(url, args=[pk])).status_code == 200
+
+
+def test_products_are_filtered_by_family_and_all_tags(client, ada, drive):
+    services.create_product(ada, name="X-MV-20", family=drive.family, tags=["MV", "20 A"])
+    second = services.save_family(ada, name="Servo Y")
+    services.create_product(ada, name="Y-HV-20", family=second, tags=["HV", "20 A"])
+    client.force_login(ada)
+
+    def listed(**query):
+        page = client.get(reverse("product_list"), query).content.decode().split("<tbody>")[1]
+        return re.findall(r"/products/[^>]*>([^<]+)</a>", page)
+
+    assert listed() == ["X-HV-20", "X-MV-20", "Y-HV-20"]
+    assert listed(tag=["HV", "20 A"]) == ["X-HV-20", "Y-HV-20"]
+    assert listed(tag=["HV", "20 A"], family=str(second.pk)) == ["Y-HV-20"]
+    assert listed(q="mv") == ["X-MV-20"]
+
+
+def test_viewers_only_look(client, make_user, make, drive):
+    revision = make("Control", "A", {"1": 1}, released=False)
+    client.force_login(make_user("viewer", "product.view"))
+    assert client.get(reverse("pcb_revision", args=[revision.pk])).status_code == 200
+    assert client.get(reverse("product_detail", args=[drive.pk])).status_code == 200
+    for url, args in (("product_new", []), ("pcb_new", []), ("pcb_edit", [revision.pcb_id]),
+                      ("product_edit", [drive.pk]), ("bom_download", [revision.pk])):  # fmt: skip
+        assert client.get(reverse(url, args=args)).status_code == 403
+    data = {"form": "bom", "file": upload("KPN,Qty\n1,1\n")}
+    assert client.post(reverse("pcb_revision", args=[revision.pk]), data).status_code == 403
+    assert client.post(reverse("family_list"), {"name": "Z"}).status_code == 403
+    client.force_login(make_user("nobody"))
+    assert client.get(reverse("product_list")).status_code == 403
+
+
+def test_starting_roles_can_use_products(db):
+    names = {r.name for r in Role.objects.filter(granted__privilege="product.view")}
+    assert names == {"Viewer", "Engineer", "Librarian", "Approver", "Administrator"}

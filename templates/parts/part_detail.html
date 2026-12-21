@@ -66,6 +66,12 @@
 
 {% include "sources/_part_sources.html" %}
 
+{% if "product.view" in user.privileges %}
+<h2>Where used</h2>
+{% include "products/_where_used.html" with nothing="No current BOM contains this part." %}
+{% if used_before %}<p><a href="{% url 'where_used' part.kpn %}">Show {{ used_before }} replaced revision{{ used_before|pluralize }} too</a></p>{% endif %}
+{% endif %}
+
 <h2>Revisions</h2>
 <div class="table"><table>
   <thead><tr><th>Revision</th><th>Status</th><th>Description</th><th>Reason</th><th>Decided</th></tr></thead>

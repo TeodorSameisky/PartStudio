@@ -14,6 +14,10 @@ class Privilege(models.TextChoices):
     CAD_APPROVE = "cad.approve", "Approve CAD data"
     SOURCE_DRAFT = "source.draft", "Maintain MPNs and propose them for parts"
     SOURCE_APPROVE = "source.approve", "Approve MPNs for parts"
+    PRODUCT_VIEW = "product.view", "View products, PCBs and where parts are used"
+    PRODUCT_DOWNLOAD = "product.download", "Download manufacturing files"
+    PRODUCT_EDIT = "product.edit", "Edit products, families and PCB drafts"
+    PRODUCT_RELEASE = "product.release", "Release PCB revisions"
     PARITY_VIEW = "parity.view", "View library parity"
     PARITY_VERIFY = "parity.verify", "Verify library parity"
     IMPORT_RUN = "import.run", "Import libraries and enter existing part numbers"
@@ -29,6 +33,7 @@ AREAS = {
     "part": "Parts",
     "cad": "CAD data",
     "source": "Manufacturer parts",
+    "product": "Products and PCBs",
     "parity": "Parity",
     "import": "Import and export",
     "export": "Import and export",

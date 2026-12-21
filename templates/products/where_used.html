@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Where {{ part.kpn }} is used{% endblock %}
+{% block content %}
+<div class="head"><h1>Where {{ part.kpn }} is used</h1>{% if "part.view" in user.privileges %}<a href="{% url 'part_detail' part.kpn %}">Back</a>{% endif %}</div>
+<p class="muted">Every BOM with this part, including replaced revisions.</p>
+{% include "products/_where_used.html" with used=page nothing="No BOM contains this part." %}
+{% include "accounts/_pages.html" %}
+{% endblock %}

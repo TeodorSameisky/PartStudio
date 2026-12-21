@@ -26,6 +26,13 @@
       <li><a href="{% url 'category_list' %}"{% if "/categories/" in request.path %} aria-current="page"{% endif %}>Categories</a></li>
   </ul>
   {% endif %}
+  {% if "product.view" in user.privileges %}
+  <h2 id="nav-products">Products</h2>
+  <ul aria-labelledby="nav-products">
+      <li><a href="{% url 'product_list' %}"{% if "/products/" in request.path or "/families/" in request.path %} aria-current="page"{% endif %}>Products</a></li>
+      <li><a href="{% url 'pcb_list' %}"{% if "/pcbs/" in request.path or "/pcb-revisions/" in request.path %} aria-current="page"{% endif %}>PCBs</a></li>
+  </ul>
+  {% endif %}
   {% if "user.manage" in user.privileges or "price.manage" in user.privileges or "audit.view" in user.privileges %}
   <h2 id="nav-admin">Administration</h2>
   <ul aria-labelledby="nav-admin">
