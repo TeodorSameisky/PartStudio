@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Review of {{ subject }}{% endblock %}
+{% block content %}
+<h1>{{ subject }}</h1>
+<dl>
+  <dt>Part number</dt><dd><a href="{% url 'part_detail' subject.part.kpn %}">{{ subject.part.kpn }}</a> {{ subject.part.current.description }}</dd>
+  {% if link %}<dt>MPN</dt><dd><a href="{% url 'mpn_detail' link.manufacturer_part.pk %}">{{ link.manufacturer_part }}</a></dd>
+  <dt>MPN status</dt><dd>{% include "sources/_status.html" with item=link.manufacturer_part %}</dd>
+  <dt>RoHS</dt><dd>{% include "sources/_rohs.html" with item=link.manufacturer_part %}</dd>
+  <dt>Proposed by</dt><dd>{{ link.proposed_by }}</dd>
+  {% if link.reason %}<dt>Reason</dt><dd>{{ link.reason }}</dd>{% endif %}
+  {% if link.restriction %}<dt>Restriction</dt><dd>{{ link.restriction }}</dd>{% endif %}{% endif %}
+  <dt>Approval</dt><dd><span class="state {% if subject.state == "approved" %}good{% elif review.open %}wait{% endif %}">{{ subject.get_state_display }}</span>{% if subject.decided_by %} <span class="sub">{{ subject.decided_at|date:"Y-m-d" }} by {{ subject.decided_by }}</span>{% endif %}</dd>
+</dl>
+{% if link and review.open and may_decide %}<div class="actions">{% include "sources/_decide.html" with back="review" %}</div>{% endif %}
+{% include "reviews/_panel.html" %}
+{% endblock %}

@@ -17,6 +17,11 @@
 {# Always visible as a sidebar on wide screens, a popover on small ones. #}
 <nav class="side" id="menu" aria-label="Main" popover>
   <a class="brand" href="{% url 'home' %}">PartStudio</a>
+  {% if "part.view" in user.privileges or "product.view" in user.privileges %}
+  <ul>
+      <li><a href="{% url 'review_list' %}"{% if "/reviews/" in request.path %} aria-current="page"{% endif %}>Reviews{% if reviews_due %}<span class="count" aria-label="{{ reviews_due }} waiting for you">{{ reviews_due }}</span>{% endif %}</a></li>
+  </ul>
+  {% endif %}
   {% if "part.view" in user.privileges %}
   <h2 id="nav-library">Library</h2>
   <ul aria-labelledby="nav-library">

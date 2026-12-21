@@ -19,7 +19,7 @@
   <thead><tr><th>Part number</th><th>MPN</th><th>Status</th><th>Proposed by</th><th></th></tr></thead>
   <tbody>
   {% for link, may_decide in waiting %}
-  <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> <span class="sub">{{ link.part.current.description }}</span></td><td><a href="{% url 'mpn_detail' link.manufacturer_part.pk %}">{{ link.manufacturer_part }}</a>{% if link.restriction %} <span class="sub">{{ link.restriction }}</span>{% endif %}</td><td>{% include "sources/_status.html" with item=link.manufacturer_part %}</td><td>{{ link.proposed_by }}{% if link.reason %} <span class="sub">{{ link.reason }}</span>{% endif %}</td><td>{% if may_decide %}{% include "sources/_decide.html" with back="" %}{% endif %}</td></tr>
+  <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> <span class="sub">{{ link.part.current.description }}</span></td><td class="mpn"><span class="with-icon"><a href="{% url 'mpn_detail' link.manufacturer_part.pk %}">{{ link.manufacturer_part }}</a>{% include "reviews/_talk_link.html" with kind="mpn" item=link %}</span>{% if link.restriction %} <span class="sub">{{ link.restriction }}</span>{% endif %}</td><td>{% include "sources/_status.html" with item=link.manufacturer_part %}</td><td>{{ link.proposed_by }}{% if link.reason %} <span class="sub">{{ link.reason }}</span>{% endif %}</td><td>{% if may_decide %}{% include "sources/_decide.html" with back="" %}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5">Nothing is waiting.</td></tr>
   {% endfor %}
   </tbody>

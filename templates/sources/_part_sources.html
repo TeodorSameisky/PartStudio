@@ -1,11 +1,11 @@
 <h2>Manufacturer parts</h2>
 <div class="table"><table>
-  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Status</th><th>RoHS</th><th>Approval</th><th>Restriction</th><th></th></tr></thead>
+  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Status</th><th>RoHS</th><th>Approval</th><th></th></tr></thead>
   <tbody>
   {% for link, may_decide in sources %}{% with item=link.manufacturer_part %}
-  <tr><td><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span></td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span></td><td>{{ link.restriction }}</td>
-    <td>{% if link.state == "proposed" and may_decide or link.state == "approved" and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="part" %}{% endif %}</td></tr>
-  {% endwith %}{% empty %}<tr><td colspan="7">No MPN is listed for this part.</td></tr>
+  <tr><td class="mpn"><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span>{% if link.restriction %} <span class="sub">{{ link.restriction }}</span>{% endif %}</td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td><span class="with-icon"><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span>{% include "reviews/_talk_link.html" with kind="mpn" item=link %}</span></td>
+    <td>{% if link.state == "proposed" and may_decide %}<a class="kpn" href="{% url 'review' 'mpn' link.pk %}">Decide</a>{% elif link.state == "approved" and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="part" %}{% endif %}</td></tr>
+  {% endwith %}{% empty %}<tr><td colspan="6">No MPN is listed for this part.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

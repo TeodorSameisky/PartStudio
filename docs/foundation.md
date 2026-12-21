@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 11, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next.
+Status: revision 12, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -195,11 +195,23 @@ A product belongs to one family, such as a range of servo drives, and carries ta
 - BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
 - **Where used** on a KPN searches every BOM. It shows drafts, the newest release of each PCB, and any revision a product still uses, with the quantity per product. Other replaced revisions are on a second page.
 
-### 4.9 Rules the database enforces
+### 4.9 Reviews and comments
+
+Part revisions, MPN proposals and PCB drafts share one review panel. Whoever drafts or approves them can ask one or more people to review.
+
+- People who may not approve can be asked too. They comment and mark it as reviewed.
+- The authors of a part revision and the proposer of an MPN cannot be asked, unless approving one's own work is allowed.
+- A change after the review makes it due again.
+- Being asked is a request, not a lock: anyone with the approval privilege can still decide.
+- The conversation shows comments together with the recorded steps, such as "Sent for approval" or "Returned for changes". Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
+- The **Reviews** page lists what waits for the user, what nobody was asked to review, and the user's own open work. There are no e-mails yet.
+
+### 4.10 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.
 - Approved revisions cannot be updated or deleted (trigger).
+- Comments cannot be updated or deleted (trigger).
 - Parameter values can only change while their revision is a draft (trigger).
 - A CAD set for one tool cannot contain another tool's items, except `NEUTRAL` ones.
 - A released PCB revision, its BOM lines and its files cannot be changed or deleted (trigger).

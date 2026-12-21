@@ -55,6 +55,7 @@
   {% endif %}
   {% endif %}
 </section>
+{% include "reviews/_panel.html" %}
 {% endif %}
 {% if not open and "part.draft" in user.privileges %}
 <details><summary>Change this part</summary>
@@ -77,7 +78,7 @@
   <thead><tr><th>Revision</th><th>Status</th><th>Description</th><th>Reason</th><th>Decided</th></tr></thead>
   <tbody>
   {% for item in revisions %}
-  <tr><td>{{ item.revision }}</td><td>{% if item.state == State.APPROVED and item.pk != part.current_id %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</td><td>{{ item.description }}</td><td>{{ item.change_reason }}</td>
+  <tr><td><span class="with-icon">{{ item.revision }}{% include "reviews/_talk_link.html" with kind="part" %}</span></td><td>{% if item.state == State.APPROVED and item.pk != part.current_id %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</td><td>{{ item.description }}</td><td>{{ item.change_reason }}</td>
     <td>{% if item.state == State.APPROVED %}{{ item.decided_at|date:"Y-m-d" }} by {{ item.decided_by }}{% if item.decision_note %}: {{ item.decision_note }}{% endif %}{% endif %}</td></tr>
   {% endfor %}
   </tbody>

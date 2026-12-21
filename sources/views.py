@@ -13,6 +13,7 @@ from audit.history import history_page
 from parts.models import Part
 from parts.views import fill, read_version
 from prices.services import get_prices
+from reviews.services import with_comments
 from sources import services
 from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
 from sources.history import mpn_history, part_history
@@ -127,7 +128,10 @@ def mpn_detail(request, pk):
     ):
         messages.success(request, f"Proposed for {', '.join(x.part.kpn for x in links)}.")
         return redirect("mpn_detail", pk=pk)
-    uses = item.uses.select_related("part__current", "proposed_by", "decided_by")
+    uses = with_comments(item.uses.all())
+    uses = uses.select_related(
+        "part__current", "manufacturer_part__manufacturer", "proposed_by", "decided_by"
+    )
     context = {
         "item": item,
         "status_form": status_form,
@@ -213,16 +217,18 @@ def source_action(request, pk, action):
     except ValidationError as error:
         messages.error(request, error.messages[0])
     back = {
-        "part": ("part_detail", link.part.kpn),
-        "mpn": ("mpn_detail", link.manufacturer_part_id),
+        "review": ("review", ["mpn", link.pk]),
+        "part": ("part_detail", [link.part.kpn]),
+        "mpn": ("mpn_detail", [link.manufacturer_part_id]),
     }
-    name, target = back.get(request.POST.get("back"), ("sourcing", None))
-    return redirect(name, target) if target else redirect(name)
+    name, target = back.get(request.POST.get("back"), ("sourcing", []))
+    return redirect(name, *target)
 
 
 @needs(Privilege.PART_VIEW)
 def sourcing(request):
-    waiting = ApprovedSource.objects.filter(state=State.PROPOSED).select_related(
+    waiting = with_comments(ApprovedSource.objects.filter(state=State.PROPOSED))
+    waiting = waiting.select_related(
         "part__current", "manufacturer_part__manufacturer", "proposed_by"
     )
     context = {

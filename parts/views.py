@@ -20,6 +20,7 @@ from parts.models import Category, NumberReservation, Parameter, Part, PartRevis
 from parts.search import find_parts, search, with_values
 from parts.units import COMMON
 from products.usage import where_used
+from reviews.services import panel, with_comments
 from sources.models import ApprovedSource
 from sources.services import may_decide as may_decide_source
 
@@ -101,11 +102,11 @@ def part_existing(request):
 @needs(Privilege.PART_VIEW)
 def part_detail(request, kpn):
     part = get_object_or_404(Part.objects.select_related("category", "current"), kpn=kpn)
-    revisions = list(part.revisions.select_related("decided_by").prefetch_related("editors"))
+    revisions = part.revisions.select_related("decided_by").prefetch_related("editors")
+    revisions = list(with_comments(revisions))
     open_revision = next((r for r in revisions if r.is_open), None)
-    sources = part.sources.filter(state__in=ApprovedSource.OPEN).select_related(
-        "manufacturer_part__manufacturer"
-    )
+    sources = with_comments(part.sources.filter(state__in=ApprovedSource.OPEN))
+    sources = sources.select_related("part", "manufacturer_part__manufacturer")
     used = where_used(part.kpn) if Privilege.PRODUCT_VIEW in request.user.privileges else []
     context = {
         "used": [line for line in used if line.current],
@@ -116,6 +117,7 @@ def part_detail(request, kpn):
         "revisions": revisions,
         "open": open_revision,
         "may_decide": bool(open_revision) and services.may_decide(request.user, open_revision),
+        "review": panel(request.user, open_revision) if open_revision else None,
         "State": State,
         "sources": [(link, may_decide_source(request.user, link)) for link in sources],
     }

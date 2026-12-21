@@ -17,7 +17,7 @@
   <thead><tr><th>Part number</th><th>Description</th><th>Approval</th><th>Restriction</th><th></th></tr></thead>
   <tbody>
   {% for link, may_decide in uses %}
-  <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a></td><td>{{ link.part.current.description }}</td>
+  <tr><td class="kpn"><span class="with-icon"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a>{% include "reviews/_talk_link.html" with kind="mpn" item=link %}</span></td><td>{{ link.part.current.description }}</td>
     <td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span>{% if link.decided_by %} <span class="sub">{{ link.decided_at|date:"Y-m-d" }} by {{ link.decided_by }}{% if link.decision_note %}: {{ link.decision_note }}{% endif %}</span>{% else %} <span class="sub">Proposed by {{ link.proposed_by }}{% if link.reason %}: {{ link.reason }}{% endif %}</span>{% endif %}</td>
     <td>{{ link.restriction }}</td>
     <td>{% if link.state == State.PROPOSED and may_decide or link.state == State.APPROVED and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="mpn" %}{% endif %}</td></tr>
