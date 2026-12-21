@@ -8,7 +8,7 @@
   <tbody>
   {% for mapping in mappings %}
   <tr><td>{{ mapping.group }}</td><td>{{ mapping.role }}</td>
-    <td><form method="post" action="{% url 'group_mapping_delete' mapping.pk %}">{% csrf_token %}<button class="danger" aria-label="Remove {{ mapping }}">Remove</button></form></td></tr>
+    <td><form method="post" action="{% url 'group_mapping_delete' mapping.pk %}">{% csrf_token %}<button class="danger bin" title="Remove" aria-label="Remove {{ mapping }}">{% include "_bin.html" %}</button></form></td></tr>
   {% empty %}<tr><td colspan="3">No groups are mapped yet.</td></tr>
   {% endfor %}
   </tbody>

@@ -23,7 +23,7 @@
   <thead><tr><th>File</th><th>Kind</th><th>Size</th>{% if revision.is_draft and "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for item in files %}
-  <tr><td>{% if "product.download" in user.privileges %}<a href="{% url 'file_download' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</td><td>{{ item.get_kind_display }}</td><td>{{ item.file.size|filesizeformat }}</td>{% if revision.is_draft and "product.edit" in user.privileges %}<td><form method="post" action="{% url 'file_remove' item.pk %}">{% csrf_token %}<button class="danger">Remove</button></form></td>{% endif %}</tr>
+  <tr><td>{% if "product.download" in user.privileges %}<a href="{% url 'file_download' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</td><td>{{ item.get_kind_display }}</td><td>{{ item.file.size|filesizeformat }}</td>{% if revision.is_draft and "product.edit" in user.privileges %}<td><form method="post" action="{% url 'file_remove' item.pk %}">{% csrf_token %}<button class="danger bin" title="Remove" aria-label="Remove {{ item.name }}">{% include "_bin.html" %}</button></form></td>{% endif %}</tr>
   {% empty %}<tr><td colspan="4">No files have been added.</td></tr>
   {% endfor %}
   </tbody>

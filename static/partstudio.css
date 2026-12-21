@@ -144,6 +144,7 @@ button:hover, .button:hover { opacity: .85; }
 button.quiet { color: var(--ink); background: none; border-color: var(--line); }
 button.danger { color: var(--bad); background: none; border-color: var(--line); }
 button.quiet:hover, button.danger:hover { opacity: 1; background: var(--hover); }
+button.bin { flex: none; width: 2.25rem; padding: 0; }
 button.bare { border-color: transparent; background: none; color: var(--muted); padding-inline: .6rem; font-weight: 400; }
 .wide { width: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: 1.25rem; }
@@ -178,10 +179,14 @@ details[open] > summary { margin-bottom: .75rem; }
 .folds { margin-top: 2.5rem; }
 td details { margin: 0; }
 td summary { margin-left: auto; font-weight: 400; color: var(--muted); padding: 0; }
+td summary.icon { display: flex; margin-right: -.25rem; padding: .25rem; list-style: none; }
+td summary.icon::-webkit-details-marker { display: none; }
+td summary.icon:hover { color: var(--bad); }
 
 @media (pointer: coarse) {
   input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea { font-size: 16px; }
   input:not([type=checkbox], [type=radio], [type=hidden]), select, button, .button { min-height: 2.75rem; }
   .side li a, summary { padding-block: .65rem; }
-  .icon { padding: .85rem; margin-block: -.85rem; }
+  button.bin { width: 2.75rem; }
+  .icon, td summary.icon { padding: .85rem; margin-block: -.85rem; }
 }

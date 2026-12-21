@@ -22,7 +22,7 @@
         <label for="{{ change.revision.id_for_label }}">Revision</label>{{ change.revision }}
         <label for="{{ change.quantity.id_for_label }}">Quantity</label>{{ change.quantity }}
         <input type="text" name="reason" maxlength="300" required aria-label="Reason" placeholder="Reason">
-        <button class="quiet">Save</button><button class="danger" formaction="{% url 'use_action' use.pk 'remove' %}">Remove</button>
+        <button class="quiet">Save</button><button class="danger bin" formaction="{% url 'use_action' use.pk 'remove' %}" title="Remove" aria-label="Remove {{ use.pcb }}">{% include "_bin.html" %}</button>
       </form></details></td>{% endif %}</tr>
   {% empty %}<tr><td colspan="5">No PCB is linked to this product.</td></tr>
   {% endfor %}

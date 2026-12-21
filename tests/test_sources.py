@@ -257,6 +257,13 @@ def test_datasheet_icon_on_the_part_page(client, ada, parts):
     assert "Datasheet of" not in client.get("/parts/1102-002/").content.decode()
 
 
+def test_remove_icon_has_a_name(client, ada, ben, parts):
+    approved(ada, ben, parts[0], mpn(ada))
+    client.force_login(ben)
+    page = client.get("/parts/1102-001/").content.decode()
+    assert page.count('aria-label="Remove Vishay CRCW0603 for 1102-001"') == 2
+
+
 def test_edit_page_warns_about_outdated_input(client, ada):
     item = mpn(ada)
     client.force_login(ada)
