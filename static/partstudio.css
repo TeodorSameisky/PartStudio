@@ -67,6 +67,10 @@ p { max-width: 42rem; }
 .plain { list-style: none; padding: 0; columns: 18rem; }
 .plain li { padding: .2rem 0; break-inside: avoid; }
 
+.with-icon { display: inline-flex; align-items: center; gap: .25rem; }
+.icon { display: inline-flex; flex: none; padding: .25rem; margin-block: -.25rem; border-radius: 6px; color: var(--muted); }
+.icon:hover { color: var(--ink); background: var(--hover); }
+
 /* --- Status: a dot beside the word --- */
 .state { white-space: nowrap; }
 .state::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; border: 1.5px solid var(--edge); vertical-align: .06em; }
@@ -177,4 +181,5 @@ td summary { margin-left: auto; font-weight: 400; color: var(--muted); padding: 
   input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea { font-size: 16px; }
   input:not([type=checkbox], [type=radio], [type=hidden]), select, button, .button { min-height: 2.75rem; }
   .side li a, summary { padding-block: .65rem; }
+  .icon { padding: .85rem; margin-block: -.85rem; }
 }

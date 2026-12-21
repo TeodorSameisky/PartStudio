@@ -3,7 +3,7 @@
   <thead><tr><th>MPN</th><th>Manufacturer</th><th>Status</th><th>Approval</th><th>Restriction</th><th></th></tr></thead>
   <tbody>
   {% for link, may_decide in sources %}{% with item=link.manufacturer_part %}
-  <tr><td><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a></td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span></td><td>{{ link.restriction }}</td>
+  <tr><td><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span></td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td><span class="state {% if link.state == "approved" %}good{% elif link.state == "proposed" %}wait{% endif %}">{{ link.get_state_display }}</span></td><td>{{ link.restriction }}</td>
     <td>{% if link.state == "proposed" and may_decide or link.state == "approved" and "source.approve" in user.privileges %}{% include "sources/_decide.html" with back="part" %}{% endif %}</td></tr>
   {% endwith %}{% empty %}<tr><td colspan="6">No MPN is listed for this part.</td></tr>
   {% endfor %}

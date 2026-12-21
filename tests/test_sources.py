@@ -247,6 +247,16 @@ def test_bad_input_on_the_mpn_page(client, ada, parts):
     assert "Enter a valid URL" in evil.content.decode()
 
 
+def test_datasheet_icon_on_the_part_page(client, ada, parts):
+    link = "https://example.com/ds.pdf"
+    services.propose_source(ada, parts[0], mpn(ada, datasheet_url=link))
+    services.propose_source(ada, parts[1], mpn(ada, "NO-DATASHEET"))
+    client.force_login(ada)
+    page = client.get("/parts/1102-001/").content.decode()
+    assert f'href="{link}"' in page and 'aria-label="Datasheet of CRCW0603' in page
+    assert "Datasheet of" not in client.get("/parts/1102-002/").content.decode()
+
+
 def test_edit_page_warns_about_outdated_input(client, ada):
     item = mpn(ada)
     client.force_login(ada)
