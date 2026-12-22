@@ -6,10 +6,9 @@
   {% if "source.draft" in user.privileges %}{% url 'mpn_new' as new_url %}{% include "_add_link.html" with url=new_url name="Create MPN" %}{% endif %}</div>
 </div>
 <form class="search" role="search">
-  <input type="search" name="q" value="{{ query }}" aria-label="Search MPNs" placeholder="MPN, manufacturer or description">
+  <input type="search" name="q" value="{{ query }}" aria-label="Search MPNs" placeholder="MPN, manufacturer or description"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
   <select name="status" aria-label="Status"><option value="">Any status</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}<option value="open"{% if status == "open" %} selected{% endif %}>Not approved</option><option value="due"{% if status == "due" %} selected{% endif %}>Status check due</option></select>
   <select name="rohs" aria-label="RoHS"><option value="">Any RoHS</option>{% for value, label in rohs_choices %}<option value="{{ value }}"{% if value == rohs %} selected{% endif %}>RoHS: {{ label|lower }}</option>{% endfor %}</select>
-  <button class="quiet">Search</button>
 </form>
 <div class="table"><table>
   <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>RoHS</th><th>Last checked</th><th>Used by</th></tr></thead>

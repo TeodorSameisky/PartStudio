@@ -42,7 +42,7 @@
 {% elif mpn %}
 <dl><dt>Manufacturer</dt><dd>{{ mpn.manufacturer }}</dd><dt>MPN</dt><dd>{{ mpn.mpn }}</dd>
   <dt>Description</dt><dd>{{ mpn.description|default:"None" }}</dd>
-  <dt>Datasheet</dt><dd>{% if mpn.datasheet_url %}<a href="{{ mpn.datasheet_url }}" rel="noopener noreferrer" target="_blank">Open datasheet</a>{% else %}None{% endif %}</dd>
+  <dt>Datasheet</dt><dd>{% include "sources/_datasheet.html" with item=mpn %}{% if not mpn.datasheet_url %}None{% endif %}</dd>
   <dt>Status</dt><dd>{% include "sources/_status.html" with item=mpn %}</dd>
   <dt>RoHS</dt><dd>{% include "sources/_rohs.html" with item=mpn %}</dd>
   <dt>Notes</dt><dd>{{ mpn.notes|linebreaksbr|default:"None" }}</dd></dl>

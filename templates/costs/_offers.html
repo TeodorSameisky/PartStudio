@@ -1,5 +1,5 @@
 {% if offers is not None %}
-<div class="head"><h2>Offers</h2>{% if "cost.edit" in user.privileges %}<a href="{{ add_url }}">Add an offer</a>{% endif %}</div>
+<div class="head"><h2>Offers</h2>{% if "cost.edit" in user.privileges %}{% include "_add_link.html" with url=add_url name="Add an offer" %}{% endif %}</div>
 {% if offers %}
 <div class="table"><table>
   <thead><tr><th>Supplier</th><th>Source</th><th>Price for one by quantity</th><th>Date</th><th>Validity</th></tr></thead>

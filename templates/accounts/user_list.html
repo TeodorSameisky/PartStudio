@@ -4,8 +4,7 @@
 <h1>Users</h1>
 <p class="muted">People appear here after they first sign in.</p>
 <form class="search" role="search">
-  <input type="search" name="q" value="{{ query }}" aria-label="Search users" placeholder="Name or email">
-  <button class="quiet">Search</button>
+  <input type="search" name="q" value="{{ query }}" aria-label="Search users" placeholder="Name or email"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
 </form>
 <div class="table"><table>
   <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th></tr></thead>

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Offers{% endblock %}
 {% block content %}
-<div class="head"><h1>Offers and price lists</h1>{% if "cost.edit" in user.privileges %}<a class="button" href="{% url 'price_list_new' %}">Import a price list</a>{% endif %}</div>
-<form class="search" role="search"><input type="search" name="q" value="{{ query }}" aria-label="Search offers" placeholder="Supplier or offer number"><button class="quiet">Search</button></form>
+<div class="head"><h1>Offers and price lists</h1>{% if "cost.edit" in user.privileges %}<div class="tools"><a class="icon" href="{% url 'price_list_new' %}" title="Import a price list" aria-label="Import a price list">{% include "_icon.html" with icon="upload" %}</a></div>{% endif %}</div>
+<form class="search" role="search"><input type="search" name="q" value="{{ query }}" aria-label="Search offers" placeholder="Supplier or offer number"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button></form>
 <div class="table"><table>
   <thead><tr><th>Supplier</th><th>Source</th><th>Prices for</th><th>Date</th><th>Validity</th></tr></thead>
   <tbody>

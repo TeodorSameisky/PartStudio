@@ -16,8 +16,8 @@
   <tr><td><a href="{% url 'pcb_detail' use.pcb.pk %}">{{ use.pcb }}</a></td>
     <td><a href="{% url 'pcb_revision' use.revision.pk %}">{{ use.revision.name }}</a>{% if not use.revision.is_released %}<span class="sub">{{ use.revision.get_state_display }}</span>{% elif newer %}<span class="sub">Newer release: {{ newer.name }}</span>{% endif %}</td>
     <td>{{ use.quantity }}</td>
-    <td>{% if use.pcb.repository_url %}<a href="{{ use.pcb.repository_url }}" rel="noopener noreferrer">Open repository</a>{% endif %}</td>
-    {% if change %}<td><details><summary>Change</summary>
+    <td>{% if use.pcb.repository_url %}<a class="icon" href="{{ use.pcb.repository_url }}" target="_blank" rel="noopener noreferrer" title="Open repository" aria-label="Repository of {{ use.pcb }}, opens in a new tab">{% include "_icon.html" with icon="open" %}</a>{% endif %}</td>
+    {% if change %}<td><details><summary class="icon plain" title="Change" aria-label="Change {{ use.pcb }}">{% include "_icon.html" with icon="edit" %}</summary>
       <form method="post" action="{% url 'use_action' use.pk 'change' %}" class="decide">{% csrf_token %}
         <label for="{{ change.revision.id_for_label }}">Revision</label>{{ change.revision }}
         <label for="{{ change.quantity.id_for_label }}">Quantity</label>{{ change.quantity }}
@@ -29,7 +29,7 @@
   </tbody>
 </table></div>
 {% if form %}
-<details{% if form.errors %} open{% endif %}><summary>Add a PCB</summary>
+<details{% if form.errors %} open{% endif %}><summary class="icon plain" title="Add a PCB" aria-label="Add a PCB">{% include "_icon.html" with icon="add" %}</summary>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% for field in form %}{% include "parts/_field.html" %}{% endfor %}

@@ -3,13 +3,13 @@
 {% block content %}
 <h1>Audit log</h1>
 <form class="search log-search">
-  <input type="search" name="q" value="{{ chosen.query }}" aria-label="Search the audit log" placeholder="Item, action, value or reason">
+  <input type="search" name="q" value="{{ chosen.query }}" aria-label="Search the audit log" placeholder="Item, action, value or reason"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
   <select name="user" aria-label="User"><option value="">All users</option>{% for value, name in people %}<option value="{{ value }}"{% if value == chosen.user %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
   <select name="area" aria-label="Area"><option value="">Everything</option>{% for value, name in areas %}<option value="{{ value }}"{% if value == chosen.area %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
   <div class="dates">
   <label class="day">From <input type="date" name="from" value="{{ chosen.first|date:"Y-m-d" }}"></label>
   <label class="day">To <input type="date" name="to" value="{{ chosen.last|date:"Y-m-d" }}"></label>
-  <div class="actions flush"><button class="quiet">Search</button>{% if filtered %}<a href="{% url 'audit_log' %}">Clear</a>{% endif %}</div>
+  {% if filtered %}<a class="icon" href="{% url 'audit_log' %}" title="Clear the filters" aria-label="Clear the filters">{% include "_icon.html" with icon="clear" %}</a>{% endif %}
   </div>
 </form>
 {% if filtered and events %}<p class="muted">{{ page.paginator.count }} {{ page.paginator.count|pluralize:"entry,entries" }}</p>{% endif %}

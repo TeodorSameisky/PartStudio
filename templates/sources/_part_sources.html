@@ -10,7 +10,7 @@
   </tbody>
 </table></div>
 {% if "source.draft" in user.privileges %}
-<details><summary>Add an MPN</summary>
+<details><summary class="icon plain" title="Add an MPN" aria-label="Add an MPN">{% include "_icon.html" with icon="add" %}</summary>
 <form method="post" action="{% url 'part_add_source' part.kpn %}" class="decide">{% csrf_token %}
   <input type="hidden" name="item">
   <div class="suggest">

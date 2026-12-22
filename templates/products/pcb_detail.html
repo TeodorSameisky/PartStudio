@@ -18,7 +18,7 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if "product.edit" in user.privileges %}<p><a href="{% url 'pcb_revision_new' pcb.pk %}">Start a new revision</a></p>{% endif %}
+{% if "product.edit" in user.privileges %}<p>{% url 'pcb_revision_new' pcb.pk as new_url %}{% include "_add_link.html" with url=new_url name="Start a new revision" %}</p>{% endif %}
 
 <h2>Used in products</h2>
 <div class="table"><table>

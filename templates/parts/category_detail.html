@@ -15,7 +15,7 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if "category.manage" in user.privileges %}<p><a href="{% url 'parameter_new' category.code %}">Add a parameter</a></p>{% endif %}
+{% if "category.manage" in user.privileges %}<p>{% url 'parameter_new' category.code as new_url %}{% include "_add_link.html" with url=new_url name="Add a parameter" %}</p>{% endif %}
 
 <h2>Reserved for existing numbers</h2>
 <p class="muted">PartStudio never assigns these itself. Use them to bring in parts that already have a number.</p>

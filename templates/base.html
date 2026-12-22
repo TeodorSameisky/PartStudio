@@ -12,7 +12,7 @@
 {% if user.is_authenticated %}
 <header class="top">
   <a class="brand" href="{% url 'home' %}">PartStudio</a>
-  <button class="quiet" type="button" popovertarget="menu">Menu</button>
+  <button class="quiet square" type="button" popovertarget="menu" title="Menu" aria-label="Menu">{% include "_icon.html" with icon="menu" %}</button>
 </header>
 {# Always visible as a sidebar on wide screens, a popover on small ones. #}
 <nav class="side" id="menu" aria-label="Main" popover>
@@ -63,7 +63,7 @@
   </ul>
   {% endif %}
   <form class="who" method="post" action="{% url 'account_logout' %}">{% csrf_token %}
-    <a href="{% url 'home' %}" class="person" aria-label="Your account, {{ user }}" data-name="{{ user }}">{% avatar user %}</a><button class="bare">Sign out</button>
+    <a href="{% url 'home' %}" class="person" aria-label="Your account, {{ user }}" data-name="{{ user }}">{% avatar user %}</a><button class="icon bare" title="Sign out" aria-label="Sign out">{% include "_icon.html" with icon="leave" %}</button>
   </form>
 </nav>
 {% endif %}

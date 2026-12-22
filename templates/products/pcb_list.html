@@ -3,8 +3,7 @@
 {% block content %}
 <div class="head"><h1>PCBs</h1>{% if "product.edit" in user.privileges %}<div class="tools">{% url 'pcb_new' as new_url %}{% include "_add_link.html" with url=new_url name="Create PCB" %}</div>{% endif %}</div>
 <form class="search" role="search">
-  <input type="search" name="q" value="{{ query }}" aria-label="Search PCBs" placeholder="Name or description">
-  <button class="quiet">Search</button>
+  <input type="search" name="q" value="{{ query }}" aria-label="Search PCBs" placeholder="Name or description"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
 </form>
 <div class="table"><table>
   <thead><tr><th>PCB</th><th>Released</th><th>Drafts</th><th>Used in</th></tr></thead>

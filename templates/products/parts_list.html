@@ -1,13 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Parts in products{% endblock %}
 {% block content %}
-<div class="head"><h1>Parts in products</h1>{% if found.rows and "export.run" in user.privileges %}<a class="button" href="{% url 'parts_list_csv' %}?{{ request.GET.urlencode }}">Download CSV</a>{% endif %}</div>
+<div class="head"><h1>Parts in products</h1>{% if found.rows and "export.run" in user.privileges %}<div class="tools"><a class="icon" href="{% url 'parts_list_csv' %}?{{ request.GET.urlencode }}" title="Download CSV" aria-label="Download CSV">{% include "_icon.html" with icon="download" %}</a></div>{% endif %}</div>
 <form class="search">
-  <input type="search" name="q" value="{{ query }}" aria-label="Part number or description" placeholder="Part number or description">
+  <input type="search" name="q" value="{{ query }}" aria-label="Part number or description" placeholder="Part number or description"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
   <select name="category" aria-label="Category"><option value="">All categories</option>{% for item in categories %}<option value="{{ item.code }}"{% if item == category %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
   {% if tags %}<select name="tag" aria-label="Products"><option value="">All products</option>{% for item in tags %}<option{% if item == tag %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>{% endif %}
   {% if "cost.view" in user.privileges %}<label class="units">Prices for <input type="number" name="units" min="1" max="9999999" value="{{ units }}"></label>{% endif %}
-  <button class="quiet">Show</button>
 </form>
 {% if not found %}<p>Choose a category, for example connectors, or search for a part.</p>
 {% else %}

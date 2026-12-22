@@ -21,7 +21,7 @@
   </tbody>
 </table></div>
 {% if revision.is_draft and "product.edit" in user.privileges %}
-<details{% if file_form.errors %} open{% endif %}><summary>Add a file</summary>
+<details{% if file_form.errors %} open{% endif %}><summary class="icon plain" title="Add a file" aria-label="Add a file">{% include "_icon.html" with icon="add" %}</summary>
 <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="form" value="file">
   {{ file_form.non_field_errors }}
   {% for field in file_form %}{% include "parts/_field.html" %}{% endfor %}

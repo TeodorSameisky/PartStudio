@@ -1,4 +1,4 @@
-<div class="head"><h2>Really paid for assembled boards</h2>{% if purchase_url and "cost.edit" in user.privileges %}<a href="{{ purchase_url }}">Add a purchase</a>{% endif %}</div>
+<div class="head"><h2>Really paid for assembled boards</h2>{% if purchase_url and "cost.edit" in user.privileges %}{% include "_add_link.html" with url=purchase_url name="Add a purchase" %}{% endif %}</div>
 {% if paid %}
 <div class="table"><table>
   <thead><tr><th>Order</th><th>Boards</th><th>Paid for one</th><th>Parts today</th><th>Difference</th><th></th></tr></thead>

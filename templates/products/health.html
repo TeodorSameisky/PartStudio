@@ -16,7 +16,7 @@
 </table></div>
 
 {% if lines %}
-<div class="head"><h2>{% if chosen %}{{ chosen_name }}{% else %}Parts that need attention{% endif %}</h2>{% if chosen %}<a href="?">Show all checks</a>{% endif %}</div>
+<div class="head"><h2>{% if chosen %}{{ chosen_name }}{% else %}Parts that need attention{% endif %}</h2>{% if chosen %}<a class="icon" href="?" title="Show all checks" aria-label="Show all checks">{% include "_icon.html" with icon="clear" %}</a>{% endif %}</div>
 <div class="table"><table>
   <thead><tr><th>Part number</th><th>Approved MPNs</th><th>Found</th></tr></thead>
   <tbody>

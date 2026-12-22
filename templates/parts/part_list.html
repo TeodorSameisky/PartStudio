@@ -9,7 +9,7 @@
   </div>
 </div>
 <form class="search" role="search">
-  <input type="search" name="q" value="{{ query }}" aria-label="Search parts" placeholder="Part number or description">
+  <input type="search" name="q" value="{{ query }}" aria-label="Search parts" placeholder="Part number or description"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
   <select name="category" aria-label="Category"><option value="">All categories</option>{% for item in categories %}<option value="{{ item.code }}"{% if item == category %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
   <select name="status" aria-label="Status">
     <option value="">Any status</option>
@@ -17,7 +17,6 @@
     <option value="in_review"{% if status == "in_review" %} selected{% endif %}>Waiting for approval</option>
     <option value="draft"{% if status == "draft" %} selected{% endif %}>Has a draft</option>
   </select>
-  <button class="quiet">Search</button>
   {% if filters %}
   <div class="filters">
     {% for item in filters %}

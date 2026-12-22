@@ -3,8 +3,7 @@
 {% block content %}
 <div class="head"><h1>Products</h1>{% if "product.edit" in user.privileges %}<div class="tools">{% url 'product_new' as new_url %}{% include "_add_link.html" with url=new_url name="Create product" %}</div>{% endif %}</div>
 <form class="search" role="search">
-  <input type="search" name="q" value="{{ query }}" aria-label="Search products" placeholder="Name, description or tag">
-  <button class="quiet">Search</button>
+  <input type="search" name="q" value="{{ query }}" aria-label="Search products" placeholder="Name, description or tag"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
   {% for tag in picked %}<input type="hidden" name="tag" value="{{ tag }}">{% endfor %}
 </form>
 {% if tags %}<nav class="chips" aria-label="Filter by tag">{% for tag in tags %}<a href="{{ tag.address }}"{% if tag in picked %} aria-current="true"{% endif %}>{{ tag }}</a>{% endfor %}</nav>{% endif %}
