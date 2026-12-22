@@ -15,6 +15,7 @@ from products.models import (
     BomLine,
     Pcb,
     PcbFile,
+    PcbPicture,
     PcbRevision,
     Product,
     ProductPcb,
@@ -23,6 +24,7 @@ from products.models import (
 )
 
 PICTURE_SIDE, THUMBNAIL_SIDE = 1200, 160  # pixels
+PICTURES = {Product: ProductPicture, Pcb: PcbPicture}
 LARGEST_BOM = 5 * 1024 * 1024
 LARGEST_FILE = 200 * 1024 * 1024
 
@@ -37,6 +39,47 @@ def _lock(item, version):
     if item.version != version:
         raise Outdated()
     return item
+
+
+# --- Pictures of products and PCBs -----------------------------------------
+
+
+def _read_picture(upload):
+    """The whole picture and a small one for lists. None without an upload."""
+    if not upload:
+        return None
+    try:
+        with opened(upload, PICTURE_SIDE) as image:
+            sizes = []
+            for side in (PICTURE_SIDE, THUMBNAIL_SIDE):
+                image.thumbnail((side, side))
+                sizes.append(as_webp(image))
+            return sizes
+    except ValidationError as error:
+        raise ValidationError({"picture": error.messages}) from error
+
+
+def _save_picture(actor, item, sizes, *, remove=False, reason=""):
+    """A new picture replaces the old one, which is deleted for good."""
+    kind, pictures = item._meta.model_name, PICTURES[type(item)]
+    if sizes:
+        content, thumbnail = sizes
+        key, action = key_of(content), f"{kind}.picture_set"
+    elif remove:
+        key, action = "", f"{kind}.picture_removed"
+    else:
+        return
+    if key == item.picture_key:
+        return
+    if key:
+        pictures.objects.update_or_create(
+            pk=item.pk, defaults={"content": content, "thumbnail": thumbnail}
+        )
+    else:
+        pictures.objects.filter(pk=item.pk).delete()
+    item.picture_key = key
+    item.save(update_fields=["picture_key"])
+    record(actor, action, item, reason=reason)
 
 
 # --- Products --------------------------------------------------------------
@@ -62,50 +105,16 @@ def _product_state(product):
     }
 
 
-def _read_picture(upload):
-    """The whole picture and a small one for lists."""
-    try:
-        with opened(upload, PICTURE_SIDE) as image:
-            sizes = []
-            for side in (PICTURE_SIDE, THUMBNAIL_SIDE):
-                image.thumbnail((side, side))
-                sizes.append(as_webp(image))
-            return sizes
-    except ValidationError as error:
-        raise ValidationError({"picture": error.messages}) from error
-
-
-def _set_picture(actor, product, sizes, reason=""):
-    content, thumbnail = sizes
-    key = key_of(content)
-    if key != product.picture_key:
-        ProductPicture.objects.update_or_create(
-            product=product, defaults={"content": content, "thumbnail": thumbnail}
-        )
-        product.picture_key = key
-        product.save(update_fields=["picture_key"])
-        record(actor, "product.picture_set", product, reason=reason)
-
-
-def _remove_picture(actor, product, reason):
-    if product.picture_key:
-        ProductPicture.objects.filter(product=product).delete()
-        product.picture_key = ""
-        product.save(update_fields=["picture_key"])
-        record(actor, "product.picture_removed", product, reason=reason)
-
-
 @transaction.atomic
 def create_product(actor, *, name, tags=(), description="", picture=None):
     require(actor, Privilege.PRODUCT_EDIT)
-    sizes = _read_picture(picture) if picture else None
+    sizes = _read_picture(picture)
     product = Product(name=name.strip(), description=description)
     product.full_clean()
     product.save()
     product.tags.set(_tags(tags))
     record(actor, "product.created", product, after=_product_state(product))
-    if sizes:
-        _set_picture(actor, product, sizes)
+    _save_picture(actor, product, sizes)
     return product
 
 
@@ -122,10 +131,9 @@ def update_product(
     picture=None,
     remove_picture=False,
 ):
-    """A new picture replaces the old one, which is deleted for good."""
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
-    sizes = _read_picture(picture) if picture else None
+    sizes = _read_picture(picture)
     product = _lock(product, version)
     before = _product_state(product)
     product.name, product.description = name.strip(), description
@@ -136,10 +144,7 @@ def update_product(
     after = _product_state(product)
     if before != after:
         record(actor, "product.changed", product, before=before, after=after, reason=reason)
-    if sizes:
-        _set_picture(actor, product, sizes, reason)
-    elif remove_picture:
-        _remove_picture(actor, product, reason)
+    _save_picture(actor, product, sizes, remove=remove_picture, reason=reason)
     return product
 
 
@@ -206,19 +211,33 @@ def _pcb_state(pcb):
 
 
 @transaction.atomic
-def create_pcb(actor, *, name, description="", repository_url=""):
+def create_pcb(actor, *, name, description="", repository_url="", picture=None):
     require(actor, Privilege.PRODUCT_EDIT)
+    sizes = _read_picture(picture)
     pcb = Pcb(name=name.strip(), description=description, repository_url=repository_url)
     pcb.full_clean()
     pcb.save()
     record(actor, "pcb.created", pcb, after=_pcb_state(pcb))
+    _save_picture(actor, pcb, sizes)
     return pcb
 
 
 @transaction.atomic
-def update_pcb(actor, pcb, version, *, name, description, repository_url, reason):
+def update_pcb(
+    actor,
+    pcb,
+    version,
+    *,
+    name,
+    description,
+    repository_url,
+    reason,
+    picture=None,
+    remove_picture=False,
+):
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
+    sizes = _read_picture(picture)
     pcb = _lock(pcb, version)
     before = _pcb_state(pcb)
     pcb.name, pcb.description, pcb.repository_url = name.strip(), description, repository_url
@@ -228,6 +247,7 @@ def update_pcb(actor, pcb, version, *, name, description, repository_url, reason
     after = _pcb_state(pcb)
     if before != after:
         record(actor, "pcb.changed", pcb, before=before, after=after, reason=reason)
+    _save_picture(actor, pcb, sizes, remove=remove_picture, reason=reason)
     return pcb
 
 

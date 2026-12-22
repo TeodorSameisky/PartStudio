@@ -2,10 +2,11 @@
 {% block title %}{{ pcb }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ pcb }}</h1><div class="tools">{% if "product.edit" in user.privileges %}{% url 'pcb_edit' pcb.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=pcb %}{% endif %}{% url 'pcb_history' pcb.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=pcb %}</div></div>
-<dl>
+<div class="with-picture"><dl>
   <dt>Description</dt><dd>{{ pcb.description|default:"None" }}</dd>
   <dt>Repository</dt><dd>{% if pcb.repository_url %}<a href="{{ pcb.repository_url }}" rel="noopener noreferrer">{{ pcb.repository_url }}</a>{% else %}Not set{% endif %}</dd>
 </dl>
+{% if pcb.picture_key %}{% url 'pcb_picture' pcb.pk pcb.picture_key as picture %}<a href="{{ picture }}"><img src="{{ picture }}" alt="Picture of {{ pcb }}, open in full size"></a>{% endif %}</div>
 
 <h2>Revisions</h2>
 <div class="table"><table>

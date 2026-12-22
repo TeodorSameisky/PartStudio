@@ -35,6 +35,8 @@ class Pcb(models.Model):
         validators=[URLValidator(schemes=["http", "https"])],
         help_text="Web address of the repository with the EDA project.",
     )
+    # Changes with the picture, so browsers can keep it. Empty: no picture.
+    picture_key = models.CharField(max_length=16, blank=True, editable=False)
     version = models.PositiveIntegerField(default=1)
 
     class Meta:
@@ -179,6 +181,17 @@ class ProductPicture(models.Model):
 
     def __str__(self):
         return str(self.product)
+
+
+class PcbPicture(models.Model):
+    """Apart from the PCB, so that lists do not load pictures."""
+
+    pcb = models.OneToOneField(Pcb, on_delete=models.CASCADE, primary_key=True, related_name="+")
+    content = models.BinaryField()
+    thumbnail = models.BinaryField()
+
+    def __str__(self):
+        return str(self.pcb)
 
 
 class ProductPcb(models.Model):

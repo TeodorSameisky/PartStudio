@@ -47,6 +47,8 @@ LABELS = {
     "product.pcb_removed": "PCB removed from product",
     "pcb.created": "PCB created",
     "pcb.changed": "PCB changed",
+    "pcb.picture_set": "PCB picture changed",
+    "pcb.picture_removed": "PCB picture removed",
     "pcb.revision_started": "PCB revision started",
     "pcb.revision_changed": "PCB revision changed",
     "pcb.submitted": "Sent for approval",

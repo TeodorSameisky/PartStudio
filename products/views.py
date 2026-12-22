@@ -31,6 +31,7 @@ from products.health import CHECKS, bom_health
 from products.models import (
     Pcb,
     PcbFile,
+    PcbPicture,
     PcbRevision,
     Product,
     ProductPcb,
@@ -207,7 +208,7 @@ def pcb_list(request):
 
 @needs(Privilege.PRODUCT_EDIT)
 def pcb_new(request):
-    form = PcbForm(request.POST or None)
+    form = PcbForm(request.POST or None, request.FILES or None)
     pcb = fill(request, form, lambda data: services.create_pcb(request.user, **data))
     if pcb:
         messages.success(request, f"{pcb} was created. Now add its first revision.")
@@ -220,7 +221,7 @@ def pcb_edit(request, pk):
     pcb = get_object_or_404(Pcb, pk=pk)
     title = f"Edit {pcb}"
     version = read_version(request) if request.method == "POST" else pcb.version
-    form = PcbForm(request.POST or None, instance=pcb)
+    form = PcbForm(request.POST or None, request.FILES or None, instance=pcb)
     if fill(request, form, lambda data: services.update_pcb(request.user, pcb, version, **data)):
         messages.success(request, "The PCB was saved.")
         return redirect("pcb_detail", pk=pk)
@@ -236,6 +237,12 @@ def pcb_detail(request, pk):
         "uses": pcb.uses.select_related("product").order_by("product__name"),
     }
     return render(request, "products/pcb_detail.html", context)
+
+
+@needs(Privilege.PRODUCT_VIEW)
+def pcb_picture(request, pk, key, small=False):
+    picture = get_object_or_404(PcbPicture, pcb=pk, pcb__picture_key=key)
+    return respond(picture.thumbnail if small else picture.content)
 
 
 @needs(Privilege.PRODUCT_VIEW)

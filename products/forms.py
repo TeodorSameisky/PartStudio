@@ -13,19 +13,26 @@ class _WithReason(forms.ModelForm):
             self.fields["reason"] = forms.CharField(label="Reason for the change", max_length=300)
 
 
-class ProductForm(_WithReason):
-    tags = forms.CharField(
-        required=False,
-        help_text="Separate them with commas, for example Servo X, HV, 20 A.",
-        widget=forms.TextInput(attrs={"autocomplete": "off"}),
-    )
-
+class _WithPicture(_WithReason):
     picture = forms.FileField(
         required=False,
         help_text="JPEG, PNG or WebP, up to 10 MB.",
         widget=forms.FileInput(attrs={"accept": ACCEPT}),
     )
     remove_picture = forms.BooleanField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.picture_key:
+            del self.fields["remove_picture"]
+
+
+class ProductForm(_WithPicture):
+    tags = forms.CharField(
+        required=False,
+        help_text="Separate them with commas, for example Servo X, HV, 20 A.",
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
 
     class Meta:
         model = Product
@@ -35,8 +42,6 @@ class ProductForm(_WithReason):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not self.instance.picture_key:
-            del self.fields["remove_picture"]
         if not self.instance._state.adding:
             self.fields["tags"].initial = ", ".join(tag.name for tag in self.instance.tags.all())
 
@@ -44,11 +49,13 @@ class ProductForm(_WithReason):
         return self.cleaned_data["tags"].split(",")
 
 
-class PcbForm(_WithReason):
+class PcbForm(_WithPicture):
     class Meta:
         model = Pcb
         fields = ["name", "description", "repository_url"]
         field_classes = {"repository_url": forms.CharField}
+
+    field_order = ["name", "description", "repository_url", "picture", "remove_picture"]
 
 
 class PcbRevisionForm(forms.ModelForm):

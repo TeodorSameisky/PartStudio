@@ -16,7 +16,7 @@ from parts.models import Category
 from parts.services import Outdated
 from products import health, services
 from products.bom_file import BomProblems, read_bom
-from products.models import BomLine, PcbFile, PcbRevision, Product, ProductPcb, Tag
+from products.models import BomLine, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
 from products.usage import built_with, pcb_history, product_history, where_used
 from sources import services as sources
 from tests.helpers import use
@@ -523,3 +523,33 @@ def test_a_product_is_not_created_with_a_bad_picture(client, ada, drive):
     assert not Product.objects.filter(name="New").exists()
     client.post(reverse("product_new"), {**data, "picture": drawing((50, 90), "PNG")})
     assert Product.objects.get(name="New").picture_key
+
+
+def test_pcb_picture_on_the_pages(client, make_user, ada):
+    client.force_login(ada)
+    page = client.post(reverse("pcb_new"), {"name": "Control", "picture": drawing()}, follow=True)
+    assert page.status_code == 200
+    pcb = Pcb.objects.get()
+    links = [reverse(name, args=[pcb.pk, pcb.picture_key])
+             for name in ("pcb_picture", "pcb_thumbnail")]  # fmt: skip
+    assert links[0] in client.get(reverse("pcb_detail", args=[pcb.pk])).content.decode()
+    assert links[1] in client.get(reverse("pcb_list")).content.decode()
+    for link, size in zip(links, [(1200, 600), (160, 80)], strict=True):
+        with Image.open(io.BytesIO(client.get(link).content)) as image:
+            assert (image.format, image.size) == ("WEBP", size)
+    client.force_login(make_user("nobody"))
+    assert client.get(links[0]).status_code == 403
+
+    client.force_login(ada)
+    edit = reverse("pcb_edit", args=[pcb.pk])
+    data = {"name": "Control", "reason": "Why", "version": 1}
+    bad = SimpleUploadedFile("a.svg", b"<svg/>")
+    assert "Choose a JPEG" in client.post(edit, {**data, "picture": bad}).content.decode()
+    client.post(edit, {**data, "remove_picture": "on"})
+    pcb.refresh_from_db()
+    assert not pcb.picture_key and client.get(links[0]).status_code == 404
+    assert [(event.action, event.reason) for event in pcb_history(pcb)] == [
+        ("pcb.picture_removed", "Why"),
+        ("pcb.picture_set", ""),
+        ("pcb.created", ""),
+    ]

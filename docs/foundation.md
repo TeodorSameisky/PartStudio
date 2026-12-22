@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 17, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 18, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -192,7 +192,7 @@ The audit log shows the events of everything. Only real changes are shown: start
 
 Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. There are no families: a range of drives is a tag like any other. The product list filters by any combination of tags, and tags that no product uses disappear from it.
 
-- A product can have a **picture**. It is shown whole, on the product page and small in the list. Like user pictures it is saved anew (at most 1200 px, without hidden data), kept in the database, and deleted when it is replaced or removed.
+- Products and PCBs can have a **picture**. It is shown whole, on their page and small in the list. Like user pictures it is saved anew (at most 1200 px, without hidden data), kept in the database, and deleted when it is replaced or removed.
 - Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to the PCB, not to a revision, so one PCB can serve several products.
 - A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`; after that nothing in it can change.
 - A product always has the **current revision** of its PCBs: the newest release, or the latest draft if the PCB was never released. Its cost, health and parts follow a new release by themselves.

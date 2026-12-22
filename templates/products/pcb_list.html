@@ -9,7 +9,7 @@
   <thead><tr><th>PCB</th><th>Released</th><th>Drafts</th><th>Used in</th></tr></thead>
   <tbody>
   {% for pcb in page %}
-  <tr><td><a href="{% url 'pcb_detail' pcb.pk %}">{{ pcb }}</a>{% if pcb.description %}<span class="sub">{{ pcb.description }}</span>{% endif %}</td>
+  <tr><td><div class="pictured">{% if pcb.picture_key %}<img src="{% url 'pcb_thumbnail' pcb.pk pcb.picture_key %}" alt="" width="40" height="40" loading="lazy">{% else %}<span></span>{% endif %}<div><a href="{% url 'pcb_detail' pcb.pk %}">{{ pcb }}</a>{% if pcb.description %}<span class="sub">{{ pcb.description }}</span>{% endif %}</div></div></td>
     <td>{% if pcb.released %}<a href="{% url 'pcb_revision' pcb.released.pk %}">{{ pcb.released.name }}</a>{% endif %}</td>
     <td>{% for draft in pcb.drafts %}<a href="{% url 'pcb_revision' draft.pk %}">{{ draft.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
     <td>{% for use in pcb.uses.all %}{{ use.product }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>

@@ -20,6 +20,13 @@ urlpatterns = [
     path("pcbs/new/", views.pcb_new, name="pcb_new"),
     path("pcbs/<uuid:pk>/", views.pcb_detail, name="pcb_detail"),
     path("pcbs/<uuid:pk>/edit/", views.pcb_edit, name="pcb_edit"),
+    path("pcbs/<uuid:pk>/picture/<slug:key>/", views.pcb_picture, name="pcb_picture"),
+    path(
+        "pcbs/<uuid:pk>/picture/<slug:key>/small/",
+        views.pcb_picture,
+        {"small": True},
+        name="pcb_thumbnail",
+    ),
     path("pcbs/<uuid:pk>/history/", views.pcb_history_page, name="pcb_history"),
     path("pcbs/<uuid:pk>/revisions/new/", views.pcb_revision_new, name="pcb_revision_new"),
     path("pcb-revisions/<uuid:pk>/", views.pcb_revision, name="pcb_revision"),
