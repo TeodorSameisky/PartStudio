@@ -215,23 +215,28 @@ def test_pcb_comparison(client, make_user, settings, tmp_path):
 
     first = build(
         "A",
-        "1-1,2,R1 R2,\n1-2,1,C1,\n1-3,1,L1,\n,1,X1,Screw\n",
+        "1-1,2,R1 R2,\n1-2,1,C1,\n1-3,2,L10 L2,\n1-5,2,D1 D2,\n,1,X1,Screw\n",
         {"gerber.zip": b"one", "plan.txt": b"same", "old.txt": b"old"},
     )
     assert compare_pcb(first) is None
     products.release(ann, first, first.version)
     second = build(
         "B",
-        "1-1,2,R2 R1,\n1-2,3,C1 C2 C3,\n1-4,1,L1,\n,1,X1,Screw\n",
+        "1-1,2,R2 R1,\n1-2,3,C1 C2 C3,\n1-4,1,L1,\n1-5,2,D2 D3,\n,1,X1,Screw\n",
         {"gerber.zip": b"two", "plan.txt": b"same"},
     )
-    details, bom, files = compare_pcb(second).groups
+    found = compare_pcb(second)
+    details, files = found.groups
+    bom = found.bom
     assert [(r.before, r.after) for r in details.rows] == [("vA", "vB")]
-    assert [(r.name, r.before is None, r.after is None) for r in bom.rows] == [
-        ("1-2", False, False),
-        ("1-4", True, False),
-        ("1-3", False, True),
+    assert [(r.kpn, r.after, r.references) for r in bom.added] == [("1-4", "1", ["L1"])]
+    assert [
+        (r.kpn, r.before, r.after, r.new_references, r.old_references) for r in bom.changed
+    ] == [
+        ("1-2", "1", "3", ["C2", "C3"], []),
+        ("1-5", "2", "2", ["D3"], ["D1"]),
     ]
+    assert [(r.kpn, r.before, r.references) for r in bom.deleted] == [("1-3", "2", ["L2", "L10"])]
     assert bom.unchanged == 2  # another order of the references is no change
     assert [(r.before, r.after, r.note) for r in files.rows] == [
         ("gerber.zip", "gerber.zip", "Same name, new content"),
@@ -240,7 +245,13 @@ def test_pcb_comparison(client, make_user, settings, tmp_path):
     assert files.unchanged == 1
     client.force_login(ann)
     shown = client.get(reverse("pcb_revision", args=[second.pk])).content.decode()
-    assert "6 changes since the last released revision, A" in shown
+    assert "7 changes since the last released revision, A" in shown
+    assert "BOM: 1 added, 2 changed, 1 deleted, 2 unchanged." in shown
+    assert (
+        shown.index(">Added</span>")
+        < shown.index(">Changed</span>")
+        < shown.index(">Deleted</span>")
+    )
 
 
 def test_counting_comments_keeps_the_order(ada, ben, waiting):

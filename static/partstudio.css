@@ -112,6 +112,11 @@ th[aria-sort=descending] a::after { content: " ↓" / ""; }
 .compare th:first-child, .compare td:first-child { padding-left: .75rem; }
 .compare del { color: var(--muted); text-decoration: none; }
 .compare ins { text-decoration: none; font-weight: 550; }
+.bom-diff { table-layout: fixed; }
+.table:has(> .bom-diff) + .table { margin-top: 2rem; }
+.bom-diff th:nth-child(2) { width: 20%; }
+.bom-diff th:nth-child(3) { width: 45%; }
+h3:has(> .state) { margin: 1.75rem 0 .25rem; font-size: .9375rem; }
 /* On narrow screens each row becomes a small block. The script adds the labels. */
 @container (width < 40rem) {
   .labelled, .labelled tbody, .labelled tr { display: block; }

@@ -202,7 +202,7 @@ Part revisions, MPN proposals and PCB drafts share one review panel. Whoever dra
 
 - People who may not approve can be asked too. They comment and mark it as reviewed.
 - The authors of a part revision and the proposer of an MPN cannot be asked, unless approving one's own work is allowed.
-- The review starts with a comparison. A part revision is compared with the approved one before it, a PCB revision with the last release (BOM, files and repository tag), and a proposed MPN with the MPNs already approved for the part.
+- The review starts with a comparison. A part revision is compared with the approved one before it, a PCB revision with the last release (BOM lines grouped into added, changed and deleted, then files and repository tag), and a proposed MPN with the MPNs already approved for the part.
 - A change after the review makes it due again.
 - Being asked is a request, not a lock: anyone with the approval privilege can still decide.
 - The conversation shows comments together with the recorded steps, such as "Sent for approval" or "Returned for changes". Comments cannot be changed or deleted, and end when the decision is made. They stay readable.

@@ -25,13 +25,43 @@ class Group:
 
 
 @dataclass
+class BomChange:
+    kpn: str
+    description: str
+    before: str = ""  # the quantity; empty if the line did not exist
+    after: str = ""
+    references: list = field(default_factory=list)  # of an added or deleted line
+    new_references: list = field(default_factory=list)  # of a changed line
+    old_references: list = field(default_factory=list)
+
+
+@dataclass
+class BomDiff:
+    added: list = field(default_factory=list)
+    changed: list = field(default_factory=list)
+    deleted: list = field(default_factory=list)
+    unchanged: int = 0
+
+    @property
+    def sections(self):
+        return [
+            ("Added", "good", self.added),
+            ("Changed", "wait", self.changed),
+            ("Deleted", "bad", self.deleted),
+        ]
+
+
+@dataclass
 class Comparison:
     before: object
     groups: list = field(default_factory=list)
+    bom: BomDiff | None = None
 
     @property
     def changes(self):
-        return sum(row.changed for group in self.groups for row in group.rows)
+        rows = sum(row.changed for group in self.groups for row in group.rows)
+        lines = sum(len(lines) for _, _, lines in self.bom.sections) if self.bom else 0
+        return rows + lines
 
 
 def compare_part(revision):
@@ -78,10 +108,9 @@ def compare_pcb(revision):
     ]
     groups = [
         _differences("Details", details),
-        _differences("BOM", _bom_rows(base, revision)),
         _differences("Manufacturing files", _file_rows(base, revision)),
     ]
-    return Comparison(base, groups)
+    return Comparison(base, groups, _compare_boms(base, revision))
 
 
 def _differences(title, rows):
@@ -95,7 +124,19 @@ def _pairs(before, after):
 
 
 def _references(text):
-    return set(re.split(r"[\s,;]+", text.strip()))
+    return set(re.split(r"[\s,;]+", text)) - {""}
+
+
+def _in_order(references):
+    """R2 before R10."""
+
+    def key(text):
+        return [
+            (not p.isdigit(), int(p) if p.isdigit() else p)
+            for p in re.findall(r"[0-9]+|[^0-9]+", text)
+        ]
+
+    return sorted(references, key=key)
 
 
 def _bom(revision):
@@ -106,26 +147,33 @@ def _bom(revision):
     return lines
 
 
-def _bom_rows(base, revision):
-    def content(lines):
-        return sum(line.quantity for line in lines), _references(
-            ",".join(line.designators for line in lines)
-        )
+def _amount(lines):
+    return format(sum(line.quantity for line in lines).normalize(), "f")
 
-    def shown(lines):
-        if lines is None:
-            return None
-        amount = format(content(lines)[0].normalize(), "f")
-        references = ", ".join(line.designators for line in lines if line.designators)
-        return f"{amount} × {references}" if references else f"{amount} ×"
 
-    rows = []
+def _all_references(lines):
+    return _references(",".join(line.designators for line in lines))
+
+
+def _compare_boms(base, revision):
+    diff = BomDiff()
     for (kpn, _), old, new in _pairs(_bom(base), _bom(revision)):
-        changed = old is None or new is None or content(old) != content(new)
-        note = (new or old)[0].description
-        name = kpn or "No part number"
-        rows.append(Row(name, shown(old), shown(new), changed, note))
-    return rows
+        line = BomChange(kpn, (new or old)[0].description)
+        was, now = _all_references(old or []), _all_references(new or [])
+        line.before = _amount(old) if old else ""
+        line.after = _amount(new) if new else ""
+        if not old:
+            line.references = _in_order(now)
+            diff.added.append(line)
+        elif not new:
+            line.references = _in_order(was)
+            diff.deleted.append(line)
+        elif was != now or line.before != line.after:
+            line.new_references, line.old_references = _in_order(now - was), _in_order(was - now)
+            diff.changed.append(line)
+        else:
+            diff.unchanged += 1
+    return diff
 
 
 def _file_rows(base, revision):
