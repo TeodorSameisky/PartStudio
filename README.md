@@ -5,7 +5,7 @@ A component library that is independent of any single EDA tool. One internal par
 - [Foundation](docs/foundation.md): goals, data model and milestones
 - [Deployment](docs/deployment.md): Coolify, Authentik, RustFS, backup and restore
 
-Current state: milestone 2 in progress. Sign-in, configurable roles, the audit log, file storage, part numbering, part approval and manufacturer parts work. The price cache is ready, but no distributor is connected. CAD data comes next.
+Current state: milestone 2 in progress. Sign-in, configurable roles, the audit log, file storage, part numbering, part approval and manufacturer parts work. Prices come from DigiKey, Mouser, Farnell and Octopart once their access keys are set. CAD data comes next.
 
 ## Local development
 

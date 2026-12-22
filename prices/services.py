@@ -1,17 +1,19 @@
 """Fetch prices and keep them only as long as each provider's setting allows."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.privileges import Privilege
 from accounts.services import require
 from audit.models import record
 from prices.models import CachedPrice, Provider
-from prices.providers import CONNECTIONS, PriceError
+from prices.providers import CONNECTIONS, PriceError, Wanted
 
 logger = logging.getLogger(__name__)
 
@@ -45,14 +47,13 @@ def configure(actor, provider, *, enabled, cache_hours):
 
 def delete_expired():
     """Delete every price older than its provider's current setting."""
-    deleted = 0
+    expired = Q(pk__in=[])
     for provider in Provider.objects.all():
-        prices = CachedPrice.objects.filter(provider=provider)
+        old = Q(provider=provider)
         if provider.enabled:
-            limit = timezone.now() - timedelta(hours=provider.cache_hours)
-            prices = prices.filter(fetched_at__lte=limit)
-        deleted += prices.delete()[0]
-    return deleted
+            old &= Q(fetched_at__lte=timezone.now() - timedelta(hours=provider.cache_hours))
+        expired |= old
+    return CachedPrice.objects.filter(expired).delete()[0]
 
 
 def connected():
@@ -66,11 +67,11 @@ def get_prices(actor, item, *, fetch=False):
     kept = {
         price.provider_id: price for price in CachedPrice.objects.filter(manufacturer_part=item)
     }
+    if fetch:
+        return _fetch(list(connected()), item)
     answers = []
     for provider in connected():
-        if fetch:
-            answers.append(_fetch(provider, item))
-        elif provider.pk in kept:
+        if provider.pk in kept:
             price = kept[provider.pk]
             answers.append(Answer(provider, price.offers, price.fetched_at))
         else:
@@ -78,19 +79,34 @@ def get_prices(actor, item, *, fetch=False):
     return answers
 
 
-def _fetch(provider, item):
+def check(actor, provider):
+    """Ask for a very common part. Returns an error message, empty if the provider answers."""
+    require(actor, Privilege.PRICE_MANAGE)
+    return _ask(provider, Wanted("BAV99", "Nexperia", ("Nexperia",))).error
+
+
+def _fetch(providers, item):
+    names = tuple(item.manufacturer.names.values_list("name", flat=True))
+    wanted = Wanted(item.mpn, item.manufacturer.name, names)
+    # At the same time, so a slow provider does not add to the others.
+    with ThreadPoolExecutor(max_workers=max(len(providers), 1)) as pool:
+        answers = list(pool.map(lambda provider: _ask(provider, wanted), providers))
+    for answer in answers:
+        if answer.provider.cache_hours and not answer.error:
+            CachedPrice.objects.update_or_create(
+                provider=answer.provider,
+                manufacturer_part=item,
+                defaults={"offers": answer.offers, "fetched_at": answer.fetched_at},
+            )
+    return answers
+
+
+def _ask(provider, wanted):
+    """Runs in its own thread, so it must not use the database."""
     try:
-        offers = CONNECTIONS[provider.code](item)
+        return Answer(provider, CONNECTIONS[provider.code](wanted), timezone.now())
     except PriceError as error:
         return Answer(provider, error=str(error))
     except Exception:
         logger.exception("Price request to %s failed", provider)
         return Answer(provider, error="The provider did not give a usable answer.")
-    now = timezone.now()
-    if provider.cache_hours:
-        CachedPrice.objects.update_or_create(
-            provider=provider,
-            manufacturer_part=item,
-            defaults={"offers": offers, "fetched_at": now},
-        )
-    return Answer(provider, offers, now)

@@ -2,10 +2,16 @@
 {% block title %}{{ provider }}{% endblock %}
 {% block content %}
 <h1>{{ provider }}</h1>
-{% if not connected %}<p class="message">PartStudio cannot ask this provider yet. You can already choose the settings.</p>{% endif %}
+{% if connected %}
+<form method="post" class="decide">{% csrf_token %}<span class="state good">Access key is set</span><button class="quiet" name="task" value="check">Check connection</button></form>
+{% else %}
+<p class="message">The access key is missing. Create one at <a href="{{ info.portal }}" target="_blank" rel="noopener noreferrer">{{ provider }}</a>, then set {% for name in info.keys %}{% if not forloop.first %} and {% endif %}<code>{{ name }}</code>{% endfor %} on the server and restart PartStudio.</p>
+{% endif %}
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% include "parts/_field.html" with field=form.cache_hours %}
+  <p class="muted">{{ info.rule }} <a href="{{ info.terms }}" target="_blank" rel="noopener noreferrer">Read the terms</a></p>
+  <p class="muted">BOM costs only use prices that are kept.</p>
   <label class="check">{{ form.enabled }} Ask this provider for prices</label>
   <div class="actions"><button>Save provider</button><a href="{% url 'provider_list' %}">Cancel</a></div>
 </form>

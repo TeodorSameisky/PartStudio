@@ -686,6 +686,7 @@ dependencies = [
     { name = "gunicorn" },
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "requests" },
     { name = "whitenoise" },
 ]
 
@@ -707,6 +708,7 @@ requires-dist = [
     { name = "gunicorn", specifier = ">=27.0.1" },
     { name = "pillow", specifier = ">=12" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
+    { name = "requests", specifier = ">=2.32" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]
 

@@ -12,7 +12,7 @@ class Provider(models.Model):
         "Keep prices for (hours)",
         default=24,
         validators=[MaxValueValidator(8760)],
-        help_text="168 hours is one week. 0 keeps nothing. Check what the provider's terms allow.",
+        help_text="168 hours is one week. 0 keeps nothing.",
     )
 
     class Meta:

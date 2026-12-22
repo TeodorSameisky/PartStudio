@@ -223,6 +223,19 @@ EXCHANGE_RATES_URL = env.text("EXCHANGE_RATES_URL", "https://api.frankfurter.dev
 if EXCHANGE_RATES_URL == "off":
     EXCHANGE_RATES_URL = ""
 
+# --- Distributor prices ---------------------------------------------------
+
+# Two letters: the country whose shops and prices are asked for.
+PRICE_COUNTRY = env.text("PRICE_COUNTRY", "DE").upper()
+
+# A provider can be used once its keys are set.
+DIGIKEY_CLIENT_ID = env.text("DIGIKEY_CLIENT_ID", "")
+DIGIKEY_CLIENT_SECRET = env.text("DIGIKEY_CLIENT_SECRET", "")
+MOUSER_API_KEY = env.text("MOUSER_API_KEY", "")
+FARNELL_API_KEY = env.text("FARNELL_API_KEY", "")
+NEXAR_CLIENT_ID = env.text("NEXAR_CLIENT_ID", "")
+NEXAR_CLIENT_SECRET = env.text("NEXAR_CLIENT_SECRET", "")
+
 # --- Files ----------------------------------------------------------------
 
 STORAGE_BACKEND = env.text("STORAGE_BACKEND", "s3")

@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 20, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 21, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -165,7 +165,14 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - RoHS is one of: unknown, compliant, compliant with exemption, not compliant. People set it by hand, with a reason, and it shows on every KPN using the MPN.
 - SiliconExpert is planned as a later source of part data such as status and RoHS. Values from it must stay distinguishable from values people entered, and a difference should be shown, not silently overwritten. What may be stored, and for how long, depends on the contract.
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
-- An administrator sets the cache time for each distributor. The default is 24 hours. DigiKey's agreement forbids building a database from its data and names no cache time, so confirm longer times with each distributor.
+- An administrator sets the cache time for each distributor. PartStudio shows what the terms say, but does not enforce it:
+  - DigiKey: no database may be built from its data. No time is named. Default 24 hours.
+  - Octopart: at most 24 hours. Every part in an answer counts against the plan.
+  - Farnell: keeping its data is forbidden. Default 0 hours.
+  - Mouser: keeping its data appears to be forbidden; the terms could not be read in full. Default 0 hours.
+- BOM costs use only prices that are kept. With 0 hours a price is shown once on the MPN page. Longer times need the distributor's written consent.
+- An answer counts only if the MPN is the same. If several manufacturers use the number and none has the right name, no price is shown. If there is one manufacturer with another name, its name is shown beside the price.
+- Access keys are settings of the server. They are never stored in the database, shown or logged.
 
 ### 4.6 Parameters and parametric search
 
@@ -441,7 +448,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 | Do all existing numbers follow the `1102-001` format? | Milestone 4 |
 | Is Authentik already running, and at which address? | Milestone 1 |
 | Which address will PartStudio use? | Milestone 1 |
-| Which distributor comes first, and who creates its API key? | Prices are connected |
+| Who creates the access keys for DigiKey, Mouser, Farnell and Octopart, and do Farnell and Mouser allow keeping prices? | Prices are used in BOM costs |
 | Which SiliconExpert data does the contract cover, and may it be stored? | SiliconExpert is connected |
 | Which external location receives the backups? | Real data is entered |
 | Which PADS product and version, and can you supply a small ASCII library export? | Milestone 4 |

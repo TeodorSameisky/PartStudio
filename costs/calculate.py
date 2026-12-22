@@ -265,6 +265,9 @@ def _cached(items, rates, no_rate):
             except InvalidOperation:
                 continue
             if breaks:
-                offer = Offer(DISTRIBUTOR, "Distributor", answer.provider.name, breaks)
+                supplier = answer.provider.name
+                if entry.get("seller"):
+                    supplier = f"{entry['seller']} ({supplier})"
+                offer = Offer(DISTRIBUTOR, "Distributor", supplier, breaks)
                 found[answer.manufacturer_part_id].append(offer)
     return found

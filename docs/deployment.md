@@ -78,6 +78,21 @@ Set `MCP_ENABLED` to `true` to let users connect AI clients through MCP. Everyth
 
 A client on the user's computer, such as Claude Code, must be able to open PartStudio from there. Clients that run in the cloud, such as connectors on claude.ai, need an address that is reachable from the internet. PartStudio itself needs outgoing `https` to read the public description of a client. It also needs it for exchange rates from `api.frankfurter.dev`; set `EXCHANGE_RATES_URL` to your own copy of that service, or to `off`.
 
+### Distributor prices
+
+Each provider needs its own access key. Create it with a company account, then set it in Coolify and restart PartStudio:
+
+| Provider | Create the key at | Variables |
+|---|---|---|
+| DigiKey | [developer.digikey.com](https://developer.digikey.com/): a production app with *Product Information V4* | `DIGIKEY_CLIENT_ID`, `DIGIKEY_CLIENT_SECRET` |
+| Mouser | [mouser.com/api-hub](https://www.mouser.com/api-hub/): *Search API* | `MOUSER_API_KEY` |
+| Farnell | [partner.element14.com](https://partner.element14.com/): *Product Search API* | `FARNELL_API_KEY` |
+| Octopart | [portal.nexar.com](https://portal.nexar.com/): an app with the *Supply* scope | `NEXAR_CLIENT_ID`, `NEXAR_CLIENT_SECRET` |
+
+`PRICE_COUNTRY` (default `DE`) selects the shop. Mouser ignores it and uses the country of your account. Then turn the provider on under *Administration > Prices* and use *Check connection*.
+
+PartStudio sends only the MPN, the country and the currency. It needs outgoing `https` to `api.digikey.com`, `api.mouser.com`, `api.element14.com`, `identity.nexar.com` and `api.nexar.com`.
+
 ### Expired prices
 
 Once a distributor is connected, add a scheduled task in Coolify for the `web` container, every hour:
