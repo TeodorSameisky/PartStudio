@@ -96,7 +96,6 @@ th, td { text-align: left; vertical-align: baseline; padding: .6rem 1.25rem .6re
 th:last-child, td:last-child { padding-right: 0; }
 th { font-weight: 400; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 td { overflow-wrap: anywhere; }
-td.by { overflow-wrap: break-word; }
 td:first-child { font-weight: 550; }
 td.mpn { min-width: 11rem; }
 td:first-child .sub, td[colspan] { font-weight: 400; }
@@ -106,8 +105,30 @@ tbody tr:hover { background: linear-gradient(var(--hover), var(--hover)); }
 .value { font-variant-numeric: tabular-nums; }
 th[aria-sort=ascending] a::after { content: " ↑" / ""; }
 th[aria-sort=descending] a::after { content: " ↓" / ""; }
-.changes { margin: 0; }
-.changes del { color: var(--muted); }
+.changes { margin: 0; overflow-wrap: anywhere; }
+.changes del { color: var(--muted); text-decoration: none; }
+.changes del + ins::before { content: "→ " / "now "; color: var(--muted); }
+
+/* --- Log: entries by day --- */
+h2.day { font-size: .8125rem; font-weight: 400; color: var(--muted); margin: 2rem 0 0; padding-bottom: .4rem; border-bottom: 1px solid var(--line); }
+.log { list-style: none; margin: 0; padding: 0; }
+.log > li { display: grid; grid-template-columns: 3.5rem 9rem minmax(0, 1fr); gap: 0 1rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.log time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.log .actor { overflow-wrap: break-word; }
+.log b { font-weight: 550; margin-right: .25rem; }
+.log .changes { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0 .75rem; margin-top: .15rem; }
+.log details { margin: .15rem 0 0; }
+.log summary { font-weight: 400; color: var(--muted); padding: 0; }
+.log details[open] > summary { margin-bottom: .15rem; }
+@media (width < 40rem) {
+  .log > li { grid-template-columns: auto 1fr; gap: .15rem .75rem; }
+  .log .actor { color: var(--muted); }
+  .log li > div { grid-column: 1 / -1; }
+}
+.dates { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+label.day { display: flex; white-space: nowrap; align-items: center; gap: .5rem; margin: 0; font-weight: 400; color: var(--muted); }
+label.day input { width: 9.5rem !important; }
+@media (width < 40rem) { label.day { flex: 1 0 100%; } label.day input { margin-left: auto; width: calc(100% - 3rem) !important; } }
 .changes ins { text-decoration: none; }
 .compare.values { table-layout: fixed; }
 .compare tr:not(.changed) td { color: var(--muted); font-weight: 400; }

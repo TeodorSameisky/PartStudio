@@ -2,6 +2,6 @@
 {% block title %}History of {{ title }}{% endblock %}
 {% block content %}
 <div class="head"><h1>History of {{ title }}</h1><a href="{{ back }}">Back</a></div>
-{% include "audit/_history.html" with events=page %}
+{% if events %}{% include "audit/_log.html" %}{% else %}<p>Nothing has been recorded yet.</p>{% endif %}
 {% include "accounts/_pages.html" %}
 {% endblock %}

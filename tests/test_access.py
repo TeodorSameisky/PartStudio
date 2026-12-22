@@ -1,13 +1,18 @@
 import re
+from datetime import timedelta
 
 import pytest
+from django.apps import apps
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts import services
 from accounts.models import Role, User
 from audit.models import AuditEvent, record
+from audit.present import PAGES as ITEM_PAGES
+from audit.search import AREAS
 
 PAGES = ["user_list", "role_list", "role_new", "group_mappings", "audit_log"]
 
@@ -140,7 +145,32 @@ def test_audit_log_filters(client, make_user):
     assert found(q="50%") == ["user.changed"]
     assert found(q="red", user=str(ben.pk)) == []
     assert found(q="same") == []  # it did not change, so the page does not show it
+    assert found(area="access", q="kω") == ["user.groups_synced"] and found(area="parts") == []
+    today = timezone.localdate()
+    assert len(found(**{"from": today.isoformat(), "to": today.isoformat()})) == 3
+    assert found(to=(today - timedelta(days=1)).isoformat()) == []
+    assert len(found(to="2026-02-31")) == 3 and len(found(to="9999-12-31")) == 3
     assert "No entries match" in client.get(reverse("audit_log"), {"q": "zz"}).content.decode()
+
+
+def test_audit_log_links_only_to_pages_the_reader_may_open(client, make_user):
+    reader = make_user("reader", "audit.view")
+    admin = make_user("admin", "audit.view", "user.manage")
+    record(admin, "user.changed", reader, before={"active": True}, after={"active": False})
+    link = f'href="{reverse("user_edit", args=[reader.pk])}"'
+    for person, linked in ((reader, False), (admin, True)):
+        client.force_login(person)
+        page = client.get(reverse("audit_log")).content.decode()
+        assert "Today" in page and (link in page) is linked
+
+
+def test_every_kind_of_item_belongs_to_an_area():
+    ours = {"accounts", "parts", "sources", "products", "costs", "prices", "connections"}
+    for _, kinds in AREAS.values():
+        for kind in kinds:
+            assert apps.get_model(kind)._meta.app_label in ours
+    listed = {kind for _, kinds in AREAS.values() for kind in kinds}
+    assert set(ITEM_PAGES) <= listed
 
 
 def test_audit_log_shows_only_what_changed(client, make_user):
@@ -149,10 +179,10 @@ def test_audit_log_shows_only_what_changed(client, make_user):
     services.save_role(
         admin, role=role, name="Tester", description="New", privileges=["part.view", "cad.view"]
     )
-    changes = sorted(AuditEvent.objects.first().changes())
+    changes = sorted(AuditEvent.objects.first().changes)
     assert changes == [
         ("description", "Old", "New"),
-        ("privileges", "part.view", "cad.view, part.view"),
+        ("privileges", "", "added View CAD data"),
     ]
     client.force_login(admin)
     page = client.get(reverse("audit_log")).content.decode()

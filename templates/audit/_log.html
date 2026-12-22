@@ -1,0 +1,18 @@
+{% load tz %}
+{% regroup events by day as days %}
+{% for day in days %}
+<h2 class="day">{{ day.grouper }}</h2>
+<ol class="log">
+  {% for event in day.list %}
+  <li><time datetime="{{ event.at|date:"c" }}" title="{{ event.at|date:"Y-m-d H:i:s T" }}">{{ event.at|date:"H:i" }}</time><span class="actor">{% if event.actor_id %}{{ event.actor_label }}{% else %}System{% endif %}</span>
+    <div><b>{{ event.label }}</b> {% if event.link %}<a href="{{ event.link }}">{{ event.entity_label }}</a>{% else %}{{ event.entity_label }}{% endif %}
+    {% with changes=event.changes %}{% if changes %}
+    {% if event.is_new and changes|length > 1 %}<details{% if chosen.query %} open{% endif %}><summary>{{ changes|length }} values</summary>{% endif %}
+    {% for name, before, after in changes %}<p class="changes"><span class="muted">{{ name|capfirst }}</span><span>{% if before %}<del>{{ before }}</del> {% endif %}{% if after %}<ins>{{ after }}</ins>{% else %}<ins class="muted">empty</ins>{% endif %}</span></p>{% endfor %}
+    {% if event.is_new and changes|length > 1 %}</details>{% endif %}
+    {% endif %}{% endwith %}
+    {% if event.reason %}<p class="changes"><span class="muted">Reason</span><span>{{ event.reason|urlize }}</span></p>{% endif %}</div></li>
+  {% endfor %}
+</ol>
+{% endfor %}
+{% if events %}{% get_current_timezone as zone %}<p class="muted">Times are in {{ zone }}.</p>{% endif %}

@@ -4,6 +4,8 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import render
 
+from audit.present import present
+
 
 def about(objects):
     """Events about these objects of one kind."""
@@ -15,5 +17,5 @@ def about(objects):
 
 def history_page(request, events, title, back):
     page = Paginator(events, 50).get_page(request.GET.get("page"))
-    context = {"page": page, "title": title, "back": back}
+    context = {"page": page, "events": present(page, request.user), "title": title, "back": back}
     return render(request, "audit/history.html", context)

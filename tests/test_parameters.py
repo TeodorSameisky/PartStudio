@@ -156,7 +156,7 @@ def test_history_shows_changed_values(ada, ben, params, make):
     draft = services.start_revision(ada, part, change_reason="Wrong")
     values = {params["ohm"].pk: "22k", params["tol"].pk: ""}
     services.edit_draft(ada, draft, 1, description="a", notes="", values=values)
-    changes = part_history(part)[0].changes()
+    changes = part_history(part)[0].changes
     assert sorted(change[:2] for change in changes) == [
         ("Resistance", "10 kΩ"),
         ("Tolerance", "1%"),

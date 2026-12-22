@@ -154,7 +154,7 @@ def test_product_changes_are_in_its_history(ada, drive):
         services.update_product(ada, drive, 1, tags=["HV"], reason=" ", **data)
     services.update_product(ada, drive, 1, tags=["HV"], reason="Wrong range", **data)
     event = product_history(drive)[0]
-    assert (event.changes(), event.reason) == ([("tags", "20 A, HV", "HV")], "Wrong range")
+    assert (event.changes, event.reason) == ([("tags", "", "removed 20 A")], "Wrong range")
     with pytest.raises(Outdated):
         services.update_product(ada, drive, 1, tags=[], reason="x", **data)
 
@@ -171,7 +171,7 @@ def test_a_pcb_is_shared_by_products(ada, make, drive):
         services.change_pcb(ada, use, make("Power", "A", {"1": 1}), quantity=1, reason="x")
     services.change_pcb(ada, use, b, quantity=1, reason="New layout")
     event = product_history(drive)[0]
-    assert sorted(event.changes()) == [("quantity", "2", "1"), ("revision", "A", "B")]
+    assert sorted(event.changes) == [("quantity", "2", "1"), ("revision", "A", "B")]
     assert event.reason == "Control: New layout"
     services.remove_pcb(ada, use, reason="Not needed")
     assert not drive.pcbs.exists() and other.pcbs.count() == 1

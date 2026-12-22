@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from audit.labels import LABELS
+from audit.search import find_events
 from parts import services as parts
 from parts.models import Category
 from sources import services as sources
@@ -60,7 +61,24 @@ def test_part_history_tells_what_who_and_why(ada, ben, part):
         ("revision.approved", "ben", ""),
     ]
     # The approval shows the difference to the previously approved revision.
-    assert sorted(events[0].changes()) == [("description", "10k", "10k 1%"), ("revision", "1", "2")]
+    assert sorted(events[0].changes) == [("description", "10k", "10k 1%"), ("revision", "1", "2")]
+
+
+def test_a_new_revision_shows_no_changes_until_something_changes(ada, ben, part):
+    approve(ada, ben, part)
+    draft = parts.start_revision(ada, part, change_reason="Maybe")
+    draft = parts.edit_draft(ada, draft, draft.version, description="10k", notes="")
+    parts.withdraw(ada, draft, draft.version, note="Not needed")
+    events = part_history(part)
+    assert [event.action for event in events[:3]] == [
+        "revision.withdrawn",
+        "revision.started",
+        "revision.approved",
+    ]
+    assert [event.changes for event in events[:3]] == [[], [], []]
+    assert events[1].after["description"] == "10k"  # still recorded
+    # Only creating the part introduced this text.
+    assert [event.action for event in find_events(query="10k")] == ["part.created"]
 
 
 def test_mpn_history_tells_what_who_and_why(ada, ben, part, item):
@@ -84,7 +102,7 @@ def test_mpn_history_tells_what_who_and_why(ada, ben, part, item):
 
 def test_status_change_uses_readable_names(ada, item):
     sources.set_status(ada, item, status=Status.NRND, source="vishay.com")
-    changes = mpn_history(item)[0].changes()
+    changes = mpn_history(item)[0].changes
     assert changes == [("status", "Unknown", "Not recommended for new designs")]
 
 

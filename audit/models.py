@@ -3,7 +3,13 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from accounts.privileges import Privilege
 from audit.labels import LABELS
+
+PRIVILEGES = dict(Privilege.choices)
+
+# These record the whole content as evidence. Without a "before" it is a copy, not a change.
+COPIES = ("revision.started", "revision.approved", "pcb.released")
 
 
 class AuditEvent(models.Model):
@@ -34,19 +40,45 @@ class AuditEvent(models.Model):
     def label(self):
         return LABELS.get(self.action, self.action)
 
+    @property
+    def is_new(self):
+        """Nothing to compare with, for example when an item was created."""
+        return not self.before
+
+    @property
     def changes(self):
         """The fields that differ, as (name, before, after) in readable form."""
+        if self.is_new and self.action in COPIES:
+            return []
         before, after = self.before or {}, self.after or {}
-        rows = [
-            (name.replace("_", " "), _readable(before.get(name)), _readable(after.get(name)))
-            for name in dict.fromkeys([*before, *after])
-        ]
-        return [row for row in rows if row[1] != row[2]]
+        names = sorted({*before, *after}, key=lambda name: (name not in FIRST, name.casefold()))
+        rows = []
+        for name in names:
+            old, new = before.get(name), after.get(name)
+            if isinstance(old, list) and isinstance(new, list):
+                row = "", _difference(old, new)
+            else:
+                row = _readable(old), _readable(new)
+            if row[0] != row[1]:
+                rows.append((name.replace("_", " "), *row))
+        return rows
+
+
+FIRST = ("name", "description")
+
+
+def _difference(old, new):
+    """Only what was added to a list or removed from it."""
+    parts = [
+        ("added", [x for x in new if x not in old]),
+        ("removed", [x for x in old if x not in new]),
+    ]
+    return "; ".join(f"{word} {_readable(items)}" for word, items in parts if items)
 
 
 def _readable(value):
     if isinstance(value, list):
-        return ", ".join(map(str, value))
+        return ", ".join(PRIVILEGES.get(item, str(item)) for item in value)
     if isinstance(value, bool):
         return "yes" if value else "no"
     return "" if value is None else str(value)

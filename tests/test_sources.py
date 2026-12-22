@@ -274,7 +274,7 @@ def test_rohs(client, ada, ben, parts):
     assert client.post(url, {**data, "rohs": "maybe"}).status_code == 200
     assert client.post(url, {**data, "rohs": "exemption"}).status_code == 302
     event = AuditEvent.objects.latest("at")
-    assert event.changes() == [("rohs", "Compliant", "Compliant with exemption")]
+    assert event.changes == [("rohs", "Compliant", "Compliant with exemption")]
     assert "Compliant with exemption" in client.get("/parts/1102-001/").content.decode()
     listed = client.get(reverse("mpn_list"), {"rohs": "exemption"}).content.decode()
     assert "CRCW0603" in listed and "OTHER" not in listed

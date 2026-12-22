@@ -47,6 +47,8 @@ Authentik normally sends group names in the `profile` scope. PartStudio uses the
 
 Set `TRUSTED_PROXY_COUNT` only if another proxy, such as Cloudflare, stands in front of Coolify. It is then 2.
 
+Set `TIME_ZONE`, for example to `Europe/Berlin`, to show times in your own time zone. The default is UTC.
+
 Nobody can approve a part revision they worked on. If you work alone, set `ALLOW_SELF_APPROVAL` to `true`.
 
 6. Deploy. The `migrate` service prepares the database, then `web` starts. If migration fails, `web` does not start.

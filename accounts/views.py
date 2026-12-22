@@ -9,13 +9,15 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from accounts import services
 from accounts.forms import GroupMappingForm, RoleForm, UserForm
 from accounts.models import GroupMapping, Role, User, UserRole
 from accounts.privileges import Privilege, by_area
-from audit.search import find_events, people
+from audit.present import present
+from audit.search import AREAS, find_events, people
 
 logger = logging.getLogger(__name__)
 
@@ -150,10 +152,31 @@ def group_mapping_delete(request, pk):
 @needs(Privilege.AUDIT_VIEW)
 def audit_log(request):
     names = people()
-    query = request.GET.get("q", "").strip()
-    user = request.GET.get("user", "")
-    if user not in dict(names):
-        user = ""
-    page = Paginator(find_events(query=query, user=user), 50).get_page(request.GET.get("page"))
-    context = {"page": page, "query": query, "user_filter": user, "people": names}
+    chosen = {
+        "query": request.GET.get("q", "").strip(),
+        "user": request.GET.get("user", ""),
+        "area": request.GET.get("area", ""),
+        "first": _day(request.GET.get("from", "")),
+        "last": _day(request.GET.get("to", "")),
+    }
+    if chosen["user"] not in dict(names):
+        chosen["user"] = ""
+    if chosen["area"] not in AREAS:
+        chosen["area"] = ""
+    page = Paginator(find_events(**chosen), 50).get_page(request.GET.get("page"))
+    context = {
+        "page": page,
+        "events": present(page, request.user),
+        "chosen": chosen,
+        "filtered": any(chosen.values()),
+        "people": names,
+        "areas": [(code, name) for code, (name, _) in AREAS.items()],
+    }
     return render(request, "accounts/audit_log.html", context)
+
+
+def _day(text):
+    try:
+        return parse_date(text)
+    except ValueError:  # such as 2026-02-31
+        return None

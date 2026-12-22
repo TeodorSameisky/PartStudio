@@ -229,7 +229,7 @@ def start_revision(actor, part, *, change_reason):
 def edit_draft(actor, revision, version, *, description, notes, values=None, change_reason=None):
     require(actor, Privilege.PART_DRAFT)
     revision = _lock_revision(revision, version, State.DRAFT)
-    before = _content(revision)
+    before, old_reason = _content(revision), revision.change_reason
     revision.description, revision.notes = description, notes
     if change_reason is not None:
         if not change_reason.strip():
@@ -237,14 +237,9 @@ def edit_draft(actor, revision, version, *, description, notes, values=None, cha
         revision.change_reason = change_reason
     _save_revision(actor, revision)
     parameters.set_values(revision, values or {})
-    record(
-        actor,
-        "revision.edited",
-        revision,
-        before=before,
-        after=_content(revision),
-        reason=revision.change_reason,
-    )
+    after, reason = _content(revision), revision.change_reason
+    if before != after or reason != old_reason:
+        record(actor, "revision.edited", revision, before=before, after=after, reason=reason)
     return revision
 
 

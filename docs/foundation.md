@@ -182,7 +182,7 @@ Each category defines its own parameters, for example resistance, tolerance and 
 
 KPNs, MPNs, products and PCBs have a history, opened with the clock icon at the top of their page. It shows what changed (old and new value), when, who did it and why. Everyone who can open the page can read it. It comes from the audit events, which cannot be changed or deleted.
 
-The audit log shows the events of everything. It can be filtered by user and searched for words in the item, action, change and reason.
+The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by user, area and date, and searched for words in the item, action, change and reason.
 
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
