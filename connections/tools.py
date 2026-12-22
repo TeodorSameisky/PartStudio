@@ -17,6 +17,7 @@ from parts import parameters
 from parts.models import Category, ParameterValue, Part, PartRevision
 from parts.search import find_parts, search, with_values
 from prices.services import kept_prices
+from products.avl import count_problems, with_approved_mpns
 from products.health import bom_health
 from products.models import Pcb, PcbRevision, Product, ProductPart, ProductPcb
 from products.parts_list import plain, used_parts, without_mpn
@@ -1016,12 +1017,15 @@ def what_changes(subject):
         return {"changes": "The MPN may then be used.", "mpn": mpn_facts(subject)}
     if isinstance(subject, PcbRevision):
         found = compare_pcb(subject)
+        problems = {"bom_problems": dict(count_problems(with_approved_mpns(subject.lines.all())))}
         if found is None:
-            return {"changes": "The first release of this PCB. Call get_bom for its parts."}
+            first = "The first release of this PCB. Call get_bom for its parts."
+            return {"changes": first, **problems}
         counts = {title.lower(): len(rows) for title, _, rows in found.bom.sections}
         return {
             "changes": f"Compared with revision {found.name}. Call compare_pcb_revisions.",
             "bom_lines": counts,
+            **problems,
         }
     found = compare_part(subject)
     if found is None:
@@ -1040,6 +1044,12 @@ def what_changes(subject):
                 "restriction": use.restriction,
             }
             for use in mpns_of(subject)
+        ],
+        "mpns_already_in_use": [
+            str(use.manufacturer_part)
+            for use in subject.part.sources.filter(
+                state=ApprovedSource.State.APPROVED
+            ).select_related("manufacturer_part__manufacturer")
         ],
     }
 

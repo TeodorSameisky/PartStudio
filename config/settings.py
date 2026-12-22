@@ -173,8 +173,12 @@ if OIDC_ENABLED:
 MCP_ENABLED = env.flag("MCP_ENABLED")
 MCP_URL = f"{BASE_URL}/mcp"
 MCP_SCOPE = "partstudio"
+# A client pauses if its user has not signed in to PartStudio for this many days. Only a
+# sign-in shows that the provider still accepts the user, and brings the current groups.
+MCP_SIGN_IN_DAYS = env.number("MCP_SIGN_IN_DAYS", 7)
 OAUTH2_PROVIDER_APPLICATION_MODEL = "oauth2_provider.Application"  # migrations need it
 OAUTH2_PROVIDER = {
+    "OAUTH2_VALIDATOR_CLASS": "connections.access.Validator",
     "SCOPES": {MCP_SCOPE: "Read PartStudio data within the chosen privileges"},
     "DEFAULT_SCOPES": [MCP_SCOPE],
     "OIDC_ISS_ENDPOINT": BASE_URL,

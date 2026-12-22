@@ -392,7 +392,7 @@ def test_pcb_comparison(client, make_user, settings, tmp_path):
         {"gerber.zip": b"one", "plan.txt": b"same", "old.txt": b"old"},
     )
     assert compare_pcb(first) is None
-    products.release(ann, first, first.version)
+    products.release(make_user("joe", "product.release"), first, first.version)
     second = build(
         "B",
         "1-1,2,R2 R1,\n1-2,3,C1 C2 C3,\n1-4,1,L1,\n1-5,2,D2 D3,\n,1,X1,Screw\n",
@@ -473,7 +473,54 @@ def test_pcb_from_draft_to_release(client, make_user, settings, tmp_path):
     assert "Waiting for" in client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
     page = reverse("review", args=["pcb", revision.pk])
     shown = client.get(page).content.decode()
+    assert "Unknown number: 1 BOM line<" in shown and "?problem=Unknown+number#bom" in shown
     assert ">Release</button>" in shown and "Notes are missing" in shown
     client.post(page, {"version": revision.version, "answer": "approve"})
     revision.refresh_from_db()
     assert revision.is_released and not services.waiting_for(joe)
+    assert "Unknown number" not in client.get(page).content.decode()
+
+
+def test_own_pcb_work_waits_for_someone_else(client, make_user, settings, tmp_path):
+    location = {"location": tmp_path}
+    backend = {"BACKEND": "django.core.files.storage.FileSystemStorage", "OPTIONS": location}
+    settings.STORAGES = {**settings.STORAGES, "blobs": backend}
+    ann = make_user("ann", "product.view", "product.edit", "product.release")
+    joe = make_user("joe", "product.view", "product.release")
+    revision = products.start_pcb_revision(ann, products.create_pcb(ann, name="Control"), name="A")
+    assert services.own_work(ann) == [revision]
+    bom = SimpleUploadedFile("bom.csv", b"KPN,Qty,Reference\n1-1,1,R1\n")
+    revision = products.upload_bom(ann, revision, bom)
+    revision = services.send(ann, revision, revision.version)
+    assert not services.waiting_for(ann) and services.waiting_for(joe) == [revision]
+    assert services.candidates(services.KINDS["pcb"], revision) == ([joe], [])
+    client.force_login(ann)
+    page = reverse("review", args=["pcb", revision.pk])
+    shown = client.get(page).content.decode()
+    assert "someone else must release it" in shown and ">Release</button>" not in shown
+    sent = client.post(page, {"version": revision.version, "answer": "approve"})
+    assert sent.status_code == 403
+
+
+def test_a_changed_part_shows_the_mpns_it_keeps(client, ada, ben, part, item):
+    sources.approve_source(ben, sources.propose_source(ada, part, ready(item)))
+    client.force_login(ben)
+
+    def shown(**changes):
+        revision = parts.start_revision(ada, part, change_reason="New voltage")
+        revision = parts.edit_draft(
+            ada,
+            revision,
+            revision.version,
+            **{"description": revision.description, "notes": revision.notes, **changes},
+        )
+        revision = parts.submit(ada, revision, revision.version)
+        page = client.get(reverse("review", args=["part", revision.pk])).content.decode()
+        parts.withdraw(ada, revision, revision.version, note="Test")
+        return page
+
+    page = shown(notes="Now 100 V")
+    assert "CRCW0603" in page and "Already in use" in page
+    assert "The MPN already in use stays approved. Check that it still fits" in page
+    page = shown()
+    assert "Already in use" in page and "Check that" not in page  # nothing has changed

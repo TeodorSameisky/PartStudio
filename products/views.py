@@ -1,5 +1,4 @@
 import io
-from collections import Counter
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -20,7 +19,7 @@ from parts.models import Part
 from parts.search import find_parts
 from parts.views import fill, read_version
 from products import services
-from products.avl import with_approved_mpns
+from products.avl import count_problems, with_approved_mpns
 from products.bom_sheet import bom_sheet
 from products.find import find, only_match
 from products.forms import (
@@ -376,7 +375,7 @@ def pcb_revision(request, pk):
         messages.success(request, "The file was added.")
         return redirect("pcb_revision", pk=pk)
     lines = with_approved_mpns(revision.lines.all())
-    problems = Counter(line.problem for line in lines if line.problem).most_common()
+    problems = count_problems(lines)
     chosen = request.GET.get("problem", "")
     if chosen not in dict(problems):
         chosen = ""

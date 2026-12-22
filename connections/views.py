@@ -25,6 +25,7 @@ def mine(request):
         "connections": _with_labels(connections),
         "address": settings.MCP_URL,
         "possible": services.grantable(request.user),
+        "days": settings.MCP_SIGN_IN_DAYS,
     }
     return render(request, "connections/mine.html", context)
 

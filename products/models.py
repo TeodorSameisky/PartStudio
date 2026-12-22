@@ -71,6 +71,7 @@ class PcbRevision(models.Model):
     )
     bom_name = models.CharField(max_length=200, blank=True)
     not_fitted = models.PositiveIntegerField(default=0)  # BOM rows left out
+    editors = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="+")
     state = models.CharField(max_length=10, choices=State.choices, default=State.DRAFT)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -367,10 +367,10 @@ def buy(actor, revision, price, quantity=100, **fields):
     )
 
 
-def test_purchases_are_compared_with_the_parts(ada, ben, items, board):
+def test_purchases_are_compared_with_the_parts(ada, ben, items, board, make_user):
     with pytest.raises(ValidationError, match="Release"):
         buy(ada, board, "9")
-    board = products.release(ada, board, board.version)
+    board = products.release(make_user("releaser", "product.release"), board, board.version)
     with pytest.raises(PermissionDenied):
         buy(ben, board, "9")
     with pytest.raises(ValidationError):
@@ -389,7 +389,7 @@ def test_purchases_are_compared_with_the_parts(ada, ben, items, board):
 # --- Pages
 
 
-def test_whole_path_through_the_pages(client, ada, items, parts, board):
+def test_whole_path_through_the_pages(client, ada, items, parts, board, make_user):
     client.force_login(ada)
     mpn_page = reverse("mpn_detail", args=[items[0].pk])
     assert "No offer has been stored" in client.get(mpn_page).content.decode()
@@ -422,7 +422,7 @@ def test_whole_path_through_the_pages(client, ada, items, parts, board):
     assert "must be released first" in shown
     assert "Enter a whole quantity" in client.get(cost_page, {"units": "x"}).content.decode()
 
-    products.release(ada, board, board.version)
+    products.release(make_user("releaser", "product.release"), board, board.version)
     board.refresh_from_db()
     order = {
         "supplier": "EMS",

@@ -1,6 +1,6 @@
 """The enhanced BOM: the KPNs from the EDA tool with the MPNs approved for them now."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from parts.search import find_parts
 from sources.models import ApprovedSource, Status
@@ -28,6 +28,11 @@ def with_approved_mpns(lines):
         )
         line.problem, line.level = _problem(line)
     return lines
+
+
+def count_problems(lines):
+    """(problem, number of lines) of lines from above, the most frequent first."""
+    return Counter(line.problem for line in lines if line.problem).most_common()
 
 
 def _problem(line):

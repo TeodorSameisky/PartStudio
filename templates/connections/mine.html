@@ -12,6 +12,7 @@
 {% else %}<p>You have no privileges that an AI client could use.</p>{% endif %}
 {% if connections %}
 <h2>Your connections</h2>
+<p>They pause when you have not signed in to PartStudio for {{ days }} day{{ days|pluralize }}, and continue after your next sign-in.</p>
 <div class="table"><table>
   <thead><tr><th>Client</th><th>It may</th><th>Connected</th><th>Last used</th><th></th></tr></thead>
   <tbody>

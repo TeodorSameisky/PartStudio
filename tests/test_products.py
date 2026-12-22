@@ -1,8 +1,10 @@
 import io
 import re
 from decimal import Decimal
+from importlib import import_module
 
 import pytest
+from django.apps import apps
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
@@ -197,6 +199,36 @@ def test_release_needs_a_bom_and_a_current_view(ada, ben):
     released = services.release(ben, revision, 2, note="First series")
     assert (released.released_by, released.state) == (ben, "released")
     assert pcb_history(pcb)[0].reason == "First series"
+
+
+def test_nobody_releases_a_revision_they_worked_on(make_user, ben, settings):
+    both = ("part.view", "product.view", "product.edit", "product.release")
+    ann, joe, kim = make_user("ann", *both), make_user("joe", *both), make_user("kim", *both)
+    revision = services.start_pcb_revision(ann, services.create_pcb(ann, name="Control"), name="A")
+    services.upload_bom(joe, revision, upload("KPN,Qty\n1102-001,1\n"))
+    item = services.add_file(kim, revision, kind="other", upload=upload("x", "a.txt"))
+    services.remove_file(kim, item)
+    revision.refresh_from_db()
+    assert set(revision.editors.all()) == {ann, joe, kim}
+    revision = services.submit_revision(ann, revision, revision.version)
+    for person in (ann, joe, kim):
+        with pytest.raises(PermissionDenied, match="Someone else"):
+            services.release(person, revision, revision.version)
+        with pytest.raises(PermissionDenied, match="Someone else"):
+            services.return_revision(person, revision, revision.version, note="No")
+    assert not services.release(ben, revision, revision.version).is_draft
+    settings.ALLOW_SELF_APPROVAL = True
+    second = services.start_pcb_revision(ann, revision.pcb, name="B")
+    second = services.upload_bom(ann, second, upload("KPN,Qty\n1102-001,1\n"))
+    assert services.release(ann, second, second.version).is_released
+
+
+def test_editors_of_open_revisions_come_from_the_log(ada, ben, make):
+    released, draft = make("Control", "A", {"1-1": 1}), make("Power", "A", {"1-1": 1}, False)
+    for revision in (released, draft):
+        revision.editors.clear()
+    import_module("products.migrations.0011_pcb_editors").from_the_log(apps, None)
+    assert list(draft.editors.all()) == [ada] and not released.editors.exists()
 
 
 def test_a_released_revision_is_fixed(ada, make):

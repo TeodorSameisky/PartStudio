@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 from accounts.models import User
 from parts.parameters import rows
 from parts.views import read_version
+from products.avl import count_problems, with_approved_mpns
 from products.models import PcbRevision
 from reviews import services
 from reviews.compare import compare_part, compare_pcb
@@ -108,16 +109,20 @@ def _answer(request, subject, text):
 def _changes(subject):
     """What the reviewer has to look at."""
     if isinstance(subject, PcbRevision):
-        return {"comparison": compare_pcb(subject), "pcb": subject}
+        # Afterwards it would show the problems of today, not those of the decision.
+        lines = [] if subject.is_released else with_approved_mpns(subject.lines.all())
+        problems = count_problems(lines)
+        return {"comparison": compare_pcb(subject), "pcb": subject, "problems": problems}
     if isinstance(subject, ManufacturerPart):
         return {"mpn": subject}
     if isinstance(subject, ApprovedSource):
         return {"link": subject, "mpns": _beside_approved(subject.part, [subject])}
-    new = mpns_of(subject)
+    mpns = _beside_approved(subject.part, mpns_of(subject), others=subject.is_open)
     context = {
         "comparison": compare_part(subject),
         "revision": subject,
-        "mpns": _beside_approved(subject.part, new, others=subject.is_open) if new else [],
+        "mpns": mpns,
+        "kept": sum(not hasattr(link, "is_new") for link in mpns),
     }
     if not context["comparison"]:
         context["values"] = [(name, value) for name, value, _ in rows(subject)]

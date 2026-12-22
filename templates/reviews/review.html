@@ -32,6 +32,7 @@
 <h2>{% if comparison %}Changes{% else %}Content{% endif %}</h2>
 {% if revision.change_reason %}<p>{{ revision.change_reason }}</p>{% endif %}
 {% if pcb.notes %}<p>{{ pcb.notes|linebreaksbr }}</p>{% endif %}
+{% if problems %}<p>{% for problem, number in problems %}<a class="state bad" href="{{ home }}{% querystring problem=problem %}#bom">{{ problem }}: {{ number }} BOM line{{ number|pluralize }}</a>{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>{% endif %}
 {% if comparison %}{% include "reviews/_compare.html" %}
 {% elif revision %}
 <dl><dt>Description</dt><dd>{{ revision.description }}</dd>
@@ -50,7 +51,7 @@
 {% elif link %}
 <p><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> {{ link.part.current.description }}</p>
 {% endif %}
-{% if mpns %}{% if revision %}<h3>MPNs</h3>{% endif %}{% include "reviews/_mpns.html" %}{% endif %}
+{% if mpns %}{% if revision %}<h3>MPNs</h3>{% if kept and review.open and comparison.changes %}<p>{{ kept|pluralize:"The MPN,The MPNs" }} already in use {{ kept|pluralize:"stays,stay" }} approved. Check that {{ kept|pluralize:"it still fits,they still fit" }} the changed values.</p>{% endif %}{% endif %}{% include "reviews/_mpns.html" %}{% endif %}
 {% if review.waiting and pcb %}<p class="muted">After the release its BOM and files can never be changed.</p>{% endif %}
 
 <section class="talk">

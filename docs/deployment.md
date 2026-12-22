@@ -49,7 +49,7 @@ Set `TRUSTED_PROXY_COUNT` only if another proxy, such as Cloudflare, stands in f
 
 Set `TIME_ZONE`, for example to `Europe/Berlin`, to show times in your own time zone. The default is UTC.
 
-Nobody can approve a part revision they worked on. If you work alone, set `ALLOW_SELF_APPROVAL` to `true`.
+Nobody can approve a part revision, MPN or PCB revision they worked on. If you work alone, set `ALLOW_SELF_APPROVAL` to `true`.
 
 6. Deploy. The `migrate` service prepares the database, then `web` starts. If migration fails, `web` does not start.
 
@@ -75,6 +75,8 @@ Set `MCP_ENABLED` to `true` to let users connect AI clients through MCP. Everyth
 
 1. Under *Administration > AI clients*, choose what clients may see at most. Prices are off at the start.
 2. Each user opens *Your account > Connect an AI client* and adds the address shown there to their client.
+
+A connection pauses when its user has not signed in to PartStudio for 7 days. PartStudio only learns at a sign-in that someone was disabled in Authentik or Entra ID, so this is the longest time their AI client can go on reading. `MCP_SIGN_IN_DAYS` changes the number of days. To stop a client at once, disable the user in PartStudio or disconnect the client.
 
 A client on the user's computer, such as Claude Code, must be able to open PartStudio from there. Clients that run in the cloud, such as connectors on claude.ai, need an address that is reachable from the internet. PartStudio itself needs outgoing `https` to read the public description of a client. It also needs it for exchange rates from `api.frankfurter.dev`; set `EXCHANGE_RATES_URL` to your own copy of that service, or to `off`.
 

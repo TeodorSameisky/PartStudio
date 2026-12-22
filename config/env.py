@@ -16,6 +16,14 @@ def text(name, default=_REQUIRED):
     return default
 
 
+def number(name, default):
+    """A whole number above zero."""
+    value = text(name, str(default))
+    if not (value.isascii() and value.isdigit() and 0 < int(value) < 1_000):
+        raise ImproperlyConfigured(f"Environment variable {name} must be a number from 1 to 999.")
+    return int(value)
+
+
 def flag(name, default=False):
     value = text(name, "").lower()
     if not value:

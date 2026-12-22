@@ -177,6 +177,8 @@ def why_not(actor, subject):
         return parts.why_not(actor, subject)
     if isinstance(subject, ManufacturerPart) and not sources.may_decide_mpn(actor, subject):
         return "You worked on this MPN, so someone else must approve it."
+    if isinstance(subject, PcbRevision) and not products.may_decide(actor, subject):
+        return "You worked on this revision, so someone else must release it."
     if isinstance(subject, ApprovedSource):
         if not sources.may_decide(actor, subject):
             return "You proposed this, so someone else must approve it."
@@ -195,7 +197,7 @@ def may_return(actor, subject):
 
 def _workers(subject):
     """People who may not approve this, because it is their own work."""
-    if settings.ALLOW_SELF_APPROVAL or isinstance(subject, PcbRevision):
+    if settings.ALLOW_SELF_APPROVAL:
         return []
     if isinstance(subject, ApprovedSource):
         return [subject.proposed_by_id]
@@ -402,7 +404,7 @@ def _decidable(user, kind):
     if kind.approve_right not in user.privileges or kind.view not in user.privileges:
         found = found.none()
     own_too = settings.ALLOW_SELF_APPROVAL
-    if kind.slug in ("part", "mpn") and not own_too:
+    if kind.slug != "use" and not own_too:
         found = found.exclude(editors=user)
     if kind.slug == "use":
         found = found.exclude(pk__in=sources.all_decided_with_a_part())
@@ -447,8 +449,8 @@ def count_waiting_for(user):
 
 
 def own_work(user):
-    """Open work of this person: drafts, returned and sent. PCB drafts belong to nobody."""
-    own = {"part": Q(editors=user), "mpn": Q(editors=user), "use": Q(proposed_by=user)}
+    """Open work of this person: drafts, returned and sent."""
+    own = {slug: Q(proposed_by=user) if slug == "use" else Q(editors=user) for slug in KINDS}
     rows = []
     for slug, mine in own.items():
         kind = KINDS[slug]

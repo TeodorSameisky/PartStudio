@@ -1,6 +1,7 @@
 """Rules for products, PCBs, their revisions and BOMs."""
 
-from django.core.exceptions import ValidationError
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -301,6 +302,7 @@ def start_pcb_revision(actor, pcb, *, name, notes="", repository_ref=""):
     )
     revision.full_clean()
     revision.save()
+    revision.editors.add(actor)
     record(actor, "pcb.revision_started", revision, after=_revision_state(revision))
     return revision
 
@@ -313,19 +315,22 @@ def _lock_revision(revision, version, *states):
     return revision
 
 
-def _lock_draft(revision, version=None):
+def _lock_draft(actor, revision, version=None):
+    """For every change. Who makes one may not release this revision."""
     now = PcbRevision.objects.select_for_update().get(pk=revision.pk)
     if now.is_released:
         raise ValidationError("A released revision cannot be changed. Start a new one.")
     if not now.is_draft:
         raise ValidationError("This revision is waiting for approval. Take it back to change it.")
-    return _lock_revision(revision, version, PcbRevision.State.DRAFT)
+    revision = _lock_revision(revision, version, PcbRevision.State.DRAFT)
+    revision.editors.add(actor)
+    return revision
 
 
 @transaction.atomic
 def update_pcb_revision(actor, revision, version, *, name, notes, repository_ref):
     require(actor, Privilege.PRODUCT_EDIT)
-    revision = _lock_draft(revision, version)
+    revision = _lock_draft(actor, revision, version)
     before = _revision_state(revision)
     revision.name, revision.notes = name.strip(), notes
     revision.repository_ref = repository_ref.strip()
@@ -349,7 +354,7 @@ def upload_bom(actor, revision, upload):
         raise ValidationError(error.problems) from error
     stored = store(upload)
     with transaction.atomic():
-        revision = _lock_draft(revision)
+        revision = _lock_draft(actor, revision)
         before = _bom_state(revision) if revision.bom_file_id else None
         revision.lines.all().delete()
         BomLine.objects.bulk_create(
@@ -385,7 +390,7 @@ def add_file(actor, revision, *, kind, upload):
         raise ValidationError("A file can have at most 200 MB.")
     stored = store(upload)
     with transaction.atomic():
-        revision = _lock_draft(revision)
+        revision = _lock_draft(actor, revision)
         if revision.files.filter(name__iexact=upload.name).exists():
             raise ValidationError(f"{upload.name} exists already. Remove it first.")
         item = PcbFile(revision=revision, kind=kind, name=upload.name, file=stored)
@@ -399,7 +404,7 @@ def add_file(actor, revision, *, kind, upload):
 @transaction.atomic
 def remove_file(actor, item):
     require(actor, Privilege.PRODUCT_EDIT)
-    revision = _lock_draft(item.revision)
+    revision = _lock_draft(actor, item.revision)
     item = PcbFile.objects.get(pk=item.pk)
     record(actor, "pcb.file_removed", revision, before=_file_state(item))
     item.delete()
@@ -439,9 +444,21 @@ def take_back_revision(actor, revision, version):
     return _move(actor, revision, version, State.WAITING, State.DRAFT, "pcb.taken_back")
 
 
+def may_decide(actor, revision):
+    if Privilege.PRODUCT_RELEASE not in actor.privileges:
+        return False
+    return settings.ALLOW_SELF_APPROVAL or not revision.editors.filter(pk=actor.pk).exists()
+
+
+def _need_other(actor, revision):
+    require(actor, Privilege.PRODUCT_RELEASE)
+    if not may_decide(actor, revision):
+        raise PermissionDenied("You worked on this revision. Someone else must decide.")
+
+
 @transaction.atomic
 def return_revision(actor, revision, version, *, note):
-    require(actor, Privilege.PRODUCT_RELEASE)
+    _need_other(actor, revision)
     if not note.strip():
         raise ValidationError("Say what needs to change.")
     State = PcbRevision.State
@@ -456,6 +473,7 @@ def release(actor, revision, version, *, note=""):
         raise ValidationError("This revision is already released.")
     State = PcbRevision.State
     revision = _lock_revision(revision, version, State.DRAFT, State.WAITING)
+    _need_other(actor, revision)
     _need_bom(revision)
     revision.state = PcbRevision.State.RELEASED
     revision.released_at, revision.released_by = timezone.now(), actor

@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 35, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 36, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -206,7 +206,7 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 - Each product has a **lifecycle**: in development, active, not recommended for new designs, last time buy, or discontinued. People set it, with a reason, and it is in the history. It is separate from the status of MPNs and changes nothing else by itself.
 - Products and PCBs can have a **picture**. It is shown whole, on their page and small in the list. Like user pictures it is saved anew (at most 1200 px, without hidden data), kept in the database, and deleted when it is replaced or removed.
 - Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to the PCB, not to a revision, so one PCB can serve several products.
-- A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`; after that nothing in it can change.
+- A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`, and nobody releases a revision they worked on; after that nothing in it can change.
 - A product always has the **current revision** of its PCBs: the newest release, or the latest draft if the PCB was never released. Its cost, health and parts follow a new release by themselves.
 - A product can also contain **parts that are not on a PCB**, such as a heatsink or an enclosure. They are normal parts with a KPN, MPNs, offers and approval, and need no CAD data. They count in the cost, health, parts list and where used of the product.
 - A BOM is a CSV file with KPN, quantity and references. Rows marked as not fitted are left out. A file with problems is refused with a list of rows.
@@ -221,10 +221,12 @@ Part revisions, MPNs, the use of an MPN in a part, and PCB revisions share one p
 
 - **Sending** is one step. The author may name a person and add a message. Otherwise it waits for everyone who can approve it.
 - **One review page** shows the changes, the conversation and one text box with *Approve* (or *Release*), *Return* and *Comment*. Unchanged values are folded away. A part revision is compared with the approved one before it, and a PCB revision with the last release (BOM lines grouped into added, changed and deleted).
+- **Before a release** the page counts the BOM lines with a problem, such as an unknown number or no approved MPN, and links to them. They are a warning and do not block the release, because a prototype may need it.
+- **A changed part** also shows the MPNs it already uses, because they stay approved. The reviewer checks that they still fit the new values.
 - **An answer completes the request.** For a person without the right to approve, that is a comment. After a return, a new version asks the same people again.
 - While something waits it cannot be edited. The author can take it back to draft.
 - Being asked is a request, not a lock: anyone with the right can still decide.
-- Nobody approves their own work unless a setting allows it. This covers everyone who edited a part revision or an unapproved MPN, and who proposed an MPN for a part. It does not cover PCB revisions, which have no recorded editors.
+- Nobody approves their own work unless a setting allows it. This covers everyone who edited a part revision or an unapproved MPN, who changed a PCB revision, its BOM or its files, and who proposed an MPN for a part.
 - Returning needs a reason. Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
 - The **Reviews** page lists what the user should decide, requests to them first, then what was sent to someone else but they could decide too, and their own open work. There are no e-mails yet.
 
@@ -367,7 +369,8 @@ allowed = the user's current privileges
           AND what administrators allow for MCP at all
 ```
 
-- This is evaluated on **every call**. If a user loses a role or is disabled, their connections lose it immediately.
+- This is evaluated on **every call**. If a user loses a role or is disabled in PartStudio, their connections lose it immediately.
+- A connection **pauses** when its user has not signed in to PartStudio for 7 days (a setting). Only a sign-in shows that Authentik or Entra ID still accepts the person, and brings their current groups. After the next sign-in it continues.
 - Today every tool only reads, and only `part.view`, `product.view` and `cost.view` can be granted. Administrators must allow `cost.view` first, because everything a client reads is sent to the company behind it.
 - Later MCP may create *drafts* if granted. Approval, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
 - The audit log records connecting, changing and disconnecting. Once clients can write, it must also record the connection for each change: "Teo via Claude", not just "Teo".

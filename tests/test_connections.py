@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from oauth2_provider.models import AccessToken, Application, RefreshToken
 
-from accounts.models import UserRole
+from accounts.models import User, UserRole
 from audit.models import AuditEvent
 from connections import oauth, services, tools
 from connections.models import AllowedPrivilege, Connection
@@ -172,6 +172,33 @@ def test_a_token_can_be_renewed_once(client, ada, connect):
     assert client.post(reverse("oauth2_provider:token"), data).status_code == 400
     # Someone used a copy: everything from it stops working.
     assert ask(client, renewed["access_token"], "ping").status_code == 401
+
+
+def test_a_connection_pauses_without_a_recent_sign_in(client, ada, connect, settings):
+    tokens = connect(ada)
+    data = {
+        "grant_type": "refresh_token",
+        "refresh_token": tokens["refresh_token"],
+        "client_id": tokens["client_id"],
+    }
+
+    def signed_in(days):
+        User.objects.filter(pk=ada.pk).update(last_login=timezone.now() - timedelta(days=days))
+
+    signed_in(8)
+    assert ask(client, tokens["access_token"], "ping").status_code == 401
+    refused = client.post(reverse("oauth2_provider:token"), data)
+    assert (refused.status_code, refused.json()["error"]) == (400, "invalid_grant")
+    settings.MCP_SIGN_IN_DAYS = 30
+    assert ask(client, tokens["access_token"], "ping").status_code == 200
+    settings.MCP_SIGN_IN_DAYS = 7
+    signed_in(0)  # the same connection goes on
+    assert ask(client, tokens["access_token"], "ping").status_code == 200
+    renewed = client.post(reverse("oauth2_provider:token"), data).json()
+    assert ask(client, renewed["access_token"], "ping").status_code == 200
+    data["refresh_token"] = renewed["refresh_token"]
+    User.objects.filter(pk=ada.pk).update(is_active=False)
+    assert client.post(reverse("oauth2_provider:token"), data).status_code == 400
 
 
 def test_sign_in_shows_who_asks_and_always_asks(client, ada):
@@ -683,6 +710,12 @@ def test_reviews_show_only_what_the_connection_may_see(client, connect, drives, 
 
     both = [row["what"] for row in waiting(eve, READ)["waiting_for_me"]]
     assert both == ["Vishay NEW-1", "Control revision A"]
+    board_row = waiting(eve, READ)["waiting_for_me"][1]
+    assert board_row["bom_problems"] == {
+        "Not approved": 2,
+        "No part number": 1,
+        "Unknown number": 1,
+    }
     parts_only = waiting(eve, ["part.view"])
     assert [row["what"] for row in parts_only["waiting_for_me"]] == ["Vishay NEW-1"]
     assert parts_only["waiting_for_me"][0]["review"].startswith(f"{HERE}/reviews/mpn/")
@@ -754,4 +787,5 @@ def test_a_review_says_what_it_changes(client, ada, connect, drives, make_user):
     row = use(client, token, "my_reviews")["structuredContent"]["waiting_for_me"][0]
     change = {"what": "Description", "before": "Header 4 pins", "after": "Header 6 pins"}
     assert row["changes"] == [change] and row["reason"] == "Longer pins"
+    assert row["mpns_already_in_use"] == ["Molex 43045-0400"]
     assert [new["mpn"] for new in row["new_mpns"]] == ["Vishay NEW-1"]

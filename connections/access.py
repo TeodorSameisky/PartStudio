@@ -6,9 +6,23 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 from oauth2_provider.models import AccessToken
+from oauth2_provider.oauth2_validators import OAuth2Validator
 
 from connections.models import Connection
 from connections.services import allowed
+
+
+def signed_in_lately(user):
+    """Someone disabled at the sign-in provider can no longer sign in, so their clients stop."""
+    limit = timezone.now() - timedelta(days=settings.MCP_SIGN_IN_DAYS)
+    return user.is_active and user.last_login is not None and user.last_login > limit
+
+
+class Validator(OAuth2Validator):
+    def validate_refresh_token(self, refresh_token, client, request, *args, **kwargs):
+        # Refused here too, so the client opens the sign-in instead of trying again.
+        fine = super().validate_refresh_token(refresh_token, client, request, *args, **kwargs)
+        return fine and signed_in_lately(request.user)
 
 
 def caller(request):
@@ -27,7 +41,7 @@ def caller(request):
         or not token.is_valid([settings.MCP_SCOPE])
         or token.resource != [settings.MCP_URL]  # issued for this endpoint only
         or token.user is None
-        or not token.user.is_active
+        or not signed_in_lately(token.user)
     ):
         return None
     user = token.user
