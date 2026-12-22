@@ -18,6 +18,7 @@ from costs.paid import compare_purchases, last_purchases
 from parts.models import Part
 from parts.views import fill
 from products.models import PcbRevision, Product
+from products.usage import built_with
 from products.views import send_file
 from sources.models import ManufacturerPart
 
@@ -195,8 +196,7 @@ def purchase_remove(request, pk):
 @needs(Privilege.COST_VIEW)
 def product_cost(request, pk):
     product = get_object_or_404(Product, pk=pk)
-    uses = product.pcbs.select_related("revision__pcb")
-    revisions = [(use.revision, use.quantity) for use in uses]
+    revisions = [(use.revision, use.quantity) for use in built_with(product.pcbs.all())]
 
     def paid(cost):
         boards, total = last_purchases(revisions)

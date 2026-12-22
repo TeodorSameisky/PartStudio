@@ -22,11 +22,11 @@
 
 <h2>Used in products</h2>
 <div class="table"><table>
-  <thead><tr><th>Product</th><th>Revision</th><th>Quantity</th></tr></thead>
+  <thead><tr><th>Product</th><th>Quantity</th></tr></thead>
   <tbody>
   {% for use in uses %}
-  <tr><td><a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a></td><td>{{ use.revision.name }}</td><td>{{ use.quantity }}</td></tr>
-  {% empty %}<tr><td colspan="3">No product uses this PCB.</td></tr>
+  <tr><td><a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a></td><td>{{ use.quantity }}</td></tr>
+  {% empty %}<tr><td colspan="2">No product uses this PCB.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

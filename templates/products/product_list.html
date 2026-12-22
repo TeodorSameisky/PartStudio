@@ -13,7 +13,7 @@
   {% for product in page %}
   <tr><td><div class="pictured">{% if product.picture_key %}<img src="{% url 'product_thumbnail' product.pk product.picture_key %}" alt="" width="40" height="40" loading="lazy">{% else %}<span></span>{% endif %}<div><a href="{% url 'product_detail' product.pk %}">{{ product }}</a>{% if product.description %}<span class="sub">{{ product.description }}</span>{% endif %}</div></div></td>
     <td>{{ product.tags.all|join:", " }}</td>
-    <td>{% for use in product.pcbs.all %}{{ use.revision }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+    <td>{% for use in product.pcbs.all %}{{ use.pcb }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
   {% empty %}<tr><td colspan="3">{% if query or picked %}No products match this search.{% else %}There are no products yet.{% endif %}</td></tr>
   {% endfor %}
   </tbody>

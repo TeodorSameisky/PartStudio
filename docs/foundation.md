@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 16, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 17, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -137,7 +137,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `pcb` | name, repository address; can be used by several products |
 | `pcb_revision`, `pcb_file` | tag or commit, BOM file, manufacturing files; immutable once released |
 | `bom_line` | KPN as text, quantity, references |
-| `product_pcb` | the PCB revision a product is built with, and how many |
+| `product_pcb` | the PCBs in a product, and how many of each |
 | `import_batch`, `import_row` | source file, raw values, match result, decision |
 | `audit_event` | who, what, when, why, old and new; append-only |
 
@@ -193,12 +193,12 @@ The audit log shows the events of everything. Only real changes are shown: start
 Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. There are no families: a range of drives is a tag like any other. The product list filters by any combination of tags, and tags that no product uses disappear from it.
 
 - A product can have a **picture**. It is shown whole, on the product page and small in the list. Like user pictures it is saved anew (at most 1200 px, without hidden data), kept in the database, and deleted when it is replaced or removed.
-- Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to a PCB revision, so one PCB can serve several products.
+- Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to the PCB, not to a revision, so one PCB can serve several products.
 - A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`; after that nothing in it can change.
-- A product keeps its PCB revision until someone changes it, with a reason. The page points out a newer release.
+- A product always has the **current revision** of its PCBs: the newest release, or the latest draft if the PCB was never released. Its cost, health and parts follow a new release by themselves.
 - A BOM is a CSV file with KPN, quantity and references. Rows marked as not fitted are left out. A file with problems is refused with a list of rows.
 - BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
-- **Where used** on a KPN searches every BOM. It shows drafts, the newest release of each PCB, and any revision a product still uses, with the quantity per product. Other replaced revisions are on a second page.
+- **Where used** on a KPN searches every BOM. It shows drafts and the newest release of each PCB, with every product that has this PCB and the quantity per product. Replaced revisions are on a second page.
 
 ### 4.9 Approval
 

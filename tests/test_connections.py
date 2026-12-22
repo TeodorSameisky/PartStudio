@@ -452,7 +452,7 @@ def drives(ada, make_user):
     products.upload_bom(ada, revision, SimpleUploadedFile("bom.csv", bom.encode()))
     for name, amount in (("MV 10", 1), ("MV 20", 2)):
         product = products.create_product(ada, name=name, tags=["Drives"])
-        products.add_pcb(ada, product, revision, quantity=amount)
+        products.add_pcb(ada, product, pcb, quantity=amount)
     products.create_product(ada, name="Empty", tags=["Drives"])
 
 

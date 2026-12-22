@@ -147,16 +147,18 @@ def update_product(
 
 
 def _use_state(use):
-    return {"pcb": use.pcb.name, "revision": use.revision.name, "quantity": use.quantity}
+    return {"pcb": use.pcb.name, "quantity": use.quantity}
 
 
 @transaction.atomic
-def add_pcb(actor, product, revision, *, quantity=1, reason=""):
+def add_pcb(actor, product, pcb, *, quantity=1, reason=""):
     require(actor, Privilege.PRODUCT_EDIT)
     product = Product.objects.select_for_update().get(pk=product.pk)
-    if product.pcbs.filter(pcb=revision.pcb).exists():
-        raise ValidationError(f"{product} already uses {revision.pcb}. Change its revision there.")
-    use = ProductPcb(product=product, pcb=revision.pcb, revision=revision, quantity=quantity)
+    if product.pcbs.filter(pcb=pcb).exists():
+        raise ValidationError(f"{product} already uses {pcb}. Change its quantity there.")
+    if not pcb.revisions.exists():
+        raise ValidationError(f"{pcb} has no revision yet.")
+    use = ProductPcb(product=product, pcb=pcb, quantity=quantity)
     use.full_clean()
     use.save()
     record(actor, "product.pcb_added", product, after=_use_state(use), reason=reason)
@@ -164,16 +166,14 @@ def add_pcb(actor, product, revision, *, quantity=1, reason=""):
 
 
 @transaction.atomic
-def change_pcb(actor, use, revision, *, quantity, reason):
-    """Use another revision or number of the same PCB."""
+def change_pcb(actor, use, *, quantity, reason):
+    """Use another number of the same PCB."""
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
     product = Product.objects.select_for_update().get(pk=use.product_id)
-    use = ProductPcb.objects.select_related("pcb", "revision").get(pk=use.pk)
-    if revision.pcb_id != use.pcb_id:
-        raise ValidationError("This revision belongs to another PCB.")
+    use = ProductPcb.objects.select_related("pcb").get(pk=use.pk)
     before = _use_state(use)
-    use.revision, use.quantity = revision, quantity
+    use.quantity = quantity
     use.full_clean()
     use.save()
     after = _use_state(use)
@@ -189,7 +189,7 @@ def remove_pcb(actor, use, *, reason):
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
     product = Product.objects.select_for_update().get(pk=use.product_id)
-    use = ProductPcb.objects.select_related("pcb", "revision").get(pk=use.pk)
+    use = ProductPcb.objects.select_related("pcb").get(pk=use.pk)
     record(actor, "product.pcb_removed", product, before=_use_state(use), reason=reason)
     use.delete()
 

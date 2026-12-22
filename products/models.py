@@ -182,12 +182,11 @@ class ProductPicture(models.Model):
 
 
 class ProductPcb(models.Model):
-    """A product is built with this revision of a PCB."""
+    """A product contains this PCB, in whatever revision is current (see usage.built_with)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="pcbs")
     pcb = models.ForeignKey(Pcb, on_delete=models.PROTECT, related_name="uses")
-    revision = models.ForeignKey(PcbRevision, on_delete=models.PROTECT, related_name="uses")
     quantity = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
@@ -198,4 +197,4 @@ class ProductPcb(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.revision} in {self.product}"
+        return f"{self.pcb} in {self.product}"

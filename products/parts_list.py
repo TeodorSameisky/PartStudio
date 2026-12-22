@@ -9,9 +9,12 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from django.db.models import prefetch_related_objects
+
 from costs.calculate import Choice, calculate, lines_of
 from parts.search import find_parts
 from products.models import ProductPcb
+from products.usage import built_with
 from sources.models import ApprovedSource
 
 
@@ -52,15 +55,14 @@ class PartsList:
 
 
 def used_parts(products, *, categories=(), query="", units=100, prices=False):
-    """Uses the PCB revisions that each product is built with now.
+    """Uses the current revision of every PCB.
 
     Prices are for building this many of every product, so shared parts are bought together.
     """
     products = list(products)
-    uses = ProductPcb.objects.filter(product__in=products).select_related(
-        "product", "revision__pcb"
-    )
-    uses = uses.prefetch_related("revision__lines").order_by("product__name", "pcb__name")
+    uses = ProductPcb.objects.filter(product__in=products).order_by("product__name", "pcb__name")
+    uses = built_with(uses)
+    prefetch_related_objects([use.revision for use in uses], "lines")
     needed = defaultdict(lambda: defaultdict(Decimal))
     loose = defaultdict(list)  # lines without a KPN
     texts, drafts, with_lines = {}, [], set()

@@ -72,15 +72,15 @@ class FileForm(forms.Form):
 
 
 class UseForm(forms.Form):
-    """Choose a PCB revision for a product."""
+    """Choose a PCB for a product, or only change how many it has."""
 
-    revision = forms.ModelChoiceField(queryset=PcbRevision.objects.none(), label="PCB revision")
+    pcb = forms.ModelChoiceField(queryset=Pcb.objects.none(), label="PCB")
     quantity = forms.IntegerField(min_value=1, max_value=1000, initial=1)
     reason = forms.CharField(max_length=300, required=False)
 
-    def __init__(self, *args, revisions, **kwargs):
+    def __init__(self, *args, pcbs=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["revision"].queryset = revisions
-        self.fields["revision"].label_from_instance = lambda revision: (
-            f"{revision}{' (draft)' if not revision.is_released else ''}"
-        )
+        if pcbs is None:
+            del self.fields["pcb"]
+        else:
+            self.fields["pcb"].queryset = pcbs

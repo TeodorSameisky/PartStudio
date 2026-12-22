@@ -39,7 +39,13 @@ from products.models import (
 )
 from products.parts_list import as_csv, used_parts
 from products.search import name_has
-from products.usage import newest_released, pcb_history, product_history, where_used
+from products.usage import (
+    built_with,
+    newest_released,
+    pcb_history,
+    product_history,
+    where_used,
+)
 from reviews.services import pending
 
 
@@ -65,7 +71,7 @@ def _form_page(request, title, form, button, back, version=None, known_tags=()):
 @needs(Privilege.PRODUCT_VIEW)
 def product_list(request):
     query = request.GET.get("q", "").strip()
-    products = Product.objects.prefetch_related("tags", "pcbs__pcb", "pcbs__revision")
+    products = Product.objects.prefetch_related("tags", "pcbs__pcb")
     if query:
         products = products.filter(name_has(query))
     tags = list(_known_tags())
@@ -120,32 +126,23 @@ def product_edit(request, pk):
 @needs(Privilege.PRODUCT_VIEW)
 def product_detail(request, pk):
     product = get_object_or_404(Product, pk=pk)
-    revisions = PcbRevision.objects.select_related("pcb").order_by("pcb__name", "-created_at")
-    free = revisions.exclude(pcb__uses__product=product)
+    free = Pcb.objects.filter(revisions__isnull=False).exclude(uses__product=product).distinct()
     may_edit = Privilege.PRODUCT_EDIT in request.user.privileges
-    form = UseForm(request.POST or None, revisions=free)
+    form = UseForm(request.POST or None, pcbs=free)
     if request.method == "POST":
         if fill(
             request,
             form,
-            lambda data: services.add_pcb(request.user, product, data.pop("revision"), **data),
+            lambda data: services.add_pcb(request.user, product, data.pop("pcb"), **data),
         ):
             messages.success(request, "The PCB was added.")
             return redirect("product_detail", pk=pk)
-    uses = product.pcbs.select_related("pcb", "revision").annotate(
-        newest=newest_released(OuterRef("pcb"))
-    )
     rows = []
-    for use in uses:
+    for use in built_with(product.pcbs.all()):
         change = None
         if may_edit:
-            initial = {"revision": use.revision_id, "quantity": use.quantity}
-            options = revisions.filter(pcb=use.pcb)
-            change = UseForm(initial=initial, revisions=options, auto_id=f"{use.pk}_%s")
-        newer = None
-        if use.newest and use.newest != use.revision_id and use.revision.is_released:
-            newer = PcbRevision.objects.get(pk=use.newest)
-        rows.append((use, newer, change))
+            change = UseForm(initial={"quantity": use.quantity}, auto_id=f"{use.pk}_%s")
+        rows.append((use, change))
     context = {
         "product": product,
         "rows": rows,
@@ -172,11 +169,10 @@ def use_action(request, pk, action):
             services.remove_pcb(request.user, use, reason=reason)
             messages.success(request, "The PCB was removed from this product.")
         else:
-            form = UseForm(request.POST, revisions=PcbRevision.objects.filter(pcb=use.pcb_id))
+            form = UseForm(request.POST)
             if not form.is_valid():
-                raise ValidationError("Choose a revision and a quantity of at least 1.")
-            data = form.cleaned_data
-            services.change_pcb(request.user, use, data.pop("revision"), **data)
+                raise ValidationError("Enter a quantity from 1 to 1000.")
+            services.change_pcb(request.user, use, **form.cleaned_data)
             messages.success(request, "The PCB was changed.")
     except ValidationError as error:
         messages.error(request, error.messages[0])
@@ -237,7 +233,7 @@ def pcb_detail(request, pk):
     context = {
         "pcb": pcb,
         "revisions": pcb.revisions.select_related("released_by"),
-        "uses": pcb.uses.select_related("product", "revision").order_by("product__name"),
+        "uses": pcb.uses.select_related("product").order_by("product__name"),
     }
     return render(request, "products/pcb_detail.html", context)
 
@@ -310,7 +306,7 @@ def pcb_revision(request, pk):
         "unknown": sum(line.part is None for line in lines),
         "not_approved": sum(bool(line.part and not line.part.current_id) for line in lines),
         "files": revision.files.select_related("file"),
-        "uses": revision.uses.select_related("product"),
+        "uses": revision.pcb.uses.select_related("product").order_by("product__name"),
         "bom_form": bom_form,
         "file_form": file_form,
         "pending": pending(revision),
@@ -396,7 +392,7 @@ def pcb_health(request, pk):
 @needs(Privilege.PART_VIEW)
 def product_health(request, pk):
     product = get_object_or_404(Product, pk=pk)
-    revisions = [(use.revision, use.quantity) for use in product.pcbs.select_related("revision")]
+    revisions = [(use.revision, use.quantity) for use in built_with(product.pcbs.all())]
     return _health_page(request, product, revisions, reverse("product_detail", args=[pk]))
 
 

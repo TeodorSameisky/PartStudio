@@ -16,8 +16,8 @@ from parts.models import Category
 from parts.services import Outdated
 from products import health, services
 from products.bom_file import BomProblems, read_bom
-from products.models import BomLine, PcbFile, PcbRevision, Product, Tag
-from products.usage import pcb_history, product_history, where_used
+from products.models import BomLine, PcbFile, PcbRevision, Product, ProductPcb, Tag
+from products.usage import built_with, pcb_history, product_history, where_used
 from sources import services as sources
 from tests.helpers import use
 
@@ -162,15 +162,16 @@ def test_a_pcb_is_shared_by_products(ada, make, drive):
     a = make("Control", "A", {"1102-001": 2})
     b = make(a.pcb, "B", {"1102-001": 3})
     other = services.create_product(ada, name="Y")
-    use = services.add_pcb(ada, drive, a, quantity=2)
-    services.add_pcb(ada, other, b)
+    use = services.add_pcb(ada, drive, a.pcb, quantity=2)
+    services.add_pcb(ada, other, a.pcb)
+    assert [use.revision for use in built_with(ProductPcb.objects.all())] == [b, b]
     with pytest.raises(ValidationError, match="already uses"):
-        services.add_pcb(ada, drive, b)
-    with pytest.raises(ValidationError, match="another PCB"):
-        services.change_pcb(ada, use, make("Power", "A", {"1": 1}), quantity=1, reason="x")
-    services.change_pcb(ada, use, b, quantity=1, reason="New layout")
+        services.add_pcb(ada, drive, a.pcb)
+    with pytest.raises(ValidationError, match="no revision"):
+        services.add_pcb(ada, drive, services.create_pcb(ada, name="Empty"))
+    services.change_pcb(ada, use, quantity=1, reason="New layout")
     event = product_history(drive)[0]
-    assert sorted(event.changes) == [("quantity", "2", "1"), ("revision", "A", "B")]
+    assert event.changes == [("quantity", "2", "1")]
     assert event.reason == "Control: New layout"
     services.remove_pcb(ada, use, reason="Not needed")
     assert not drive.pcbs.exists() and other.pcbs.count() == 1
@@ -244,7 +245,7 @@ def test_where_used_reads_every_bom(ada, make, drive):
     make(a.pcb, "B", {"1102-001": 3})
     make(a.pcb, "C", {"1102-001": 4}, released=False)
     power = make("Power", "A", {"1102-001": 5, "1102-0011": 9})
-    services.add_pcb(ada, drive, power, quantity=2)
+    services.add_pcb(ada, drive, power.pcb, quantity=2)
 
     def used(kpn, current=True):
         return [
@@ -258,9 +259,26 @@ def test_where_used_reads_every_bom(ada, make, drive):
     assert used("1102-002") == []
     line = next(line for line in where_used("1102-001") if line.revision == power)
     assert line.products == [(drive, "10")]
-    # A replaced revision still counts while a product is built with it.
-    services.add_pcb(ada, drive, a)
-    assert used("1102-002") == [("Control", "A", "1")]
+    # A product has the PCB in every current revision, and never in a replaced one.
+    services.add_pcb(ada, drive, a.pcb)
+    amounts = {line.revision.name: line.products for line in where_used("1102-001")[:2]}
+    assert amounts == {"C": [(drive, "4")], "B": [(drive, "3")]}
+    assert [line.products for line in where_used("1102-002")] == [[]]
+
+
+def test_a_product_follows_the_newest_release(ada, ben, make, drive):
+    a = make("Control", "A", {"1102-001": 1}, released=False)
+    services.add_pcb(ada, drive, a.pcb)
+
+    def current():
+        return built_with(drive.pcbs.all())[0].revision
+
+    b = make(a.pcb, "B", {"1102-001": 2}, released=False)
+    assert current() == b  # never released: the latest draft
+    services.release(ben, a, a.version)
+    assert current() == a
+    services.release(ben, b, b.version)
+    assert current() == b
 
 
 def test_where_used_on_the_pages(client, make_user, ada, make):
@@ -303,14 +321,14 @@ def test_whole_path_through_the_pages(client, ada, ben):
     assert client.get(reverse("file_download", args=[item.pk])).status_code == 403
 
     revision = PcbRevision.objects.get()
-    client.post(product_page, {"revision": revision.pk, "quantity": 2, "reason": ""})
+    client.post(product_page, {"pcb": revision.pcb_id, "quantity": 2, "reason": ""})
     text = client.get(product_page).content.decode()
     history = reverse("product_history", args=[product.pk])
     assert "https://git.example.com/control" in text and f'href="{history}"' in text
     assert "PCB added to product" in client.get(history).content.decode()
     use = product.pcbs.get()
     change = reverse("use_action", args=[use.pk, "change"])
-    client.post(change, {"revision": revision.pk, "quantity": 3, "reason": "Three axes"})
+    client.post(change, {"quantity": 3, "reason": "Three axes"})
     use.refresh_from_db()
     assert use.quantity == 3
     for url in ("product_list", "pcb_list"):
@@ -448,7 +466,7 @@ def test_health_lists_the_worst_first(client, make, ada, approved_part, approve_
     product = services.create_product(ada, name="X-10")
     page = reverse("product_health", args=[product.pk])
     assert "no BOM to check" in client.get(page).content.decode()
-    services.add_pcb(ada, product, revision)
+    services.add_pcb(ada, product, revision.pcb)
     assert "Single source" in client.get(page).content.decode()
 
 

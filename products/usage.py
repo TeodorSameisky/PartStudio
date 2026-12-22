@@ -1,6 +1,6 @@
 """Where a KPN is used, read from the BOM of every PCB revision."""
 
-from django.db.models import OuterRef, Subquery
+from django.db.models import F, OuterRef, Subquery
 
 from audit.history import about
 from audit.models import AuditEvent
@@ -15,27 +15,43 @@ def newest_released(pcb):
     return Subquery(released.order_by("-released_at").values("pk")[:1])
 
 
+def built_with(uses):
+    """The PCBs of products, each with the `revision` that counts now.
+
+    That is the newest release, or the latest draft of a PCB that was never released.
+    """
+    uses = list(uses.select_related("product", "pcb"))
+    revisions = PcbRevision.objects.filter(pcb__in={use.pcb_id for use in uses})
+    released = F("released_at").desc(nulls_last=True)
+    current = {}
+    for revision in revisions.select_related("pcb").order_by(released, "-created_at"):
+        current.setdefault(revision.pcb_id, revision)
+    for use in uses:
+        use.revision = current[use.pcb_id]
+    return uses
+
+
 def where_used(kpn):
     """BOM lines with this KPN, current ones first.
 
-    Current are drafts, the newest release of a PCB, and every revision a product uses.
+    Current are drafts and the newest release of a PCB. They name every product with that PCB.
     """
     lines = (
         BomLine.objects.filter(kpn=kpn)
         .select_related("revision__pcb")
-        .prefetch_related("revision__uses__product")
+        .prefetch_related("revision__pcb__uses__product")
         .annotate(newest=newest_released(OuterRef("revision__pcb")))
         .order_by("revision__pcb__name", "-revision__created_at")
     )
     rows = []
     for line in lines:
         revision = line.revision
+        line.current = not (revision.is_released and revision.pk != line.newest)
+        uses = revision.pcb.uses.all() if line.current else []
         line.products = [
             (use.product, format((line.quantity * use.quantity).normalize(), "f"))
-            for use in sorted(revision.uses.all(), key=lambda use: use.product.name)
+            for use in sorted(uses, key=lambda use: use.product.name)
         ]
-        line.replaced = revision.is_released and revision.pk != line.newest
-        line.current = not line.replaced or bool(line.products)
         rows.append(line)
     return sorted(rows, key=lambda line: not line.current)
 

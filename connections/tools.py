@@ -16,10 +16,10 @@ from parts import parameters
 from parts.models import Category, ParameterValue, Part, PartRevision
 from parts.search import find_parts, search, with_values
 from products.health import bom_health
-from products.models import Pcb, PcbRevision, Product
+from products.models import Pcb, PcbRevision, Product, ProductPcb
 from products.parts_list import plain, used_parts
 from products.search import name_has
-from products.usage import where_used
+from products.usage import built_with, where_used
 from sources.models import ApprovedSource, ManufacturerPart, match_key
 
 MOST_ROWS = 200
@@ -249,7 +249,7 @@ def find_boards(product, pcb, revision):
         raise NotPossible("Give either product or pcb.")
     if product:
         item = find_products([product])[0]
-        uses = item.pcbs.select_related("revision__pcb")
+        uses = built_with(item.pcbs.all())
         return item.name, [(use.revision, use.quantity) for use in uses]
     board = Pcb.objects.filter(name__iexact=pcb.strip()).first()
     if board is None:
@@ -446,18 +446,21 @@ def find_mpn(user, mpn, limit, offset):
     offset=OFFSET,
 )
 def list_products(user, limit, offset, query=""):
-    """List products with tags and the PCB revisions they are built with."""
-    products = Product.objects.prefetch_related("tags", "pcbs__revision__pcb")
+    """List products with tags and their PCBs in the current revision."""
+    products = Product.objects.prefetch_related("tags")
     if query.strip():
         products = products.filter(name_has(query.strip()))
 
     def show(rows):
+        boards = defaultdict(list)
+        for use in built_with(ProductPcb.objects.filter(product__in=rows)):
+            boards[use.product_id].append(board_facts(use.revision, use.quantity))
         return [
             {
                 "name": product.name,
                 "description": product.description,
                 "tags": [tag.name for tag in product.tags.all()],
-                "pcbs": [board_facts(use.revision, use.quantity) for use in product.pcbs.all()],
+                "pcbs": boards[product.pk],
                 "page": link("product_detail", product.pk),
             }
             for product in rows
@@ -564,7 +567,10 @@ def parts_in_products(user, units, limit, offset, categories=(), query="", produ
     offset=OFFSET,
 )
 def where_is_used(user, kpn, limit, offset):
-    """The PCBs and products that use an internal part, current uses first."""
+    """The PCBs and products that use an internal part, current uses first.
+
+    A draft names the same products as the release it will replace, so do not add them up.
+    """
 
     def show(rows):
         return [
