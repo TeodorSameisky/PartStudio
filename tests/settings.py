@@ -6,6 +6,7 @@ os.environ.update(
     SECRET_KEY="only-for-tests-only-for-tests-only-for-tests",
     STORAGE_BACKEND="folder",
     OIDC_ISSUER_URL="",
+    MCP_ENABLED="true",
 )
 os.environ.setdefault("DATABASE_URL", "postgres://postgres:test@localhost:55432/postgres")
 

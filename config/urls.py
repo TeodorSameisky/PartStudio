@@ -1,5 +1,6 @@
 from allauth.account import views as account_views
 from allauth.socialaccount import views as social_views
+from django.conf import settings
 from django.urls import include, path
 
 from accounts.views import oidc_login
@@ -22,3 +23,5 @@ urlpatterns = [
     path("", include("costs.urls")),
     path("", include("accounts.urls")),
 ]
+if settings.MCP_ENABLED:
+    urlpatterns.append(path("", include("connections.urls")))

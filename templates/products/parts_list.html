@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Parts list{% endblock %}
+{% block content %}
+<div class="head"><h1>Parts in products</h1>{% if found.rows and "export.run" in user.privileges %}<a class="button" href="{% url 'parts_list_csv' %}?{{ request.GET.urlencode }}">Download CSV</a>{% endif %}</div>
+<form class="search">
+  <input type="search" name="q" value="{{ query }}" aria-label="Part number or description" placeholder="Part number or description">
+  <select name="category" aria-label="Category"><option value="">All categories</option>{% for item in categories %}<option value="{{ item.code }}"{% if item == category %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  <select name="family" aria-label="Product family"><option value="">All products</option>{% for item in families %}<option value="{{ item.pk }}"{% if item == family %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  {% if "cost.view" in user.privileges %}<label class="units">Prices for <input type="number" name="units" min="1" max="9999999" value="{{ units }}"></label>{% endif %}
+  <button class="quiet">Show</button>
+</form>
+{% if not found %}<p>Choose a category, for example connectors, or search for a part.</p>
+{% else %}
+{% if found.unknown %}<details><summary><span class="state wait">{{ found.unknown|length }} BOM line{{ found.unknown|length|pluralize }} with a missing or unknown part number</span></summary>
+<ul>{% for kpn, text, products in found.unknown %}<li>{{ kpn|default:"No part number" }}{% if text %}, {{ text }}{% endif %} in {{ products|join:", " }}</li>{% endfor %}</ul></details>{% endif %}
+{% if found.no_bom %}<p><span class="state wait">Without a BOM: {{ found.no_bom|join:", " }}</span></p>{% endif %}
+{% if found.drafts %}<p><span class="state wait">Not released: {% for product, revision in found.drafts %}{{ revision }} in {{ product }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></p>{% endif %}
+{% if found.no_rate %}<p><span class="state wait">Prices in {{ found.no_rate|join:", " }} are left out, because there is no exchange rate.</span></p>{% endif %}
+<div class="table"><table>
+  <thead><tr><th>Part number</th><th>In one product</th><th>Approved MPNs</th>{% if found.currency %}<th>Price for one</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for row in page %}
+  <tr><td><a class="kpn" href="{% url 'part_detail' row.part.kpn %}">{{ row.part.kpn }}</a> <span class="sub">{{ row.part.shown_description }}</span></td>
+    <td>{% for product, amount in row.in_products %}<div><span class="value">{{ amount }}</span> × <a href="{% url 'product_detail' product.pk %}">{{ product }}</a></div>{% endfor %}</td>
+    <td>{% for item in row.items %}<div class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item }}</a>{% include "sources/_datasheet.html" %}</div>{% empty %}<span class="muted">None</span>{% endfor %}</td>
+    {% if found.currency %}<td class="value">{% if row.price %}{{ row.price.shown_price }} {{ found.currency }} <span class="sub">{{ row.price.offer.supplier }}</span>{% if row.price.offer.expired %}<span class="state wait">Expired</span>{% endif %}{% else %}<span class="muted">No price</span>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="4">No product uses such a part.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if found.currency %}<p class="muted">Prices are for building {{ units }} of every product, so shared parts are bought together.</p>{% endif %}
+{% include "accounts/_pages.html" %}
+{% endif %}
+{% endblock %}

@@ -1,8 +1,10 @@
+import re
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -11,7 +13,7 @@ from accounts.privileges import Privilege
 from accounts.views import needs
 from audit.history import history_page
 from files.services import open_file
-from parts.models import Part
+from parts.models import Category, Part
 from parts.search import find_parts
 from parts.views import fill, read_version
 from products import services
@@ -26,6 +28,7 @@ from products.forms import (
 )
 from products.health import CHECKS, bom_health
 from products.models import Family, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
+from products.parts_list import as_csv, used_parts
 from products.usage import newest_released, pcb_history, product_history, where_used
 from reviews.compare import compare_pcb
 from reviews.services import panel
@@ -424,3 +427,56 @@ def product_health(request, pk):
     product = get_object_or_404(Product, pk=pk)
     revisions = [(use.revision, use.quantity) for use in product.pcbs.select_related("revision")]
     return _health_page(request, product, revisions, reverse("product_detail", args=[pk]))
+
+
+def _chosen_parts(request):
+    """The parts list for the filters in the address, and the filters themselves."""
+    categories = list(Category.objects.all())
+    families = list(Family.objects.all())
+    category = next((c for c in categories if c.code == request.GET.get("category")), None)
+    family = next((f for f in families if str(f.pk) == request.GET.get("family")), None)
+    text = request.GET.get("units", "100")
+    units = int(text) if re.fullmatch(r"[1-9][0-9]{0,6}", text, re.ASCII) else 100
+    query = request.GET.get("q", "").strip()
+    found = None
+    if category or query:
+        products = Product.objects.filter(family=family) if family else Product.objects.all()
+        found = used_parts(
+            products,
+            categories=[category] if category else (),
+            query=query,
+            units=units,
+            prices=Privilege.COST_VIEW in request.user.privileges,
+        )
+    return {
+        "found": found,
+        "categories": categories,
+        "category": category,
+        "families": families,
+        "family": family,
+        "units": units,
+        "query": query,
+    }
+
+
+@needs(Privilege.PRODUCT_VIEW)
+@needs(Privilege.PART_VIEW)
+def parts_list(request):
+    context = _chosen_parts(request)
+    if context["found"]:
+        context["page"] = _page(request, context["found"].rows)
+    return render(request, "products/parts_list.html", context)
+
+
+@needs(Privilege.PRODUCT_VIEW)
+@needs(Privilege.PART_VIEW)
+@needs(Privilege.EXPORT_RUN)
+def parts_list_csv(request):
+    found = _chosen_parts(request)["found"]
+    if found is None:
+        raise Http404
+    # Excel expects semicolons and decimal commas on a German computer.
+    german = request.headers.get("Accept-Language", "").lower().startswith("de")
+    response = HttpResponse(as_csv(found, german), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="parts-list.csv"'
+    return response

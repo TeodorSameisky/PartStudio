@@ -2,7 +2,7 @@
 {% block title %}Products{% endblock %}
 {% block content %}
 <div class="head"><h1>Products</h1>
-  <div class="actions flush"><a href="{% url 'family_list' %}">Families</a>
+  <div class="actions flush">{% if "part.view" in user.privileges %}<a href="{% url 'parts_list' %}">Parts list</a>{% endif %}<a href="{% url 'family_list' %}">Families</a>
   {% if "product.edit" in user.privileges %}<a class="button" href="{% url 'product_new' %}">Create product</a>{% endif %}</div>
 </div>
 <form class="search" role="search">

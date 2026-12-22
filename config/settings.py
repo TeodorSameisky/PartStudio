@@ -35,6 +35,8 @@ INSTALLED_APPS = [
     "products",
     "reviews",
     "costs",
+    "connections",
+    "oauth2_provider",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -77,6 +79,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context.sign_in",
                 "reviews.context.reviews",
+                "connections.context.mcp",
             ],
         },
     },
@@ -162,6 +165,47 @@ if OIDC_ENABLED:
             ],
         }
     }
+
+# --- AI clients (MCP) -----------------------------------------------------
+
+# Users can then connect an AI client to read data they may see themselves.
+MCP_ENABLED = env.flag("MCP_ENABLED")
+MCP_URL = f"{BASE_URL}/mcp"
+MCP_SCOPE = "partstudio"
+OAUTH2_PROVIDER_APPLICATION_MODEL = "oauth2_provider.Application"  # migrations need it
+OAUTH2_PROVIDER = {
+    "SCOPES": {MCP_SCOPE: "Read PartStudio data within the chosen privileges"},
+    "DEFAULT_SCOPES": [MCP_SCOPE],
+    "OIDC_ISS_ENDPOINT": BASE_URL,
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 60 * 60 * 24 * 30,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    "OAUTH2_RESPONSE_TYPES_SUPPORTED": ["code"],
+    "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
+    "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": [
+        "none",
+        "client_secret_basic",
+        "client_secret_post",
+    ],
+    # Clients introduce themselves by the address of a public description, or by registering.
+    "CIMD_ENABLED": True,
+    "DCR_ENABLED": True,
+    "DCR_REGISTRATION_PERMISSION_CLASSES": ["connections.oauth.LimitedRegistration"],
+    "ALLOW_LOCALHOST_LOOPBACK": True,  # apps on the user's computer use any free port
+    # The strict rules of RFC 9700, which become the default in the next major version.
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_REQUIRED": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+    "COMPLIANT_BCP_RFC9700_REFRESH_TOKEN": True,
+    "COMPLIANT_BCP_RFC9700_REDIRECT_URI_MATCHING": True,
+}
+
+# Plain http is only accepted for apps on the user's computer: connections.oauth checks it.
+SILENCED_SYSTEM_CHECKS = ["oauth2_provider.W008"]
 
 # --- Approval -------------------------------------------------------------
 

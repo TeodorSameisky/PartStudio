@@ -67,6 +67,15 @@ The superuser is the emergency administrator. Keep its password in a password ma
 3. Use your own account from then on.
 4. Create your categories. For each one with existing parts, reserve their number range before anyone creates new parts.
 
+### AI clients
+
+Set `MCP_ENABLED` to `true` to let users connect AI clients through MCP. Everything a client reads is sent to the company behind it, so agree on that first.
+
+1. Under *Administration > AI clients*, choose what clients may see at most. Prices are off at the start.
+2. Each user opens *Your access > Connect an AI client* and adds the address shown there to their client.
+
+A client on the user's computer, such as Claude Code, must be able to open PartStudio from there. Clients that run in the cloud, such as connectors on claude.ai, need an address that is reachable from the internet. PartStudio itself needs outgoing `https` to read the public description of a client.
+
 ### Expired prices
 
 Once a distributor is connected, add a scheduled task in Coolify for the `web` container, every hour:

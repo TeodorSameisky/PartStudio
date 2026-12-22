@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Connect an AI client{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+{% if error %}
+<h1>The client cannot be connected</h1>
+<p class="message error" role="alert">{{ error.description|default:error.error }}</p>
+<p>Start again in your AI client.</p>
+{% elif not choices %}
+<h1>Connect {{ client.name }}</h1>
+<p>You have no privileges that an AI client could use. Ask an administrator.</p>
+{% else %}
+<h1>Connect {{ client.name }}?</h1>
+<p>It can then read PartStudio in your name. It can never change or approve anything.</p>
+<dl>
+  <dt>Published by</dt><dd>{% if client.publisher %}{{ client.publisher }}{% else %}<span class="state wait">Not verified</span>{% endif %}</dd>
+  <dt>Connects to</dt><dd>{{ client.target|default:"An app on this computer" }}</dd>
+</dl>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+  {% include "connections/_choices.html" %}
+  <p class="muted">Everything the client reads is sent to the company behind it. Only continue if you started this yourself.</p>
+  <div class="actions"><button name="allow" value="True">Connect</button><button class="quiet">Cancel</button></div>
+</form>
+{% endif %}
+{% endblock %}

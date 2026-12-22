@@ -77,6 +77,9 @@ p { max-width: 42rem; }
 
 /* --- Status: a dot beside the word --- */
 .state { white-space: nowrap; }
+:is(p, summary) > .state { white-space: normal; }
+code { overflow-wrap: anywhere; }
+dl + form { margin-top: 1.25rem; }
 .state::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; border: 1.5px solid var(--edge); vertical-align: .06em; }
 .state.good::before { background: var(--good); border-color: var(--good); }
 .state.wait::before { background: var(--wait); border-color: var(--wait); }
@@ -135,7 +138,7 @@ h3:has(> .state) { margin: 1.75rem 0 .25rem; font-size: .9375rem; }
 .numbers td { font-variant-numeric: tabular-nums; }
 .numbers tr:not(.chosen) td { font-weight: 400; color: var(--muted); }
 .numbers .chosen td, .sum td { font-weight: 600; }
-.units { flex: 0 1 12rem; display: flex; align-items: center; gap: .5rem; margin: 0; }
+.units { white-space: nowrap; flex: 0 1 12rem; display: flex; align-items: center; gap: .5rem; margin: 0; }
 td details:not(:has(form)) { margin-top: .35rem; }
 td details:not(:has(form)) summary { margin-left: 0; }
 .other { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }

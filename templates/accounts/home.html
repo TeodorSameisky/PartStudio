@@ -9,6 +9,7 @@
 {% else %}
 <p>{% if roles|length == 1 %}Your role is{% else %}Your roles are{% endif %} {{ roles|join:", " }}.</p>
 {% endif %}
+{% if mcp_enabled and mine %}<p><a href="{% url 'connections' %}">Connect an AI client</a></p>{% endif %}
 {% if mine %}
 <h2>What you may do</h2>
 <ul class="plain">{% for label in mine %}<li>{{ label }}</li>{% endfor %}</ul>

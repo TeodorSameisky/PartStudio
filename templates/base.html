@@ -51,6 +51,7 @@
       <li><a href="{% url 'user_list' %}"{% if "/users/" in request.path %} aria-current="page"{% endif %}>Users</a></li>
       <li><a href="{% url 'role_list' %}"{% if "/roles/" in request.path %} aria-current="page"{% endif %}>Roles</a></li>
       <li><a href="{% url 'group_mappings' %}"{% if "/groups/" in request.path %} aria-current="page"{% endif %}>Groups</a></li>
+      {% if mcp_enabled %}<li><a href="{% url 'connection_admin' %}"{% if "/connections/administration/" in request.path %} aria-current="page"{% endif %}>AI clients</a></li>{% endif %}
     {% endif %}
     {% if "price.manage" in user.privileges %}
       <li><a href="{% url 'provider_list' %}"{% if "/price-providers/" in request.path %} aria-current="page"{% endif %}>Prices</a></li>

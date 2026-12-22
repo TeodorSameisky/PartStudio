@@ -43,7 +43,8 @@ Storage tests for RustFS and Azure are skipped unless the `TEST_*` variables in 
 | `sources` | Manufacturers, MPNs, their status and approval for a part |
 | `costs` | Offers, EMS price lists, exchange rates and BOM costs |
 | `prices` | Price providers and the temporary price cache |
-| `products` | Products, families, PCBs with their files and BOMs, and where used |
+| `products` | Products, families, PCBs with their files and BOMs, where used, and the parts list |
+| `connections` | AI clients connected through MCP: sign-in, privileges and the read-only tools |
 
 Pages use one stylesheet, `static/partstudio.css`: neutral surfaces, thin lines, and colour only for status, errors and focus.
 

@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 13, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next.
+Status: revision 14, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -324,13 +324,20 @@ allowed = the user's current privileges
 ```
 
 - This is evaluated on **every call**. If a user loses a role or is disabled, their connections lose it immediately.
-- New connections are read-only unless the user selects more.
-- MCP may create *drafts* if granted. Approval, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
-- The audit log records both the user and the connection: "Teo via Claude", not just "Teo".
+- Today every tool only reads, and only `part.view`, `product.view` and `cost.view` can be granted. Administrators must allow `cost.view` first, because everything a client reads is sent to the company behind it.
+- Later MCP may create *drafts* if granted. Approval, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
+- The audit log records connecting, changing and disconnecting. Once clients can write, it must also record the connection for each change: "Teo via Claude", not just "Teo".
 - Users can see, limit and revoke their connections. Administrators can revoke any of them.
 - Tools have typed inputs and size limits. There is no free SQL or file-system access.
 
+The main tool, `parts_in_products`, answers questions such as "all connectors in our products, with quantities, prices and datasheets" in one table. It adds up all PCBs of each product, and it says what it cannot know: BOM lines without a known part number, products without a BOM, and boards that are not released. The page *Parts list* under Products shows the same table and exports it as CSV. Other tools list categories and products, search parts, read a part, an MPN or a BOM, show where a part is used, and return BOM cost and health.
+
 **Technically:** PartStudio is its own OAuth server for MCP. The user signs in through Authentik or Entra ID, then PartStudio shows the privilege selection and issues a token valid only for its MCP endpoint. Authentik and Entra tokens are not accepted there. The privilege selection then works the same with either provider, and it does not depend on how each one supports MCP clients.
+
+- The endpoint is `/mcp`. It serves MCP version 2026-07-28, which has no sessions, and the earlier versions from 2025-03-26 on.
+- Clients introduce themselves by the address of a public description (the consent page then names that website as publisher) or by registering. Registering gives access to nothing, is limited per address, and unused clients are deleted after 30 days.
+- Codes only go to `https` addresses or to an app on the user's own computer, and need PKCE.
+- Access tokens last one hour. Refresh tokens last 30 days and work once; using a copy ends the sign-in. The database stores only checksums of both.
 
 ### 7.4 Tables
 
@@ -339,11 +346,11 @@ allowed = the user's current privileges
 | `user`, `external_identity` | profile, active flag; issuer + subject (unique) |
 | `role`, `role_privilege`, `user_role` | configurable roles and their assignment |
 | `group_mapping` | provider group to role |
-| `connection` | user, type (MCP, later KiCad), client, last used, revoked |
+| `connection` | user, client, last used; deleted when disconnected, the audit log keeps the record |
 | `connection_privilege` | the subset granted to that connection |
-| `mcp_policy` | privileges administrators allow for MCP |
+| `allowed_privilege` | privileges administrators allow for MCP |
 
-KiCad's access token later uses the same `connection` table, limited to viewing.
+KiCad's access token can later use the same `connection` table, limited to viewing.
 
 All checks happen in the service layer, so the web pages, API and MCP cannot behave differently.
 
@@ -423,7 +430,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 - RustFS: [project](https://github.com/rustfs/rustfs), [releases](https://github.com/rustfs/rustfs/releases), [security advisories](https://github.com/rustfs/rustfs/security/advisories). Only the first of six advisory pages was read.
 - Azure: [S3 to Blob migration](https://learn.microsoft.com/azure/storage-mover/on-premises-s3-compatible-migration), [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), [versioning and soft delete](https://learn.microsoft.com/azure/storage/blobs/soft-delete-vs-versioning-options), [django-storages Azure backend](https://django-storages.readthedocs.io/en/latest/backends/azure.html)
 - MCP: [authorization rules](https://modelcontextprotocol.io/specification/latest/basic/authorization), [django-oauth-toolkit changelog](https://django-oauth-toolkit.readthedocs.io/en/3.4.0/changelog.html)
-- MCP sign-in through django-oauth-toolkit has not been proven with a real AI client. Milestone 3 must test that first.
+- MCP sign-in and all tools were tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code's public description is accepted, but a full connection from Claude itself has not been tested.
 - [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
 - Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the KiCad HTTP library page, these sources were read as search summaries.
 - Not tested yet: a real Coolify deployment and sign-in with a real Authentik or Entra ID.
