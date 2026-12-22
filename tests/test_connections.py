@@ -17,8 +17,8 @@ from audit.models import AuditEvent
 from connections import oauth, services, tools
 from connections.models import AllowedPrivilege, Connection
 from costs import services as costs
-from parts.models import Category
-from parts.services import create_part
+from parts.models import Category, Part, PartRevision
+from parts.services import create_part, edit_draft, start_revision
 from prices.models import CachedPrice, Provider
 from prices.providers import CONNECTIONS
 from products import services as products
@@ -490,7 +490,10 @@ def test_all_connectors_in_all_products(client, ada, connect, drives):
     missing = answer["could_be_missing"]
     assert missing["products_without_bom"] == ["Empty"]
     assert missing["bom_lines_without_known_part_total"] == 2
-    assert missing["not_released"]
+    assert answer["counted_from_drafts"] == [
+        "Control revision A in MV 10",
+        "Control revision A in MV 20",
+    ]
     plug = missing["bom_lines_without_known_part"][0]
     assert plug["description"] == "Mystery plug" and plug["products"] == ["MV 10", "MV 20"]
 
@@ -531,7 +534,7 @@ def test_every_other_tool_answers(client, ada, connect, drives):
     assert {name for name, _ in calls} | {"parts_in_products", "bom_cost"} == set(tools.TOOLS) - {
         "compare_pcb_revisions"
     }
-    assert answers["search_mpns"]["rows"][0]["approved_for"] == ["1301-001"]
+    assert answers["search_mpns"]["rows"][0]["approved_for_parts"] == ["1301-001"]
     assert "may not see prices" in answers["search_mpns"]["rows"][0]["offers"]
     assert "distributor_prices" not in answers["search_mpns"]["rows"][0]
     assert answers["list_pcbs"]["rows"][0]["in_products"] == {"MV 10": 1, "MV 20": 2}
@@ -624,7 +627,8 @@ def test_parts_at_risk_name_their_products(client, ada, connect, drives):
     ManufacturerPart.objects.update(status="last_buy")
     Product.objects.filter(name="MV 20").update(lifecycle="discontinued")
     row = use(client, token, "parts_at_risk")["structuredContent"]["rows"][0]
-    assert (row["kpn"], row["active_mpns_left"], row["mpns"][0]["ending"]) == ("1301-001", 0, True)
+    assert (row["kpn"], row["active_mpns_left"]) == ("1301-001", 0)
+    assert row["mpns"][0]["being_discontinued"] is True
     assert row["products"] == {"MV 10": "2"} and row["discontinued_products"] == ["MV 20"]
 
 
@@ -691,3 +695,63 @@ def test_more_mpns_need_no_more_queries(ada, drives, django_assert_max_num_queri
         sources.create_mpn(ada, manufacturer="Vishay", mpn=f"MANY{number}00", confirmed=True)
     with django_assert_max_num_queries(12):
         assert tools.call(ada, "search_mpns", {"query": "many"})["total"] == 12
+
+
+def test_parts_without_an_approved_mpn_are_at_risk(client, ada, connect, drives):
+    token = connect(ada)["access_token"]
+    item = helpers.ready(
+        sources.create_mpn(ada, manufacturer="Vishay", mpn="NEW-1", confirmed=True)
+    )
+    sources.propose_source(ada, Part.objects.get(kpn="1102-001"), item)
+    found = use(client, token, "parts_at_risk")["structuredContent"]
+    assert found["total"] == 0 and found["parts_without_approved_mpn_total"] == 1
+    row = found["parts_without_approved_mpn"][0]
+    assert row["kpn"] == "1102-001" and row["products"] == {"MV 10": "5", "MV 20": "11"}
+    assert row["mpns_waiting_for_approval"] == ["Vishay NEW-1"]
+    assert found["bom_lines_without_known_part_total"] == 2
+
+    listed = use(client, token, "parts_in_products", categories=["1102"])["structuredContent"]
+    assert listed["rows"][0]["mpns_waiting_for_approval"] == ["Vishay NEW-1"]
+    part = use(client, token, "get_part", kpn="1102-001")["structuredContent"]["mpns"][0]
+    assert part["mpn_approval"] == "Approved"
+    assert part["approval_for_this_part"] == "Waiting for approval"
+    assert part["decided_with_revision"] == 1
+    mpn = use(client, token, "search_mpns", query="NEW-1")["structuredContent"]["rows"][0]
+    assert (mpn["approved_for_parts"], mpn["waiting_for_parts"]) == ([], ["1102-001"])
+
+    Product.objects.update(lifecycle="discontinued")  # nothing has to be bought any more
+    found = use(client, token, "parts_at_risk")["structuredContent"]
+    assert found["parts_without_approved_mpn"] == []
+
+
+def test_bom_lines_without_a_description_show_the_part(client, ada, connect, drives):
+    token = connect(ada)["access_token"]
+    rows = use(client, token, "get_bom", pcb="Control")["structuredContent"]["rows"]
+    texts = {row["kpn"]: row["description"] for row in rows}
+    assert texts["1301-001"] == "Header 4 pins"
+    assert texts["1301-999"] == "Old plug" and texts[None] == "Mystery plug"
+
+
+def test_a_review_says_what_it_changes(client, ada, connect, drives, make_user):
+    eve = make_user("eve", "part.view", "part.approve", "source.approve")
+    cleo = make_user("cleo", "part.view", "part.draft", "part.submit", "source.draft")
+    part = Part.objects.get(kpn="1301-001")
+    first = part.revisions.get()
+    PartRevision.objects.filter(pk=first.pk).update(
+        state="approved", decided_at=timezone.now(), decided_by=eve
+    )
+    Part.objects.filter(pk=part.pk).update(current=first)
+    part.refresh_from_db()
+    second = start_revision(cleo, part, change_reason="Longer pins")
+    edit_draft(cleo, second, second.version, description="Header 6 pins", notes="")
+    second.refresh_from_db()
+    item = helpers.ready(
+        sources.create_mpn(cleo, manufacturer="Vishay", mpn="NEW-1", confirmed=True)
+    )
+    sources.propose_source(cleo, part, item)
+    reviews.send(cleo, second, second.version)
+    token = connect(eve, ["part.view"])["access_token"]
+    row = use(client, token, "my_reviews")["structuredContent"]["waiting_for_me"][0]
+    change = {"what": "Description", "before": "Header 4 pins", "after": "Header 6 pins"}
+    assert row["changes"] == [change] and row["reason"] == "Longer pins"
+    assert [new["mpn"] for new in row["new_mpns"]] == ["Vishay NEW-1"]

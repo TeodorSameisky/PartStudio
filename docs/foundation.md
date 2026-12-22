@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 31, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 32, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -374,9 +374,9 @@ The main tool, `parts_in_products`, answers questions such as "all connectors in
 |---|---|
 | Parts and MPNs | `list_categories`, `search_parts`, `get_part`, `search_mpns` (also by status, RoHS and custom made) |
 | Products and PCBs | `list_products`, `list_pcbs` (with repository and revisions), `get_bom`, `where_is_used`, `compare_pcb_revisions` |
-| Sustaining | `parts_at_risk` (with the products that need them), `check_bom_health` |
+| Sustaining | `parts_at_risk` (with the products that need them, and parts without an approved MPN), `check_bom_health` |
 | Costs | `bom_cost`, with what was last paid for the boards. Prices of an MPN are part of the MPN |
-| Reviews | `my_reviews` lists what waits, never comments. Answering is only possible in PartStudio |
+| Reviews | `my_reviews` lists what waits and what it would change, never comments. Answering is only possible in PartStudio |
 
 With `cost.view`, a client also receives the distributor prices that PartStudio keeps. Whether a distributor's terms permit that has to be checked before allowing it. The history is not available, because it would send names and comments to the company behind the client.
 
@@ -478,7 +478,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 - RustFS: [project](https://github.com/rustfs/rustfs), [releases](https://github.com/rustfs/rustfs/releases), [security advisories](https://github.com/rustfs/rustfs/security/advisories). Only the first of six advisory pages was read.
 - Azure: [S3 to Blob migration](https://learn.microsoft.com/azure/storage-mover/on-premises-s3-compatible-migration), [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), [versioning and soft delete](https://learn.microsoft.com/azure/storage/blobs/soft-delete-vs-versioning-options), [django-storages Azure backend](https://django-storages.readthedocs.io/en/latest/backends/azure.html)
 - MCP: [authorization rules](https://modelcontextprotocol.io/specification/latest/basic/authorization), [django-oauth-toolkit changelog](https://django-oauth-toolkit.readthedocs.io/en/3.4.0/changelog.html)
-- MCP sign-in and all tools were tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code's public description is accepted, but a full connection from Claude itself has not been tested.
+- MCP sign-in and all tools were tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected on 2026-12-22 and answered questions with the tools.
 - [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
 - Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the KiCad HTTP library page, these sources were read as search summaries.
 - Not tested yet: a real Coolify deployment and sign-in with a real Authentik or Entra ID.

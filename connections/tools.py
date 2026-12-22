@@ -23,10 +23,11 @@ from products.parts_list import plain, used_parts
 from products.search import name_has
 from products.usage import built_with, directly_in, where_used, with_parts
 from reviews import services as reviews
-from reviews.compare import compare_pcb
+from reviews.compare import compare_part, compare_pcb
 from reviews.views import home, place
-from sources.models import ENDING, ApprovedSource, Rohs, Status
+from sources.models import ENDING, ApprovedSource, ManufacturerPart, Rohs, Status
 from sources.search import find_mpns
+from sources.services import decided_with, mpns_of
 from sources.services import parts_at_risk as risks
 
 MOST_ROWS = 200
@@ -266,6 +267,23 @@ def mpn_prices(user, items):
     }
 
 
+def waiting_mpns(parts):
+    """The MPNs proposed for each of these parts: {part id: names}."""
+    found = defaultdict(list)
+    for use in ApprovedSource.objects.filter(
+        part__in=parts, state=ApprovedSource.State.PROPOSED
+    ).select_related("manufacturer_part__manufacturer"):
+        found[use.part_id].append(str(use.manufacturer_part))
+    return found
+
+
+def described(lines):
+    """The descriptions of BOM lines. The part's own is used where the BOM file has none."""
+    empty = {line.kpn for line in lines if line.kpn and not line.description}
+    own = {part.kpn: part.shown_description for part in find_parts().filter(kpn__in=empty)}
+    return lambda line: line.description or own.get(line.kpn, "")
+
+
 def find_categories(names):
     """Categories by code or by part of the name."""
     every, found = list(Category.objects.all()), {}
@@ -443,6 +461,9 @@ def search_parts(user, limit, offset, query="", category="", values=None):
 def get_part(user, kpn):
     """Everything about one internal part: values, MPNs with datasheets, and prices.
 
+    An MPN is approved on its own (mpn_approval) and then for this part. decided_with_revision
+    names the part revision whose review also decides about the MPN.
+
     distributor_prices are only those fetched recently. None there does not mean that no
     distributor sells the MPN; its page fetches them."""
     part = Part.objects.select_related("category", "current").filter(kpn=kpn.strip()).first()
@@ -466,7 +487,9 @@ def get_part(user, kpn):
         "mpns": [
             {
                 **mpn_facts(item.manufacturer_part),
-                "approval": item.get_state_display(),
+                "mpn_approval": item.manufacturer_part.get_state_display(),
+                "approval_for_this_part": item.get_state_display(),
+                "decided_with_revision": getattr(decided_with(item), "revision", None),
                 "restriction": item.restriction,
                 **prices(item.manufacturer_part),
             }
@@ -491,6 +514,9 @@ def search_mpns(user, limit, offset, query="", status="", rohs="", custom_made=N
     """Search manufacturer parts, with status, RoHS, datasheet, prices and the KPNs using them.
     nrnd means not recommended for new designs, last_buy means last time buy.
 
+    An MPN is approved on its own (mpn_approval) and then again for each part that may use it
+    (approved_for_parts, waiting_for_parts).
+
     Custom made means made to our specification, so distributors do not sell it.
     distributor_prices are only those fetched recently. None there does not mean that no
     distributor sells the MPN; its page fetches them."""
@@ -501,18 +527,19 @@ def search_mpns(user, limit, offset, query="", status="", rohs="", custom_made=N
         prices = mpn_prices(user, rows)
         used = defaultdict(list)
         uses = ApprovedSource.objects.filter(
-            manufacturer_part__in=rows, state=ApprovedSource.State.APPROVED
-        )
-        for pk, kpn in uses.order_by("part__kpn").values_list("manufacturer_part", "part__kpn"):
-            used[pk].append(kpn)
+            manufacturer_part__in=rows, state__in=ApprovedSource.OPEN
+        ).order_by("part__kpn")
+        for pk, state, kpn in uses.values_list("manufacturer_part", "state", "part__kpn"):
+            used[pk, state].append(kpn)
         return [
             {
                 **mpn_facts(item),
                 "description": item.description,
-                "approval": item.get_state_display(),
+                "mpn_approval": item.get_state_display(),
                 "last_buy_date": item.last_buy_date.isoformat() if item.last_buy_date else None,
                 "status_checked": item.checked_at.date().isoformat() if item.checked_at else None,
-                "approved_for": used[item.pk],
+                "approved_for_parts": used[item.pk, ApprovedSource.State.APPROVED],
+                "waiting_for_parts": used[item.pk, ApprovedSource.State.PROPOSED],
                 **prices(item),
             }
             for item in rows
@@ -526,13 +553,22 @@ def parts_at_risk(user, limit, offset):
     """Internal parts with an approved MPN that is obsolete, not recommended for new designs
     or in last time buy, and the products that need them. Parts without an active MPN come first.
 
-    MPNs whose status is unknown are not in this list; search_mpns finds them. The quantity is
-    for one product. Discontinued products are named separately."""
+    "parts_without_approved_mpn" are used in products but cannot be bought at all, so always
+    report them too. MPNs whose status is unknown are not in either list; search_mpns finds
+    them. The quantity is for one product. Discontinued products are named separately."""
+    found = used_parts(find_products([]))
+    used = {row.part.pk: row for row in found.rows}
+
+    def needed_by(row):
+        products = row.in_products if row else []
+        return {
+            "products": {p.name: n for p, n in products if not p.is_discontinued},
+            "discontinued_products": [p.name for p, _ in products if p.is_discontinued],
+        }
 
     def show(rows):
         rows = list(rows)
         known = find_parts().in_bulk([part.pk for part in rows])
-        used = {row.part.pk: row for row in used_parts(find_products([])).rows}
         links = defaultdict(list)
         for use in ApprovedSource.objects.filter(
             part__in=rows, state=ApprovedSource.State.APPROVED
@@ -540,7 +576,6 @@ def parts_at_risk(user, limit, offset):
             links[use.part_id].append(use.manufacturer_part)
         answer = []
         for part in rows:
-            products = used[part.pk].in_products if part.pk in used else []
             answer.append(
                 {
                     "kpn": part.kpn,
@@ -549,21 +584,35 @@ def parts_at_risk(user, limit, offset):
                     "mpns": [
                         {
                             **mpn_facts(item),
-                            "ending": item.status in ENDING,
+                            "being_discontinued": item.status in ENDING,
                             "last_buy_date": (
                                 item.last_buy_date.isoformat() if item.last_buy_date else None
                             ),
                         }
                         for item in links[part.pk]
                     ],
-                    "products": {p.name: n for p, n in products if not p.is_discontinued},
-                    "discontinued_products": [p.name for p, _ in products if p.is_discontinued],
+                    **needed_by(used.get(part.pk)),
                     "page": link("part_detail", part.kpn),
                 }
             )
         return answer
 
-    return page(risks(), limit, offset, show)
+    without = [row for row in found.rows if not row.items and needed_by(row)["products"]]
+    waiting = waiting_mpns([row.part.pk for row in without[:MOST_ROWS]])
+    return {
+        **page(risks(), limit, offset, show),
+        "parts_without_approved_mpn": [
+            {
+                "kpn": row.part.kpn,
+                "description": row.part.shown_description,
+                "mpns_waiting_for_approval": waiting[row.part.pk],
+                **needed_by(row),
+            }
+            for row in without[:MOST_ROWS]
+        ],
+        "parts_without_approved_mpn_total": len(without),
+        "bom_lines_without_known_part_total": len(found.unknown),
+    }
 
 
 @tool(
@@ -662,7 +711,9 @@ def list_pcbs(user, limit, offset, query=""):
 )
 def compare_pcb_revisions(user, pcb, limit, offset, revision="", compare_with=""):
     """What changed between two revisions of a PCB: BOM lines that were added, changed or
-    deleted, manufacturing files, and the tag or commit. Only differences are listed."""
+    deleted, manufacturing files, and the tag or commit. Only differences are listed.
+
+    In other_changes, before or after is null if that revision does not have the file."""
     board = find_pcb(pcb)
     new = find_revision(board, revision)
     old = find_revision(board, compare_with) if compare_with.strip() else None
@@ -671,20 +722,23 @@ def compare_pcb_revisions(user, pcb, limit, offset, revision="", compare_with=""
     found = compare_pcb(new, old)
     if found is None:
         raise NotPossible(f"{new} has no release before it. Give compare_with.")
-    lines = [
-        {
-            "change": title.lower(),
-            "kpn": line.kpn or None,
-            "description": line.description,
-            "quantity_before": line.before or "0",
-            "quantity_after": line.after or "0",
-            "references": line.references,
-            "references_added": line.new_references,
-            "references_removed": line.old_references,
-        }
-        for title, _, rows in found.bom.sections
-        for line in rows
-    ]
+    text_of = described([line for _, _, rows in found.bom.sections for line in rows])
+    lines = []
+    for title, _, rows in found.bom.sections:
+        for line in rows:
+            entry = {
+                "change": title.lower(),
+                "kpn": line.kpn or None,
+                "description": text_of(line),
+                "quantity_before": line.before or "0",
+                "quantity_after": line.after or "0",
+            }
+            if line.references:
+                entry["references"] = line.references
+            else:
+                entry["references_added"] = line.new_references
+                entry["references_removed"] = line.old_references
+            lines.append(entry)
     return {
         "pcb": board.name,
         "from_revision": found.name,
@@ -706,22 +760,26 @@ def get_bom(user, limit, offset, product="", pcb="", revision=""):
 
     "other_parts" are in the product but not on a PCB, such as a heatsink or an enclosure."""
     title, boards, others = find_boards(product, pcb, revision)
-    lines = [
-        {
-            "pcb": board.pcb.name,
-            "kpn": line.kpn or None,
-            "description": line.description,
-            "quantity_on_pcb": line.amount,
-            "references": line.designators,
-        }
-        for board, _ in boards
-        for line in board.lines.all()
-    ]
+    lines = [(board, line) for board, _ in boards for line in board.lines.all()]
+    text_of = described([line for _, line in lines])
+
+    def show(rows):
+        return [
+            {
+                "pcb": board.pcb.name,
+                "kpn": line.kpn or None,
+                "description": text_of(line),
+                "quantity_on_pcb": line.amount,
+                "references": line.designators,
+            }
+            for board, line in rows
+        ]
+
     return {
         "bom_of": title,
         "pcbs": [board_facts(board, number) for board, number in boards],
         "other_parts": [part_line(use) for use in others],
-        **page(lines, limit, offset, list),
+        **page(lines, limit, offset, show),
     }
 
 
@@ -747,7 +805,8 @@ def parts_in_products(
     already added up over all PCBs of a product and its parts that are not on a PCB. A price
     is for building the given number of every listed product. "could_be_missing"
     names what the list cannot know about; always tell the user about it, and about
-    discontinued products that were left out."""
+    discontinued products that were left out. "counted_from_drafts" names PCBs that were never
+    released: their parts are in the quantities, but can still change."""
     chosen = find_products(products)
     left_out = []
     if not products and not include_discontinued:
@@ -764,6 +823,7 @@ def parts_in_products(
 
     def show(rows):
         values = defaultdict(dict)
+        waiting = waiting_mpns([row.part.pk for row in rows])
         shown = ParameterValue.objects.filter(revision__in=[row.part.shown_id for row in rows])
         for value in shown.select_related("parameter"):
             values[value.revision_id][value.parameter.name] = value.shown
@@ -776,6 +836,7 @@ def parts_in_products(
                 "values": values[row.part.shown_id],
                 "quantity_in_one": {str(product): amount for product, amount in row.in_products},
                 "mpns": [mpn_facts(item) for item in row.items],
+                "mpns_waiting_for_approval": waiting[row.part.pk],
                 "page": link("part_detail", row.part.kpn),
             }
             if may_see_prices:
@@ -790,13 +851,13 @@ def parts_in_products(
     return {
         "products_checked": [product.name for product in found.products],
         "discontinued_left_out": left_out,
+        "counted_from_drafts": [f"{revision} in {product}" for product, revision in found.drafts],
         "prices": f"for {units} of every product" if may_see_prices else "not allowed",
         **page(found.rows, limit, offset, show),
         "could_be_missing": {
             "bom_lines_without_known_part": unknown[:MOST_ROWS],
             "bom_lines_without_known_part_total": len(unknown),
             "products_without_bom": [product.name for product in found.no_bom],
-            "not_released": [f"{revision} in {product}" for product, revision in found.drafts],
             "currencies_without_exchange_rate": found.no_rate,
         },
     }
@@ -954,9 +1015,49 @@ def check_bom_health(user, limit, offset, product="", pcb="", revision=""):
     }
 
 
+def what_changes(subject):
+    """What the review decides about, shortly."""
+    if isinstance(subject, ApprovedSource):
+        return {
+            "changes": f"{subject.part} may then use {subject.manufacturer_part}.",
+            "restriction": subject.restriction,
+        }
+    if isinstance(subject, ManufacturerPart):
+        return {"changes": "The MPN may then be used.", "mpn": mpn_facts(subject)}
+    if isinstance(subject, PcbRevision):
+        found = compare_pcb(subject)
+        if found is None:
+            return {"changes": "The first release of this PCB. Call get_bom for its parts."}
+        counts = {title.lower(): len(rows) for title, _, rows in found.bom.sections}
+        return {
+            "changes": f"Compared with revision {found.name}. Call compare_pcb_revisions.",
+            "bom_lines": counts,
+        }
+    found = compare_part(subject)
+    if found is None:
+        changes = "A new part. Call get_part for its values."
+    else:
+        rows = [row for group in found.groups for row in group.changed]
+        changes = [{"what": r.name, "before": r.before, "after": r.after} for r in rows]
+    return {
+        "changes": changes,
+        "reason": subject.change_reason,
+        "new_mpns": [
+            {
+                "mpn": str(use.manufacturer_part),
+                "description": use.manufacturer_part.description,
+                "mpn_approval": use.manufacturer_part.get_state_display(),
+                "restriction": use.restriction,
+            }
+            for use in mpns_of(subject)
+        ],
+    }
+
+
 @tool("My reviews", either=(Privilege.PART_VIEW, Privilege.PRODUCT_VIEW))
 def my_reviews(user):
-    """What waits for the user's review, and their own open work. At most 50 of each kind.
+    """What waits for the user's review and what it would change, and their own open work.
+    At most 50 of each kind.
 
     Reviews can only be answered on their page in PartStudio, never through this connection."""
     # What waits depends on the user's right to approve, which no connection ever has. It is
@@ -965,20 +1066,21 @@ def my_reviews(user):
     hidden = {Privilege.PART_VIEW.value, Privilege.PRODUCT_VIEW.value} - user.privileges
     person.privileges = person.privileges - hidden
 
-    def show(items):
+    def show(items, more=lambda item: {}):
         return [
             {
                 "what": str(item),
                 "state": item.get_state_display(),
                 "review": settings.BASE_URL + place(item),
                 "page": settings.BASE_URL + home(item),
+                **more(item),
             }
             for item in items
             if reviews.kind_of(item).view in person.privileges
         ]
 
     return {
-        "waiting_for_me": show(reviews.waiting_for(person)),
+        "waiting_for_me": show(reviews.waiting_for(person), what_changes),
         "asked_someone_else": show(reviews.waiting_for_others(person)),
         "my_open_work": show(reviews.own_work(person)),
     }
