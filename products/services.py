@@ -13,7 +13,6 @@ from parts.services import Outdated
 from products.bom_file import BomProblems, read_bom
 from products.models import (
     BomLine,
-    Family,
     Pcb,
     PcbFile,
     PcbRevision,
@@ -40,34 +39,15 @@ def _lock(item, version):
     return item
 
 
-# --- Families and products -------------------------------------------------
-
-
-@transaction.atomic
-def save_family(actor, family=None, *, name, description=""):
-    require(actor, Privilege.PRODUCT_EDIT)
-    before = None
-    if family:
-        family = Family.objects.select_for_update().get(pk=family.pk)
-        before = {"name": family.name, "description": family.description}
-    else:
-        family = Family()
-    family.name, family.description = name.strip(), description
-    family.full_clean()
-    family.save()
-    after = {"name": family.name, "description": family.description}
-    if before != after:
-        action = "family.changed" if before else "family.created"
-        record(actor, action, family, before=before, after=after)
-    return family
+# --- Products --------------------------------------------------------------
 
 
 def _tags(names):
     found = {}
     for name in names:
         name = " ".join(name.split())
-        if len(name) > 40:
-            raise ValidationError({"tags": "A tag can have at most 40 characters."})
+        if len(name) > 80:
+            raise ValidationError({"tags": "A tag can have at most 80 characters."})
         if name:
             tag, _ = Tag.objects.get_or_create(name__iexact=name, defaults={"name": name})
             found[tag.pk] = tag
@@ -77,7 +57,6 @@ def _tags(names):
 def _product_state(product):
     return {
         "name": product.name,
-        "family": product.family.name,
         "tags": sorted(tag.name for tag in product.tags.all()),
         "description": product.description,
     }
@@ -117,10 +96,10 @@ def _remove_picture(actor, product, reason):
 
 
 @transaction.atomic
-def create_product(actor, *, name, family, tags=(), description="", picture=None):
+def create_product(actor, *, name, tags=(), description="", picture=None):
     require(actor, Privilege.PRODUCT_EDIT)
     sizes = _read_picture(picture) if picture else None
-    product = Product(name=name.strip(), family=family, description=description)
+    product = Product(name=name.strip(), description=description)
     product.full_clean()
     product.save()
     product.tags.set(_tags(tags))
@@ -137,7 +116,6 @@ def update_product(
     version,
     *,
     name,
-    family,
     tags,
     description,
     reason,
@@ -150,7 +128,7 @@ def update_product(
     sizes = _read_picture(picture) if picture else None
     product = _lock(product, version)
     before = _product_state(product)
-    product.name, product.family, product.description = name.strip(), family, description
+    product.name, product.description = name.strip(), description
     product.version += 1
     product.full_clean()
     product.save()

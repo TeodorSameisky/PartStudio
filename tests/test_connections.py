@@ -446,15 +446,14 @@ def drives(ada, make_user):
     helpers.use(ada, ben, first, item)
     costs.add_offer(ada, item, supplier="Molex", prices="1: 2\n100: 1.5", currency="EUR")
 
-    family = products.save_family(ada, name="Drives")
     pcb = products.create_pcb(ada, name="Control")
     revision = products.start_pcb_revision(ada, pcb, name="A")
     bom = "KPN,Qty,Description\n1301-001,2,\n1102-001,5,\n,1,Mystery plug\n1301-999,1,Old plug\n"
     products.upload_bom(ada, revision, SimpleUploadedFile("bom.csv", bom.encode()))
     for name, amount in (("MV 10", 1), ("MV 20", 2)):
-        product = products.create_product(ada, name=name, family=family)
+        product = products.create_product(ada, name=name, tags=["Drives"])
         products.add_pcb(ada, product, revision, quantity=amount)
-    products.create_product(ada, name="Empty", family=family)
+    products.create_product(ada, name="Empty", tags=["Drives"])
 
 
 def test_all_connectors_in_all_products(client, ada, connect, drives):

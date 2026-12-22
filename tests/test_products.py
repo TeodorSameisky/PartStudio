@@ -16,7 +16,7 @@ from parts.models import Category
 from parts.services import Outdated
 from products import health, services
 from products.bom_file import BomProblems, read_bom
-from products.models import BomLine, Family, PcbFile, PcbRevision, Product, Tag
+from products.models import BomLine, PcbFile, PcbRevision, Product, Tag
 from products.usage import pcb_history, product_history, where_used
 from sources import services as sources
 from tests.helpers import use
@@ -66,8 +66,7 @@ def make(ada, ben):
 
 @pytest.fixture
 def drive(ada):
-    family = services.save_family(ada, name="Servo X")
-    return services.create_product(ada, name="X-HV-20", family=family, tags=["HV", " 20  A", "hv"])
+    return services.create_product(ada, name="X-HV-20", tags=["HV", " 20  A", "hv"])
 
 
 # --- Reading BOM files -----------------------------------------------------
@@ -134,24 +133,22 @@ def test_ranges_do_not_have_to_match_the_quantity():
     assert rows(BOM + "R1-R4,4,1102-001,\n")[0][1] == 4
 
 
-# --- Products, families and tags -------------------------------------------
+# --- Products and tags -----------------------------------------------------
 
 
 def test_tags_are_reused_whatever_their_case(ada, drive):
     assert sorted(tag.name for tag in drive.tags.all()) == ["20 A", "HV"]
-    services.create_product(ada, name="X-HV-40", family=drive.family, tags=["hv", "40 A"])
+    services.create_product(ada, name="X-HV-40", tags=["hv", "40 A"])
     assert Tag.objects.count() == 3
 
 
 def test_names_are_unique(ada, drive):
     with pytest.raises(ValidationError):
-        services.create_product(ada, name="x-hv-20", family=drive.family)
-    with pytest.raises(ValidationError):
-        services.save_family(ada, name="SERVO X")
+        services.create_product(ada, name="x-hv-20")
 
 
 def test_product_changes_are_in_its_history(ada, drive):
-    data = {"name": "X-HV-20", "family": drive.family, "description": ""}
+    data = {"name": "X-HV-20", "description": ""}
     with pytest.raises(ValidationError, match="why"):
         services.update_product(ada, drive, 1, tags=["HV"], reason=" ", **data)
     services.update_product(ada, drive, 1, tags=["HV"], reason="Wrong range", **data)
@@ -164,7 +161,7 @@ def test_product_changes_are_in_its_history(ada, drive):
 def test_a_pcb_is_shared_by_products(ada, make, drive):
     a = make("Control", "A", {"1102-001": 2})
     b = make(a.pcb, "B", {"1102-001": 3})
-    other = services.create_product(ada, name="Y", family=drive.family)
+    other = services.create_product(ada, name="Y")
     use = services.add_pcb(ada, drive, a, quantity=2)
     services.add_pcb(ada, other, b)
     with pytest.raises(ValidationError, match="already uses"):
@@ -284,10 +281,7 @@ def test_where_used_on_the_pages(client, make_user, ada, make):
 
 def test_whole_path_through_the_pages(client, ada, ben):
     client.force_login(ada)
-    assert client.get(reverse("product_new"))["Location"] == reverse("family_list")
-    client.post(reverse("family_list"), {"name": "Servo X", "description": ""})
-    family = Family.objects.get()
-    data = {"name": "X-MV-10", "family": family.pk, "tags": "MV, 10 A", "description": "Small"}
+    data = {"name": "X-MV-10", "tags": "MV, 10 A", "description": "Small"}
     product_page = client.post(reverse("product_new"), data)["Location"]
     product = Product.objects.get()
 
@@ -319,7 +313,7 @@ def test_whole_path_through_the_pages(client, ada, ben):
     client.post(change, {"revision": revision.pk, "quantity": 3, "reason": "Three axes"})
     use.refresh_from_db()
     assert use.quantity == 3
-    for url in ("product_list", "pcb_list", "family_list"):
+    for url in ("product_list", "pcb_list"):
         assert client.get(reverse(url)).status_code == 200
     edit = client.get(reverse("product_edit", args=[product.pk])).content.decode()
     assert 'value="10 A, MV"' in edit
@@ -339,10 +333,9 @@ def test_whole_path_through_the_pages(client, ada, ben):
         assert client.get(reverse(url, args=[pk])).status_code == 200
 
 
-def test_products_are_filtered_by_family_and_all_tags(client, ada, drive):
-    services.create_product(ada, name="X-MV-20", family=drive.family, tags=["MV", "20 A"])
-    second = services.save_family(ada, name="Servo Y")
-    services.create_product(ada, name="Y-HV-20", family=second, tags=["HV", "20 A"])
+def test_products_are_filtered_by_all_tags(client, ada, drive):
+    services.create_product(ada, name="X-MV-20", tags=["MV", "20 A"])
+    services.create_product(ada, name="Y-HV-20", tags=["HV", "20 A", "Servo Y"])
     client.force_login(ada)
 
     def listed(**query):
@@ -351,8 +344,11 @@ def test_products_are_filtered_by_family_and_all_tags(client, ada, drive):
 
     assert listed() == ["X-HV-20", "X-MV-20", "Y-HV-20"]
     assert listed(tag=["HV", "20 A"]) == ["X-HV-20", "Y-HV-20"]
-    assert listed(tag=["HV", "20 A"], family=str(second.pk)) == ["Y-HV-20"]
+    assert listed(tag=["HV", "Servo Y"]) == ["Y-HV-20"]
     assert listed(q="mv") == ["X-MV-20"]
+    assert listed(q="servo") == ["Y-HV-20"]  # a tag
+    page = client.get(reverse("product_list"), {"tag": ["HV", "20 A"], "q": "x"}).content.decode()
+    assert 'href="?q=x&amp;tag=HV" aria-current="true">20 A' in page
 
 
 def test_viewers_only_look(client, make_user, make, drive):
@@ -365,7 +361,6 @@ def test_viewers_only_look(client, make_user, make, drive):
         assert client.get(reverse(url, args=args)).status_code == 403
     data = {"form": "bom", "file": upload("KPN,Qty\n1,1\n")}
     assert client.post(reverse("pcb_revision", args=[revision.pk]), data).status_code == 403
-    assert client.post(reverse("family_list"), {"name": "Z"}).status_code == 403
     client.force_login(make_user("nobody"))
     assert client.get(reverse("product_list")).status_code == 403
 
@@ -450,8 +445,7 @@ def test_health_lists_the_worst_first(client, make, ada, approved_part, approve_
     assert "3 of 3 parts need attention" in client.get(url).content.decode()
     only = client.get(url, {"check": "source"}).content.decode()
     assert "Single source" in only and "Unknown part number" not in only
-    family = services.save_family(ada, name="Servo")
-    product = services.create_product(ada, name="X-10", family=family)
+    product = services.create_product(ada, name="X-10")
     page = reverse("product_health", args=[product.pk])
     assert "no BOM to check" in client.get(page).content.decode()
     services.add_pcb(ada, product, revision)
@@ -474,7 +468,7 @@ def test_product_picture_on_the_pages(client, make_user, ada, drive):
 
     def save(**extra):
         drive.refresh_from_db()
-        data = {"name": drive.name, "family": drive.family_id, "tags": "HV, 20 A", "reason": "Why"}
+        data = {"name": drive.name, "tags": "HV, 20 A", "reason": "Why"}
         page = client.post(edit, {**data, "version": drive.version, **extra}, follow=True)
         drive.refresh_from_db()
         return page.content.decode()
@@ -505,7 +499,7 @@ def test_product_picture_on_the_pages(client, make_user, ada, drive):
 
 def test_a_product_is_not_created_with_a_bad_picture(client, ada, drive):
     client.force_login(ada)
-    data = {"name": "New", "family": drive.family_id}
+    data = {"name": "New"}
     bad = SimpleUploadedFile("a.jpg", b"nothing")
     client.post(reverse("product_new"), {**data, "picture": bad})
     assert not Product.objects.filter(name="New").exists()

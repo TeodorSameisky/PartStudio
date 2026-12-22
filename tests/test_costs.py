@@ -369,8 +369,7 @@ def test_whole_path_through_the_pages(client, ada, items, parts, board):
     assert client.post(reverse("purchase_new", args=[board.pk]), order)["Location"] == cost_page
     assert "2.32 EUR" in client.get(cost_page).content.decode()
 
-    family = products.save_family(ada, name="Servo")
-    product = products.create_product(ada, name="X-10", family=family)
+    product = products.create_product(ada, name="X-10")
     products.add_pcb(ada, product, board, quantity=2)
     shown = client.get(reverse("product_cost", args=[product.pk])).content.decode()
     assert "10.00 EUR" in shown

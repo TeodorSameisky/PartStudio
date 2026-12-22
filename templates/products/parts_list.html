@@ -5,7 +5,7 @@
 <form class="search">
   <input type="search" name="q" value="{{ query }}" aria-label="Part number or description" placeholder="Part number or description">
   <select name="category" aria-label="Category"><option value="">All categories</option>{% for item in categories %}<option value="{{ item.code }}"{% if item == category %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
-  <select name="family" aria-label="Product family"><option value="">All products</option>{% for item in families %}<option value="{{ item.pk }}"{% if item == family %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  {% if tags %}<select name="tag" aria-label="Products"><option value="">All products</option>{% for item in tags %}<option{% if item == tag %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>{% endif %}
   {% if "cost.view" in user.privileges %}<label class="units">Prices for <input type="number" name="units" min="1" max="9999999" value="{{ units }}"></label>{% endif %}
   <button class="quiet">Show</button>
 </form>

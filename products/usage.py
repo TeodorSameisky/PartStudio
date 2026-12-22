@@ -23,7 +23,7 @@ def where_used(kpn):
     lines = (
         BomLine.objects.filter(kpn=kpn)
         .select_related("revision__pcb")
-        .prefetch_related("revision__uses__product__family")
+        .prefetch_related("revision__uses__product")
         .annotate(newest=newest_released(OuterRef("revision__pcb")))
         .order_by("revision__pcb__name", "-revision__created_at")
     )

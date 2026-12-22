@@ -151,3 +151,27 @@ if (portrait) {
     move(...steps[event.key]);
   });
 }
+
+// Tags in use: a click adds the tag to the field, or takes it out again.
+for (const group of document.querySelectorAll("[data-tags]")) {
+  const field = document.getElementById(group.dataset.tags);
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const read = () => field.value.split(",").map((tag) => tag.trim()).filter(Boolean);
+  const show = () => {
+    for (const button of group.children) {
+      const used = read().some((tag) => same(tag, button.textContent));
+      button.setAttribute("aria-pressed", used);
+    }
+  };
+  group.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    const others = read().filter((tag) => !same(tag, button.textContent));
+    const used = others.length < read().length;
+    field.value = (used ? others : [...others, button.textContent]).join(", ");
+    show();
+  });
+  field.addEventListener("input", show);
+  group.hidden = false;
+  show();
+}

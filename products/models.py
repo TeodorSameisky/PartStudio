@@ -8,27 +8,11 @@ from django.db.models.functions import Lower
 from files.models import StoredFile
 
 
-class Family(models.Model):
-    """A group of related products, such as one range of servo drives."""
+class Tag(models.Model):
+    """A free label, such as Servo X, HV or 20 A."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=80)
-    description = models.CharField(max_length=300, blank=True)
-
-    class Meta:
-        ordering = ["name"]
-        verbose_name_plural = "families"
-        constraints = [models.UniqueConstraint(Lower("name"), name="family_name_once")]
-
-    def __str__(self):
-        return self.name
-
-
-class Tag(models.Model):
-    """A free label, such as HV or 20 A."""
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=40)
 
     class Meta:
         ordering = ["name"]
@@ -170,7 +154,6 @@ class PcbFile(models.Model):
 class Product(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=80)
-    family = models.ForeignKey(Family, on_delete=models.PROTECT, related_name="products")
     tags = models.ManyToManyField(Tag, blank=True, related_name="products")
     description = models.CharField(max_length=300, blank=True)
     # Changes with the picture, so browsers can keep it. Empty: no picture.
@@ -178,7 +161,7 @@ class Product(models.Model):
     version = models.PositiveIntegerField(default=1)
 
     class Meta:
-        ordering = ["family__name", "name"]
+        ordering = ["name"]
         constraints = [models.UniqueConstraint(Lower("name"), name="product_name_once")]
 
     def __str__(self):

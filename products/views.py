@@ -1,9 +1,10 @@
 import re
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, OuterRef, Q
+from django.db.models import OuterRef, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -20,7 +21,6 @@ from parts.views import fill, read_version
 from products import services
 from products.forms import (
     BomForm,
-    FamilyForm,
     FileForm,
     PcbForm,
     PcbRevisionForm,
@@ -29,7 +29,6 @@ from products.forms import (
 )
 from products.health import CHECKS, bom_health
 from products.models import (
-    Family,
     Pcb,
     PcbFile,
     PcbRevision,
@@ -39,6 +38,7 @@ from products.models import (
     Tag,
 )
 from products.parts_list import as_csv, used_parts
+from products.search import name_has
 from products.usage import newest_released, pcb_history, product_history, where_used
 from reviews.services import pending
 
@@ -59,31 +59,26 @@ def _form_page(request, title, form, button, back, version=None, known_tags=()):
     return render(request, "products/form.html", context)
 
 
-# --- Products and families -------------------------------------------------
+# --- Products --------------------------------------------------------------
 
 
 @needs(Privilege.PRODUCT_VIEW)
 def product_list(request):
     query = request.GET.get("q", "").strip()
-    family = request.GET.get("family", "")
-    products = Product.objects.select_related("family").prefetch_related(
-        "tags", "pcbs__pcb", "pcbs__revision"
-    )
+    products = Product.objects.prefetch_related("tags", "pcbs__pcb", "pcbs__revision")
     if query:
-        products = products.filter(Q(name__icontains=query) | Q(description__icontains=query))
-    families = Family.objects.all()
-    chosen = next((item for item in families if str(item.pk) == family), None)
-    if chosen:
-        products = products.filter(family=chosen)
-    tags = list(Tag.objects.filter(products__isnull=False).distinct())
+        products = products.filter(name_has(query))
+    tags = list(_known_tags())
     picked = [tag for tag in tags if tag.name in request.GET.getlist("tag")]
     for tag in picked:  # a product needs all of them
         products = products.filter(tags=tag)
+    for tag in tags:  # a click adds the tag to the filter or takes it out
+        others = [other.name for other in picked if other != tag]
+        chosen = others if tag in picked else [*others, tag.name]
+        tag.address = "?" + urlencode({"q": query, "tag": chosen}, doseq=True)
     context = {
         "page": _page(request, products),
         "query": query,
-        "families": families,
-        "family": chosen,
         "tags": tags,
         "picked": picked,
     }
@@ -96,12 +91,7 @@ def _known_tags():
 
 @needs(Privilege.PRODUCT_EDIT)
 def product_new(request):
-    if not Family.objects.exists():
-        messages.info(request, "Create a product family first.")
-        return redirect("family_list")
-    form = ProductForm(
-        request.POST or None, request.FILES or None, initial={"family": request.GET.get("family")}
-    )
+    form = ProductForm(request.POST or None, request.FILES or None)
     product = fill(request, form, lambda data: services.create_product(request.user, **data))
     if product:
         messages.success(request, f"{product} was created.")
@@ -129,7 +119,7 @@ def product_edit(request, pk):
 
 @needs(Privilege.PRODUCT_VIEW)
 def product_detail(request, pk):
-    product = get_object_or_404(Product.objects.select_related("family"), pk=pk)
+    product = get_object_or_404(Product, pk=pk)
     revisions = PcbRevision.objects.select_related("pcb").order_by("pcb__name", "-created_at")
     free = revisions.exclude(pcb__uses__product=product)
     may_edit = Privilege.PRODUCT_EDIT in request.user.privileges
@@ -200,28 +190,6 @@ def product_history_page(request, pk):
     return history_page(request, product_history(product), product, back)
 
 
-@needs(Privilege.PRODUCT_VIEW)
-def family_list(request):
-    form = FamilyForm(request.POST or None)
-    saved = fill(request, form, lambda data: services.save_family(request.user, **data))
-    if saved:
-        messages.success(request, f"{saved} was created.")
-        return redirect("family_list")
-    families = Family.objects.annotate(size=Count("products")).order_by("name")
-    return render(request, "products/family_list.html", {"families": families, "form": form})
-
-
-@needs(Privilege.PRODUCT_EDIT)
-def family_edit(request, pk):
-    family = get_object_or_404(Family, pk=pk)
-    title = f"Edit {family}"
-    form = FamilyForm(request.POST or None, instance=family)
-    if fill(request, form, lambda data: services.save_family(request.user, family, **data)):
-        messages.success(request, "The family was saved.")
-        return redirect("family_list")
-    return _form_page(request, title, form, "Save family", reverse("family_list"))
-
-
 # --- PCBs ------------------------------------------------------------------
 
 
@@ -269,7 +237,7 @@ def pcb_detail(request, pk):
     context = {
         "pcb": pcb,
         "revisions": pcb.revisions.select_related("released_by"),
-        "uses": pcb.uses.select_related("product__family", "revision").order_by("product__name"),
+        "uses": pcb.uses.select_related("product", "revision").order_by("product__name"),
     }
     return render(request, "products/pcb_detail.html", context)
 
@@ -435,15 +403,15 @@ def product_health(request, pk):
 def _chosen_parts(request):
     """The parts list for the filters in the address, and the filters themselves."""
     categories = list(Category.objects.all())
-    families = list(Family.objects.all())
+    tags = list(_known_tags())
     category = next((c for c in categories if c.code == request.GET.get("category")), None)
-    family = next((f for f in families if str(f.pk) == request.GET.get("family")), None)
+    tag = next((t for t in tags if t.name == request.GET.get("tag")), None)
     text = request.GET.get("units", "100")
     units = int(text) if re.fullmatch(r"[1-9][0-9]{0,6}", text, re.ASCII) else 100
     query = request.GET.get("q", "").strip()
     found = None
     if category or query:
-        products = Product.objects.filter(family=family) if family else Product.objects.all()
+        products = Product.objects.filter(tags=tag) if tag else Product.objects.all()
         found = used_parts(
             products,
             categories=[category] if category else (),
@@ -455,8 +423,8 @@ def _chosen_parts(request):
         "found": found,
         "categories": categories,
         "category": category,
-        "families": families,
-        "family": family,
+        "tags": tags,
+        "tag": tag,
         "units": units,
         "query": query,
     }

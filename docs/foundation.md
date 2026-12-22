@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 15, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 16, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -133,7 +133,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `approved_source` | KPN to MPN, approval, restriction |
 | `quote`, `quote_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; rates set by an administrator |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
-| `family`, `tag`, `product` | product name, one family, any number of tags |
+| `product`, `tag` | product name, any number of tags |
 | `pcb` | name, repository address; can be used by several products |
 | `pcb_revision`, `pcb_file` | tag or commit, BOM file, manufacturing files; immutable once released |
 | `bom_line` | KPN as text, quantity, references |
@@ -190,7 +190,7 @@ The audit log shows the events of everything. Only real changes are shown: start
 
 ### 4.8 Products, PCBs and where used
 
-A product belongs to one family, such as a range of servo drives, and carries tags such as `HV` or `20 A`. The product list filters by family and tags.
+Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. There are no families: a range of drives is a tag like any other. The product list filters by any combination of tags, and tags that no product uses disappear from it.
 
 - A product can have a **picture**. It is shown whole, on the product page and small in the list. Like user pictures it is saved anew (at most 1200 px, without hidden data), kept in the database, and deleted when it is replaced or removed.
 - Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to a PCB revision, so one PCB can serve several products.

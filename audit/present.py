@@ -23,7 +23,6 @@ PAGES = {
     "products.pcbrevision": ("pcb_revision", "pk", Privilege.PRODUCT_VIEW),
     "costs.quote": ("quote_detail", "pk", Privilege.COST_VIEW),
     "costs.purchase": ("pcb_cost", "revision", Privilege.COST_VIEW),
-    "products.family": ("family_edit", "pk", Privilege.PRODUCT_EDIT),
     "sources.manufacturer": ("manufacturer_edit", "pk", Privilege.SOURCE_DRAFT),
     "prices.provider": ("provider_edit", "code", Privilege.PRICE_MANAGE),
     "accounts.user": ("user_edit", "pk", Privilege.USER_MANAGE),

@@ -35,6 +35,7 @@ LABELS = {
     "numbers.closed": "Reserved range closed",
     "numbers.released": "Reserved range removed",
     "provider.changed": "Price provider changed",
+    # Families became tags. Their old events stay in the log.
     "family.created": "Product family created",
     "family.changed": "Product family changed",
     "product.created": "Product created",

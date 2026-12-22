@@ -16,7 +16,7 @@ class Privilege(models.TextChoices):
     SOURCE_APPROVE = "source.approve", "Approve MPNs and their use in parts"
     PRODUCT_VIEW = "product.view", "View products, PCBs and where parts are used"
     PRODUCT_DOWNLOAD = "product.download", "Download manufacturing files"
-    PRODUCT_EDIT = "product.edit", "Edit products, families and PCB drafts"
+    PRODUCT_EDIT = "product.edit", "Edit products and PCB drafts"
     PRODUCT_RELEASE = "product.release", "Release PCB revisions"
     COST_VIEW = "cost.view", "View offers, price lists and BOM costs"
     COST_EDIT = "cost.edit", "Enter offers and import price lists"

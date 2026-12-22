@@ -264,8 +264,12 @@ button.bare { border-color: transparent; background: none; color: var(--muted); 
 .search:has(.filters) { max-width: none; }
 .filters { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .75rem; margin-top: .5rem; }
 .filters .error { color: var(--bad); font-size: .8125rem; margin: .25rem 0 0; }
-.tags { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: .25rem 0 0; }
-.tags legend { float: left; margin: 0; padding: .25rem 0; font-weight: 550; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.25rem; max-width: 48rem; }
+.chips[hidden] { display: none; }
+.chips :is(a, button) { min-height: 1.75rem; padding: .15rem .65rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: .8125rem; font-weight: 400; line-height: 1.375rem; text-decoration: none; }
+.chips :is(a, button):hover { color: var(--ink); background: var(--hover); opacity: 1; }
+.chips :is([aria-current], [aria-pressed=true]) { color: var(--ink); border-color: var(--ink); font-weight: 550; }
+.field + .chips { margin-top: -.5rem; max-width: 30rem; }
 .hint { flex: 1 0 100%; font-size: .8125rem; margin: 0; }
 .parameter:has([value=number]:checked) .for-choice, .parameter:has([value=choice]:checked) .for-number,
 .parameter:has([value=text]:checked) :is(.for-number, .for-choice) { display: none; }
@@ -303,5 +307,6 @@ td summary.icon:hover { color: var(--bad); }
   input:not([type=checkbox], [type=radio], [type=hidden]), select, button, .button { min-height: 2.75rem; }
   .side li a, summary { padding-block: .65rem; }
   button.bin { width: 2.75rem; }
+  .chips :is(a, button) { min-height: 2.75rem; display: inline-flex; align-items: center; }
   .icon, td summary.icon { padding: .85rem; margin-block: -.85rem; }
 }

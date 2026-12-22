@@ -16,8 +16,6 @@ urlpatterns = [
     ),
     path("products/<uuid:pk>/history/", views.product_history_page, name="product_history"),
     path("product-pcbs/<uuid:pk>/<str:action>/", views.use_action, name="use_action"),
-    path("families/", views.family_list, name="family_list"),
-    path("families/<uuid:pk>/", views.family_edit, name="family_edit"),
     path("pcbs/", views.pcb_list, name="pcb_list"),
     path("pcbs/new/", views.pcb_new, name="pcb_new"),
     path("pcbs/<uuid:pk>/", views.pcb_detail, name="pcb_detail"),

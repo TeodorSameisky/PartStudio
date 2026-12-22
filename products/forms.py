@@ -1,7 +1,7 @@
 from django import forms
 
 from files.pictures import ACCEPT
-from products.models import Family, Pcb, PcbFile, PcbRevision, Product
+from products.models import Pcb, PcbFile, PcbRevision, Product
 
 
 class _WithReason(forms.ModelForm):
@@ -13,16 +13,10 @@ class _WithReason(forms.ModelForm):
             self.fields["reason"] = forms.CharField(label="Reason for the change", max_length=300)
 
 
-class FamilyForm(forms.ModelForm):
-    class Meta:
-        model = Family
-        fields = ["name", "description"]
-
-
 class ProductForm(_WithReason):
     tags = forms.CharField(
         required=False,
-        help_text="Separate them with commas, for example HV, 20 A.",
+        help_text="Separate them with commas, for example Servo X, HV, 20 A.",
         widget=forms.TextInput(attrs={"autocomplete": "off"}),
     )
 
@@ -35,9 +29,9 @@ class ProductForm(_WithReason):
 
     class Meta:
         model = Product
-        fields = ["name", "family", "description"]
+        fields = ["name", "description"]
 
-    field_order = ["name", "family", "tags", "description", "picture", "remove_picture"]
+    field_order = ["name", "tags", "description", "picture", "remove_picture"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

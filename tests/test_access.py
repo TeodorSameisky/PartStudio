@@ -167,7 +167,7 @@ def test_audit_log_links_only_to_pages_the_reader_may_open(client, make_user):
 def test_every_kind_of_item_belongs_to_an_area():
     ours = {"accounts", "parts", "sources", "products", "costs", "prices", "connections"}
     for _, kinds in AREAS.values():
-        for kind in kinds:
+        for kind in set(kinds) - {"products.family"}:  # only in old events
             assert apps.get_model(kind)._meta.app_label in ours
     listed = {kind for _, kinds in AREAS.values() for kind in kinds}
     assert set(ITEM_PAGES) <= listed

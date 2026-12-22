@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
 from django.urls import reverse
 
 from accounts.privileges import Privilege
@@ -19,6 +18,7 @@ from parts.search import find_parts, search, with_values
 from products.health import bom_health
 from products.models import Pcb, PcbRevision, Product
 from products.parts_list import plain, used_parts
+from products.search import name_has
 from products.usage import where_used
 from sources.models import ApprovedSource, ManufacturerPart, match_key
 
@@ -231,7 +231,7 @@ def find_categories(names):
 
 
 def find_products(names):
-    products = Product.objects.select_related("family").prefetch_related("tags")
+    products = Product.objects.prefetch_related("tags")
     if not names:
         return list(products)
     found = []
@@ -441,29 +441,21 @@ def find_mpn(user, mpn, limit, offset):
 @tool(
     "List products",
     Privilege.PRODUCT_VIEW,
-    query=text("Part of the name, description, family or a tag."),
+    query=text("Part of the name, description or a tag."),
     limit=LIMIT,
     offset=OFFSET,
 )
 def list_products(user, limit, offset, query=""):
-    """List products with family, tags and the PCB revisions they are built with."""
-    products = Product.objects.select_related("family").prefetch_related(
-        "tags", "pcbs__revision__pcb"
-    )
+    """List products with tags and the PCB revisions they are built with."""
+    products = Product.objects.prefetch_related("tags", "pcbs__revision__pcb")
     if query.strip():
-        fields = ("name", "description", "family__name", "tags__name")
-        wanted = Q()
-        for name in fields:
-            wanted |= Q(**{f"{name}__icontains": query.strip()})
-        ids = Product.objects.filter(wanted).values("pk")
-        products = products.filter(pk__in=ids)
+        products = products.filter(name_has(query.strip()))
 
     def show(rows):
         return [
             {
                 "name": product.name,
                 "description": product.description,
-                "family": product.family.name,
                 "tags": [tag.name for tag in product.tags.all()],
                 "pcbs": [board_facts(use.revision, use.quantity) for use in product.pcbs.all()],
                 "page": link("product_detail", product.pk),
