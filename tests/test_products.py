@@ -15,12 +15,22 @@ from PIL import Image
 from accounts.models import Role
 from costs.calculate import lines_of
 from files.models import StoredFile
+from files.services import open_file
 from parts import services as parts
-from parts.models import Category
+from parts.models import Category, Part, PartRevision
 from parts.services import Outdated
 from products import health, services
 from products.bom_file import BomProblems, read_bom
-from products.models import BomLine, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
+from products.models import (
+    BomDownload,
+    BomLine,
+    Pcb,
+    PcbFile,
+    PcbRevision,
+    Product,
+    ProductPcb,
+    Tag,
+)
 from products.parts_list import used_parts
 from products.usage import built_with, directly_in, pcb_history, product_history, usage, where_used
 from sources import services as sources
@@ -249,7 +259,7 @@ def test_a_released_revision_is_fixed(ada, make):
         lambda: BomLine.objects.create(revision=revision, kpn="1", quantity=1),
         lambda: PcbFile.objects.create(revision=revision, kind="other", name="x", file=stored),
     ):
-        with pytest.raises(DatabaseError, match="released PCB revision"), transaction.atomic():
+        with pytest.raises(DatabaseError, match="finished PCB revision"), transaction.atomic():
             change()
 
 
@@ -464,7 +474,9 @@ def test_starting_roles_can_use_products(db):
 
 
 def sheet_rows(answer):
-    sheet = load_workbook(io.BytesIO(b"".join(answer.streaming_content))).active
+    """Of a download page, or of a kept download."""
+    content = answer.streaming_content if hasattr(answer, "status_code") else open_file(answer.file)
+    sheet = load_workbook(io.BytesIO(b"".join(content))).active
     return [[cell.value for cell in row] for row in sheet.iter_rows()], sheet
 
 
@@ -487,7 +499,7 @@ def test_the_bom_is_enhanced_with_approved_mpns(
     assert page.index("=NEW+1") < page.index("OLD-1")
     assert "WAIT-1" not in page and "Unknown number" in page
 
-    answer = client.get(reverse("bom_with_mpns", args=[revision.pk]))
+    answer = client.post(reverse("bom_with_mpns", args=[revision.pk]))
     assert "Control A BOM" in answer["Content-Disposition"]
     content, sheet = sheet_rows(answer)
     assert content[1][0].startswith("Released")
@@ -505,7 +517,7 @@ def test_parts_without_an_approved_mpn_are_marked(client, make_user, make, appro
     client.force_login(make_user("viewer", "part.view", "product.view", "product.download"))
     page = client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
     assert "No approved MPN 1" in page
-    content, _ = sheet_rows(client.get(reverse("bom_with_mpns", args=[revision.pk])))
+    content, _ = sheet_rows(client.post(reverse("bom_with_mpns", args=[revision.pk])))
     assert content[1][0] == "DRAFT, NOT RELEASED" and content[5][5] == "No approved MPN"
 
 
@@ -517,7 +529,108 @@ def test_the_enhanced_bom_needs_both_privileges(client, make_user, make, missing
     )
     url = reverse("bom_with_mpns", args=[revision.pk])
     assert url not in client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
-    assert client.get(url).status_code == 403
+    assert client.post(url).status_code == 403
+
+
+def test_every_enhanced_bom_is_kept_as_it_was(client, make_user, make, approved_part, approve_mpn):
+    approve_mpn(approved_part, "FIRST-1")
+    revision = make("Control", "A", {approved_part.kpn: 2})
+    client.force_login(make_user("viewer", "part.view", "product.view", "product.download"))
+    page, url = (reverse(name, args=[revision.pk]) for name in ("pcb_revision", "bom_with_mpns"))
+    assert client.get(url).status_code == 405 and not BomDownload.objects.exists()
+    sent = b"".join(client.post(url).streaming_content)
+    approve_mpn(approved_part, "SECOND-1")
+    client.post(url)
+    kept = BomDownload.objects.last()
+    assert kept.by.username == "viewer" and revision.downloads.count() == 2
+    again = client.get(reverse("kept_bom", args=[kept.pk]))
+    assert b"".join(again.streaming_content) == sent
+    rows, _ = sheet_rows(client.get(reverse("kept_bom", args=[kept.pk])))
+    assert "FIRST-1" in rows[5] and "SECOND-1" not in rows[5]
+    assert "2 times" in client.get(page).content.decode()
+    assert pcb_history(revision.pcb)[0].action == "pcb.bom_downloaded"
+    for change in (kept.delete, lambda: BomDownload.objects.update(name="x")):
+        with pytest.raises(DatabaseError), transaction.atomic():
+            change()
+    client.force_login(make_user("other", "product.view", "product.download"))
+    assert client.get(reverse("kept_bom", args=[kept.pk])).status_code == 403
+    assert "2 times" not in client.get(page).content.decode()
+
+
+def test_discarding_a_pcb_draft(client, ada, ben, make, drive):
+    revision = make("Control", "A", {"1102-001": 1}, released=False)
+    pcb = revision.pcb
+    use = services.add_pcb(ada, drive, pcb)
+    with pytest.raises(PermissionDenied):
+        services.discard_revision(ben, revision, revision.version, note="Wrong")
+    with pytest.raises(ValidationError, match="Say why"):
+        services.discard_revision(ada, revision, revision.version, note=" ")
+    with pytest.raises(ValidationError, match="product uses this PCB"):
+        services.discard_revision(ada, revision, revision.version, note="Wrong")
+    services.remove_use(ada, use, reason="Wrong")
+    client.force_login(ada)
+    url = reverse("review_discard", args=["pcb", revision.pk])
+    answer = client.post(url, {"version": revision.version, "note": "Wrong"})
+    assert answer["Location"] == reverse("pcb_detail", args=[pcb.pk])
+    revision.refresh_from_db()
+    assert revision.is_discarded and where_used("1102-001") == []
+    assert reverse("pcb_revision", args=[revision.pk]) not in client.get(answer["Location"]).text
+    assert "Discarded" in client.get(reverse("pcb_revision", args=[revision.pk])).text
+    with pytest.raises(ValidationError, match="no revision yet"):
+        services.add_pcb(ada, drive, pcb)
+    with pytest.raises(ValidationError, match="discarded"):
+        services.upload_bom(ada, revision, upload("KPN,Qty\n1102-001,1\n"))
+    with pytest.raises(DatabaseError), transaction.atomic():
+        PcbRevision.objects.filter(pk=revision.pk).update(state="draft")
+    with pytest.raises(DatabaseError), transaction.atomic():
+        revision.lines.all().delete()
+    second = make(pcb, "A", {"1102-001": 1})  # the name is free again
+    services.add_pcb(ada, drive, pcb)
+    assert built_with(drive.pcbs.all())[0].revision == second
+    with pytest.raises(Outdated):
+        services.discard_revision(ada, second, second.version, note="Too late")
+
+
+def test_parts_that_should_not_be_used(client, ada, make, drive, approved_part, make_user):
+    kpn, other = approved_part.kpn, parts.create_part(ada, approved_part.category, description="N")
+    revision = make("Control", "A", {kpn: 2})
+    with pytest.raises(ValidationError, match="not approved yet"):
+        parts.stop_using(ada, approved_part, reason="Too weak", replaced_by=other.kpn)
+    for wrong, text in ((kpn, "itself"), ("9999-999", "no part")):
+        with pytest.raises(ValidationError, match=text):
+            parts.stop_using(ada, approved_part, reason="Too weak", replaced_by=wrong)
+    draft = other.revisions.get()
+    PartRevision.objects.filter(pk=draft.pk).update(state="approved")
+    Part.objects.filter(pk=other.pk).update(current=draft)
+    client.force_login(ada)
+    found = client.get(reverse("replacement_suggestions", args=[kpn]), {"q": "1102"}).text
+    assert other.kpn in found and kpn not in found
+    sent = {"reason": "Too weak", "replaced_by": other.kpn}
+    client.post(reverse("part_use", args=[kpn]), sent)
+    approved_part.refresh_from_db()
+    assert approved_part.warning == f"Do not use, replaced by {other.kpn}"
+    with pytest.raises(ValidationError, match="itself marked"):  # so there is never a circle
+        parts.stop_using(ada, other, reason="Loop", replaced_by=kpn)
+
+    page = client.get(reverse("part_detail", args=[kpn])).text
+    assert "Too weak" in page and "Use again" in page
+    assert f">{kpn}</a>" in client.get(reverse("part_detail", args=[other.kpn])).text
+    listed = client.get(reverse("part_list"), {"status": "do_not_use"}).text
+    assert f">{kpn}</a>" in listed and f">{other.kpn}</a>" not in listed
+    page = client.get(reverse("pcb_revision", args=[revision.pk])).text
+    assert "Do not use 1" in page and "Replaced by" in page
+    risks = health.bom_health([(revision, 1)]).problem_lines[0].problems
+    assert risks[0].text == approved_part.warning
+    loader = make_user("loader", "part.view", "product.download")
+    rows, _ = sheet_rows(services.download_bom(loader, revision))
+    assert rows[5][5] == approved_part.warning
+    assert kpn not in client.get(reverse("part_suggestions", args=[drive.pk]), {"q": kpn}).text
+    with pytest.raises(ValidationError, match="Do not use"):
+        services.add_part(ada, drive, kpn)
+
+    client.post(reverse("part_use", args=[kpn]), {"reason": "Mistake", "again": "1"})
+    approved_part.refresh_from_db()
+    assert (approved_part.warning, approved_part.replaced_by) == ("", None)
 
 
 # --- Health

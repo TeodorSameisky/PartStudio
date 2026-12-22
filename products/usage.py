@@ -22,7 +22,9 @@ def built_with(uses):
     That is the newest release, or the latest draft of a PCB that was never released.
     """
     uses = list(uses.select_related("product", "pcb"))
-    revisions = PcbRevision.objects.filter(pcb__in={use.pcb_id for use in uses})
+    revisions = PcbRevision.objects.filter(
+        pcb__in={use.pcb_id for use in uses}, state__in=PcbRevision.KEPT
+    )
     released = F("released_at").desc(nulls_last=True)
     current = {}
     for revision in revisions.select_related("pcb").order_by(released, "-created_at"):
@@ -53,7 +55,7 @@ def where_used(kpn):
     Current are drafts and the newest release of a PCB. They name every product with that PCB.
     """
     lines = (
-        BomLine.objects.filter(kpn=kpn)
+        BomLine.objects.filter(kpn=kpn, revision__state__in=PcbRevision.KEPT)
         .select_related("revision__pcb")
         .prefetch_related("revision__pcb__uses__product")
         .annotate(newest=newest_released(OuterRef("revision__pcb")))

@@ -68,6 +68,8 @@ def bom_sheet(revision):
 
 def _note(line):
     notes = [line.problem] if line.problem else []
+    if line.part and line.part.do_not_use:
+        notes = [line.part.warning]
     for use in line.uses:
         item = use.manufacturer_part
         if item.status == Status.OBSOLETE and not line.problem:

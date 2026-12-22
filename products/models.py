@@ -55,6 +55,9 @@ class PcbRevision(models.Model):
         DRAFT = "draft", "Draft"
         WAITING = "waiting", "Waiting for approval"
         RELEASED = "released", "Released"
+        DISCARDED = "discarded", "Discarded"
+
+    KEPT = (State.DRAFT, State.WAITING, State.RELEASED)
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     pcb = models.ForeignKey(Pcb, on_delete=models.PROTECT, related_name="revisions")
@@ -83,9 +86,14 @@ class PcbRevision(models.Model):
     class Meta:
         ordering = ["-created_at"]
         constraints = [
-            models.UniqueConstraint("pcb", Lower("name"), name="pcb_revision_once"),
+            models.UniqueConstraint(
+                "pcb",
+                Lower("name"),
+                name="pcb_revision_once",
+                condition=~models.Q(state="discarded"),
+            ),
             models.CheckConstraint(
-                condition=models.Q(state__in=["draft", "waiting"], released_at=None)
+                condition=models.Q(state__in=["draft", "waiting", "discarded"], released_at=None)
                 | models.Q(state="released", released_at__isnull=False),
                 name="pcb_revision_released_at",
             ),
@@ -102,6 +110,27 @@ class PcbRevision(models.Model):
     @property
     def is_released(self):
         return self.state == self.State.RELEASED
+
+    @property
+    def is_discarded(self):
+        return self.state == self.State.DISCARDED
+
+
+class BomDownload(models.Model):
+    """The BOM with approved MPNs exactly as someone downloaded it, for example for the EMS."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    revision = models.ForeignKey(PcbRevision, on_delete=models.PROTECT, related_name="downloads")
+    name = models.CharField(max_length=255)
+    file = models.ForeignKey(StoredFile, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-at"]
+
+    def __str__(self):
+        return self.name
 
 
 class BomLine(models.Model):

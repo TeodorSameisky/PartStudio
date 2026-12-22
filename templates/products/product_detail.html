@@ -51,7 +51,7 @@
   <tbody>
   {% for use, change in parts %}
   <tr><td>{% if "part.view" in user.privileges %}<a class="kpn" href="{% url 'part_detail' use.part.kpn %}">{{ use.part.kpn }}</a>{% else %}<span class="kpn">{{ use.part.kpn }}</span>{% endif %} <span class="sub">{{ use.part.shown_description }}</span></td>
-    <td><span class="state{% if use.part.current_id %} good{% endif %}">{% if use.part.current_id %}Approved{% else %}Not approved{% endif %}</span></td>
+    <td><span class="state{% if use.part.do_not_use %} bad{% elif use.part.current_id %} good{% endif %}">{% if use.part.do_not_use %}{{ use.part.warning }}{% elif use.part.current_id %}Approved{% else %}Not approved{% endif %}</span></td>
     <td class="num">{{ use.amount }}</td>
     {% if change %}{% include "products/_use_change.html" with kind="parts" name=use.part.kpn %}{% endif %}</tr>
   {% empty %}<tr><td colspan="4">Parts that are not on a PCB, such as a heatsink or an enclosure.</td></tr>

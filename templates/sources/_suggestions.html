@@ -1,5 +1,5 @@
 {% for item in items %}<li role="option" id="mpn-option-{{ forloop.counter }}" aria-selected="false" data-id="{{ item.pk }}" data-value="{{ item.mpn }}"><span><b>{{ item.mpn }}</b> <span class="muted">{{ item.manufacturer }}</span>{% if item.description %}<span class="sub">{{ item.description }}</span>{% endif %}</span>{% include "sources/_status.html" %}</li>
-{% empty %}<li role="option" aria-disabled="true" class="muted">{% if known and known.state == "approved" %}{{ known }} is already listed.{% elif known %}{{ known }} is not approved yet.{% else %}No other approved MPN matches.{% endif %}</li>
+{% empty %}<li role="option" aria-disabled="true" class="muted">{% if known and known.state == "approved" %}{{ known }} is already listed.{% elif known.state == "discarded" %}{{ known }} was discarded.{% elif known %}{{ known }} is not approved yet.{% else %}No other approved MPN matches.{% endif %}</li>
 {% if known and known.state != "approved" %}<li role="option" id="mpn-option-open" aria-selected="false" data-id="" data-href="{% url 'mpn_detail' known.pk %}">Open this MPN</li>
 {% elif may_create and not known %}<li role="option" id="mpn-option-new" aria-selected="false" data-id="" data-href="{% url 'mpn_new' %}?mpn={{ query|urlencode:"" }}"><span>Create MPN <b>{{ query }}</b></span></li>{% endif %}
 {% endfor %}

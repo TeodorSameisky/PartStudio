@@ -85,15 +85,35 @@ class Part(models.Model):
     current = models.ForeignKey(
         "PartRevision", null=True, on_delete=models.PROTECT, related_name="+"
     )
+    # A warning in every BOM. It changes neither the approval nor what is already built.
+    do_not_use = models.BooleanField(default=False)
+    replaced_by = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="replaces"
+    )
+    do_not_use_reason = models.CharField(max_length=300, blank=True)
 
     class Meta:
         ordering = ["category__code", "number"]
         constraints = [
-            models.UniqueConstraint(fields=["category", "number"], name="part_number_once")
+            models.UniqueConstraint(fields=["category", "number"], name="part_number_once"),
+            models.CheckConstraint(
+                condition=Q(do_not_use=True) | Q(replaced_by=None), name="part_replaced_not_used"
+            ),
+            models.CheckConstraint(
+                condition=Q(replaced_by=None) | ~Q(replaced_by=F("id")),
+                name="part_replaced_by_other",
+            ),
         ]
 
     def __str__(self):
         return self.kpn
+
+    @property
+    def warning(self):
+        """Why new designs should not use it, or nothing."""
+        if not self.do_not_use:
+            return ""
+        return f"Do not use, replaced by {self.replaced_by}" if self.replaced_by else "Do not use"
 
 
 class PartRevision(models.Model):

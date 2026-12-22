@@ -191,8 +191,13 @@ def _identify(actor, item, manufacturer_name, mpn, confirmed):
     same = ManufacturerPart.objects.filter(key=key).exclude(pk=item.pk)
     for other in same.select_related("manufacturer"):
         if other.manufacturer == manufacturer and other.mpn == mpn:
+            if other.state == Approval.DISCARDED:
+                raise ValidationError(
+                    f"{other} was discarded. Restore it instead: MPNs, status “Discarded”."
+                )
             raise ValidationError(f"{other} already exists.")
-        doubts.append(f"{other} already exists and looks similar.")
+        if other.state != Approval.DISCARDED:
+            doubts.append(f"{other} already exists and looks similar.")
     if doubts and not confirmed:
         error = NeedsConfirmation(doubts)
         error.similar = similar
@@ -253,6 +258,7 @@ def update_mpn(
         raise Outdated()
     if item.state == Approval.WAITING:
         raise ValidationError("This MPN is waiting for approval. Take it back to change it.")
+    _need_kept(item)
     before = _details(item)
     if find_manufacturer(manufacturer) != item.manufacturer or mpn.strip() != item.mpn:
         if item.state == Approval.APPROVED or item.uses.exists():
@@ -300,6 +306,30 @@ def take_back_mpn(actor, item, version):
     return _move(actor, item, version, Approval.WAITING, Approval.DRAFT, "mpn.taken_back")
 
 
+def _need_kept(item):
+    if item.state == Approval.DISCARDED:
+        raise ValidationError("This MPN was discarded. Restore it to change it.")
+
+
+@transaction.atomic
+def discard_mpn(actor, item, version, *, note):
+    """Put away an MPN that was never approved. It can be restored."""
+    require(actor, Privilege.SOURCE_DRAFT)
+    _need_reason(note)
+    item = _lock_mpn(item)
+    if item.state not in (Approval.DRAFT, Approval.WAITING):
+        raise Outdated()
+    if item.uses.filter(state__in=ApprovedSource.OPEN).exists():
+        raise ValidationError("A part lists this MPN. Remove it there first.")
+    return _move(actor, item, version, item.state, Approval.DISCARDED, "mpn.discarded", note)
+
+
+@transaction.atomic
+def restore_mpn(actor, item, version):
+    require(actor, Privilege.SOURCE_DRAFT)
+    return _move(actor, item, version, Approval.DISCARDED, Approval.DRAFT, "mpn.restored")
+
+
 def may_decide_mpn(actor, item):
     if Privilege.SOURCE_APPROVE not in actor.privileges:
         return False
@@ -337,6 +367,7 @@ def set_status(actor, item, *, status, source, last_buy_date=None):
     """Record a status check. It counts at once for every KPN using the MPN."""
     require(actor, Privilege.SOURCE_DRAFT)
     item = _lock_mpn(item)
+    _need_kept(item)
     if status == Status.LAST_BUY and not last_buy_date:
         raise ValidationError("Enter the last order date.")
     if status != Status.LAST_BUY:
@@ -361,7 +392,7 @@ def set_status(actor, item, *, status, source, last_buy_date=None):
 def check_due(items):
     """MPNs in use or in preparation whose status was not checked for a year."""
     old = Q(checked_at=None) | Q(checked_at__lt=timezone.now() - CHECK_AFTER)
-    return items.filter(old).exclude(status=Status.OBSOLETE)
+    return items.filter(old).exclude(status=Status.OBSOLETE).exclude(state=Approval.DISCARDED)
 
 
 # --- Approval for a KPN ----------------------------------------------------

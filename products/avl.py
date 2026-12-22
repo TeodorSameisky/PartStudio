@@ -38,6 +38,8 @@ def count_problems(lines):
 def _problem(line):
     if line.part is None:
         return ("Unknown number" if line.kpn else "No part number"), "bad"
+    if line.part.do_not_use:
+        return "Do not use", "bad"
     if line.part.current_id is None:
         return "Not approved", "bad"
     if not line.uses:

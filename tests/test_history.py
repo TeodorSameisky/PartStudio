@@ -160,7 +160,7 @@ def test_history_on_the_pages(client, make_user, ada, part, item):
 
 def test_withdrawing_on_the_page_keeps_the_reason(client, ada, part):
     client.force_login(ada)
-    url = reverse("revision_withdraw", args=[part.revisions.get().pk])
+    url = reverse("review_discard", args=["part", part.revisions.get().pk])
     client.post(url, {"version": 1})
     assert part.revisions.get().is_open
     client.post(url, {"version": 1, "note": "Duplicate of 1102-007"})

@@ -416,3 +416,43 @@ def test_lists_are_sorted(client, ada):
     for url in ("/mpns/", "/manufacturers/", "/categories/"):
         text = client.get(url).content.decode().split("<main")[1]
         assert text.index("A1") < text.index("B2") < text.index("C3"), url
+
+
+# --- Discarding
+
+
+def test_an_mpn_draft_can_be_discarded_and_restored(client, ada, make_user, parts):
+    item = services.create_mpn(ada, manufacturer="Vishay", mpn="TYPO-1", confirmed=True)
+    client.force_login(ada)
+    page = reverse("mpn_detail", args=[item.pk])
+    assert reverse("review_discard", args=["mpn", item.pk]) in client.get(page).text
+    with pytest.raises(ValidationError, match="Say why"):
+        services.discard_mpn(ada, item, item.version, note="")
+    sent = {"version": item.version, "note": "Wrong number"}
+    answer = client.post(reverse("review_discard", args=["mpn", item.pk]), sent)
+    assert answer["Location"] == page
+    item.refresh_from_db()
+    assert item.state == "discarded" and "Restore" in client.get(page).text
+    assert "TYPO-1" not in client.get(reverse("mpn_list")).text
+    assert "TYPO-1" in client.get(reverse("mpn_list"), {"status": "discarded"}).text
+    assert not services.check_due(ManufacturerPart.objects.all()).exists()
+    with pytest.raises(ValidationError, match="was discarded. Restore it"):
+        services.create_mpn(ada, manufacturer="Vishay", mpn="TYPO-1", confirmed=True)
+    with pytest.raises(ValidationError, match="Restore it"):
+        services.set_status(ada, item, status=Status.ACTIVE, source="Website")
+    with pytest.raises(ValidationError, match="not approved"):
+        services.propose_source(ada, parts[0], item)
+    assert client.get(reverse("mpn_edit", args=[item.pk])).status_code == 302
+
+    client.post(reverse("mpn_restore", args=[item.pk]), {"version": item.version})
+    item.refresh_from_db()
+    assert item.state == "draft"
+    actions = AuditEvent.objects.filter(entity_id=str(item.pk)).order_by("at")
+    assert list(actions.values_list("action", "reason"))[-2:] == [
+        ("mpn.discarded", "Wrong number"),
+        ("mpn.restored", ""),
+    ]
+    with pytest.raises(PermissionDenied):
+        services.discard_mpn(make_user("eve", "part.view"), item, item.version, note="No")
+    with pytest.raises(Outdated):
+        services.discard_mpn(ada, ready(item), item.version, note="Approved ones stay")

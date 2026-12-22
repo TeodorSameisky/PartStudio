@@ -5,6 +5,7 @@ import re
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.privileges import Privilege
@@ -311,6 +312,59 @@ def take_back(actor, revision, version):
     revision.save()
     record(actor, "revision.taken_back", revision)
     return revision
+
+
+def _use_state(part):
+    return {
+        "do_not_use": "Yes" if part.do_not_use else "No",
+        "replaced_by": str(part.replaced_by or ""),
+    }
+
+
+def _set_use(actor, part, action, *, do_not_use, replaced_by, reason):
+    if not reason.strip():
+        raise ValidationError("Say why.")
+    before, earlier = _use_state(part), part.do_not_use_reason
+    part.do_not_use, part.replaced_by = do_not_use, replaced_by
+    part.do_not_use_reason = reason.strip() if do_not_use else ""
+    part.full_clean(exclude=["current"])
+    part.save()
+    if (before, earlier) != (_use_state(part), part.do_not_use_reason):
+        record(actor, action, part, before=before, after=_use_state(part), reason=reason.strip())
+    return part
+
+
+@transaction.atomic
+def stop_using(actor, part, *, reason, replaced_by=""):
+    """Warn against a part, and name the KPN to use instead if there is one."""
+    require(actor, Privilege.PART_DRAFT)
+    kpn = replaced_by.strip()
+    # Both are locked, so two parts cannot replace each other.
+    both = Part.objects.select_for_update().filter(Q(pk=part.pk) | Q(kpn=kpn)).order_by("pk")
+    found = {item.kpn: item for item in both}
+    other = found.get(kpn)
+    if kpn:
+        if other is None:
+            raise ValidationError(f"There is no part {kpn}.")
+        if other.pk == part.pk:
+            raise ValidationError("A part cannot replace itself.")
+        if other.do_not_use:
+            raise ValidationError(f"{kpn} is itself marked as do not use.")
+        if other.current_id is None:
+            raise ValidationError(f"{kpn} is not approved yet.")
+    part = found[part.kpn]
+    return _set_use(
+        actor, part, "part.do_not_use", do_not_use=True, replaced_by=other, reason=reason
+    )
+
+
+@transaction.atomic
+def use_again(actor, part, *, reason):
+    require(actor, Privilege.PART_DRAFT)
+    part = Part.objects.select_for_update().get(pk=part.pk)
+    return _set_use(
+        actor, part, "part.use_again", do_not_use=False, replaced_by=None, reason=reason
+    )
 
 
 def new_mpns(part):

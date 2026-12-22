@@ -65,6 +65,7 @@ class ManufacturerPart(models.Model):
         DRAFT = "draft", "Draft"
         WAITING = "waiting", "Waiting for approval"
         APPROVED = "approved", "Approved"
+        DISCARDED = "discarded", "Discarded"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     manufacturer = models.ForeignKey(Manufacturer, on_delete=models.PROTECT, related_name="parts")

@@ -10,7 +10,7 @@ from parts.units import NotAValue, parse_filter
 def find_parts(*, query="", status=""):
     """A part is found by its approved revision, or by the latest if none is approved."""
     revisions = PartRevision.objects.filter(part=OuterRef("pk")).order_by("-revision")
-    parts = Part.objects.select_related("category", "current").annotate(
+    parts = Part.objects.select_related("category", "current", "replaced_by").annotate(
         shown_id=Coalesce(F("current_id"), Subquery(revisions.values("pk")[:1])),
         open_state=Subquery(revisions.filter(state__in=PartRevision.OPEN).values("state")[:1]),
         shown_description=Coalesce(
@@ -21,6 +21,8 @@ def find_parts(*, query="", status=""):
         parts = parts.filter(Q(kpn__icontains=query) | Q(shown_description__icontains=query))
     if status == "approved":
         parts = parts.filter(current__isnull=False)
+    elif status == "do_not_use":
+        parts = parts.filter(do_not_use=True)
     elif status in PartRevision.OPEN:
         parts = parts.filter(open_state=status)
     return parts

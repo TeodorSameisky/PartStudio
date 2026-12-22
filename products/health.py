@@ -103,6 +103,8 @@ def _problems(line, due):
         text = "Unknown part number" if line.kpn else "No part number"
         yield Problem("number", BAD, text)
         return
+    if line.part.do_not_use:
+        yield Problem("number", BAD, line.part.warning)
     if line.part.current_id is None:
         yield Problem("number", BAD, "Part is not approved")
     if not line.items:

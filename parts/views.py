@@ -119,7 +119,9 @@ def part_new(request):
 
 @needs(Privilege.PART_VIEW)
 def part_detail(request, kpn):
-    part = get_object_or_404(Part.objects.select_related("category", "current"), kpn=kpn)
+    part = get_object_or_404(
+        Part.objects.select_related("category", "current", "replaced_by"), kpn=kpn
+    )
     revisions = list(part.revisions.select_related("decided_by"))
     open_revision = next((r for r in revisions if r.is_open), None)
     shown = part.current or open_revision or revisions[0]
@@ -137,6 +139,7 @@ def part_detail(request, kpn):
         "shown": shown,
         "values": parameters.rows(shown),
         "part": part,
+        "replaces": part.replaces.all(),
         "open": open_revision,
         "pending": pending(open_revision) if open_revision else [],
         "open_name": f"Revision {open_revision.revision}" if open_revision else "",
@@ -227,16 +230,30 @@ def read_version(request):
 
 @require_POST
 @needs(Privilege.PART_DRAFT)
-def revision_withdraw(request, pk):
-    revision = get_object_or_404(PartRevision.objects.select_related("part"), pk=pk)
-    note = request.POST.get("note", "")
+def part_use(request, kpn):
+    """Warn against a part, or allow it again."""
+    part = get_object_or_404(Part, kpn=kpn)
+    reason = request.POST.get("reason", "")
     try:
-        services.withdraw(request.user, revision, read_version(request), note=note)
+        if "again" in request.POST:
+            services.use_again(request.user, part, reason=reason)
+            messages.success(request, f"{part} can be used again.")
+        else:
+            other = request.POST.get("replaced_by", "")
+            services.stop_using(request.user, part, reason=reason, replaced_by=other)
+            messages.success(request, f"{part} is marked as do not use.")
     except ValidationError as error:
         messages.error(request, error.messages[0])
-    else:
-        messages.success(request, f"Revision {revision.revision} was withdrawn.")
-    return redirect("part_detail", kpn=revision.part.kpn)
+    return redirect("part_detail", kpn=kpn)
+
+
+@needs(Privilege.PART_DRAFT)
+def replacement_suggestions(request, kpn):
+    """List items for the "Replaced by" field."""
+    query = request.GET.get("q", "").strip()
+    parts = find_parts(query=query, status="approved") if query else Part.objects.none()
+    parts = parts.filter(do_not_use=False).exclude(kpn=kpn)
+    return render(request, "products/_part_suggestions.html", {"parts": parts[:8]})
 
 
 @needs(Privilege.PART_VIEW)

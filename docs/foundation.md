@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 36, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 37, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -212,10 +212,20 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 - A BOM is a CSV file with KPN, quantity and references. Rows marked as not fitted are left out. A file with problems is refused with a list of rows.
 - BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
 - The EDA tool only knows the **KPN**, so symbols and exported BOMs need no MPN. PartStudio adds the **approved MPNs** (the AVL) to every line. The PCB revision page shows them, and marks parts without one.
+- PartStudio **keeps every downloaded enhanced BOM**: the exact file, who downloaded it and when. It is listed on the PCB revision and cannot be changed or deleted, so it stays clear which MPNs the EMS received.
 - The **enhanced BOM** is an Excel file, for example for the EMS. Each BOM line is one row with its MPNs side by side, so no quantity appears twice. Restrictions and obsolete MPNs are named in the note, obsolete ones come last, and the order says nothing else. The approved MPNs are those at the time of the download, which the file names; the uploaded BOM itself never changes. It needs `product.download` and `part.view`.
 - **Where used** on a KPN searches every BOM. It shows drafts and the newest release of each PCB, with every product that has this PCB and the quantity per product. Replaced revisions are on a second page. Discontinued products can be hidden, together with PCBs that only they have.
 
 ### 4.9 Approval
+
+**Nothing is deleted, but it can be put away.**
+
+- A part can be marked as **do not use**, with a reason and optionally the KPN that replaces it. Anyone who may edit parts can do this without an approval, and undo it. The BOM pages, BOM health and the enhanced BOM then warn about it, it is no longer offered for products, and it stays in every BOM that has it. The replacing part must be approved and usable itself.
+- An **MPN** that was never approved can be **discarded** with a reason. It disappears from lists and searches, and can be restored. An approved MPN gets the status obsolete or is removed from its parts instead.
+- A **PCB revision** that was never released can be discarded with a reason. Its name can then be used again. This is refused if a product would lose the only revision of its PCB.
+- An open **part revision** can be withdrawn with a reason.
+
+**The review**
 
 Part revisions, MPNs, the use of an MPN in a part, and PCB revisions share one process with three states: **draft**, **waiting for approval** and **approved** (*released* for PCBs).
 

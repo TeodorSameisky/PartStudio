@@ -1,0 +1,5 @@
+{# Gives up an open draft. Whoever includes it checks the privilege. #}
+<details class="drop"><summary class="icon" title="{{ label }}" aria-label="{{ label }} {{ item }}">{% include "_bin.html" %}</summary>
+<form method="post" action="{% url 'review_discard' slug item.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ item.version }}">
+  <div class="field"><label for="discard">Why is it no longer needed?</label><input type="text" id="discard" name="note" maxlength="300" required></div>
+  <button class="danger">{{ label }}</button></form></details>

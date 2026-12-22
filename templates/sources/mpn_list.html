@@ -7,7 +7,7 @@
 </div>
 <form class="search" role="search">
   <input type="search" name="q" value="{{ query }}" aria-label="Search MPNs" placeholder="MPN, manufacturer or description"><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
-  <select name="status" aria-label="Status"><option value="">Any status</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}<option value="open"{% if status == "open" %} selected{% endif %}>Not approved</option><option value="due"{% if status == "due" %} selected{% endif %}>Status check due</option></select>
+  <select name="status" aria-label="Status"><option value="">Any status</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}<option value="open"{% if status == "open" %} selected{% endif %}>Not approved</option><option value="discarded"{% if status == "discarded" %} selected{% endif %}>Discarded</option><option value="due"{% if status == "due" %} selected{% endif %}>Status check due</option></select>
   <select name="rohs" aria-label="RoHS"><option value="">Any RoHS</option>{% for value, label in rohs_choices %}<option value="{{ value }}"{% if value == rohs %} selected{% endif %}>RoHS: {{ label|lower }}</option>{% endfor %}</select>
   <select name="made" aria-label="Type"><option value="">Any type</option><option value="custom"{% if made == "custom" %} selected{% endif %}>Custom made</option><option value="standard"{% if made == "standard" %} selected{% endif %}>Standard</option></select>
 </form>

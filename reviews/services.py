@@ -41,6 +41,8 @@ class Kind:
     send_back: Callable
     approve_label: str = "Approve"
     return_label: str = "Return"
+    discard: Callable | None = None  # needs the same right as writing
+    discard_label: str = "Discard"
 
     @property
     def open(self):
@@ -64,6 +66,8 @@ KINDS = {
             take_back=parts.take_back,
             approve=parts.approve,
             send_back=parts.return_for_changes,
+            discard=parts.withdraw,
+            discard_label="Withdraw",
         ),
         Kind(
             slug="mpn",
@@ -78,6 +82,7 @@ KINDS = {
             take_back=sources.take_back_mpn,
             approve=sources.approve_mpn,
             send_back=sources.return_mpn,
+            discard=sources.discard_mpn,
         ),
         Kind(
             slug="use",  # of an MPN in a part. It never changes, so it has no version.
@@ -112,6 +117,7 @@ KINDS = {
             approve=products.release,
             send_back=products.return_revision,
             approve_label="Release",
+            discard=products.discard_revision,
         ),
     )
 }
@@ -130,6 +136,8 @@ STEPS = [
     "mpn.taken_back",
     "mpn.returned",
     "mpn.approved",
+    "mpn.discarded",
+    "mpn.restored",
     "source.proposed",
     "source.withdrawn",
     "source.rejected",
@@ -139,6 +147,7 @@ STEPS = [
     "pcb.taken_back",
     "pcb.returned",
     "pcb.released",
+    "pcb.discarded",
 ]
 # The newest of these says how an open item got its state.
 MOVES = [
@@ -349,6 +358,7 @@ def panel(user, subject):
         "may_send": may_send,
         "may_approve": waiting and not reason,
         "may_return": waiting and may_return(user, subject),
+        "may_discard": is_open(subject) and kind.discard and kind.write in user.privileges,
         "may_take_back": waiting and kind.write in user.privileges,
         "why_not": reason if kind.approve_right in user.privileges else "",
         "talk": conversation(subject),

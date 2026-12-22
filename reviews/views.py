@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.models import User
+from parts.models import PartRevision
 from parts.parameters import rows
 from parts.views import read_version
 from products.avl import count_problems, with_approved_mpns
@@ -110,7 +111,7 @@ def _changes(subject):
     """What the reviewer has to look at."""
     if isinstance(subject, PcbRevision):
         # Afterwards it would show the problems of today, not those of the decision.
-        lines = [] if subject.is_released else with_approved_mpns(subject.lines.all())
+        lines = with_approved_mpns(subject.lines.all()) if services.is_open(subject) else []
         problems = count_problems(lines)
         return {"comparison": compare_pcb(subject), "pcb": subject, "problems": problems}
     if isinstance(subject, ManufacturerPart):
@@ -137,6 +138,24 @@ def _beside_approved(part, new, *, others=True):
     approved = part.sources.filter(state=ApprovedSource.State.APPROVED)
     approved = approved.exclude(pk__in=[link.pk for link in new])
     return [*new, *approved.select_related("manufacturer_part__manufacturer")]
+
+
+@require_POST
+def review_discard(request, kind, pk):
+    subject, version = _find(request, kind, pk), read_version(request)
+    kind = services.kind_of(subject)
+    if kind.discard is None:
+        raise Http404
+    try:
+        kind.discard(request.user, subject, version, note=request.POST.get("note", ""))
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+        return redirect(place(subject))
+    done = "withdrawn" if isinstance(subject, PartRevision) else "discarded"
+    messages.success(request, f"{subject} was {done}.")
+    if isinstance(subject, PcbRevision):
+        return redirect("pcb_detail", pk=subject.pcb_id)
+    return redirect(home(subject))
 
 
 def _run(request, target, action, result):

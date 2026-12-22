@@ -62,7 +62,8 @@ def _group(title, page, text, rows, most, show, exact):
 
 def _parts(text, most):
     def show(part):
-        return part.kpn, part.shown_description or "", reverse("part_detail", args=[part.kpn])
+        about = " · ".join(filter(None, [part.warning, part.shown_description]))
+        return part.kpn, about, reverse("part_detail", args=[part.kpn])
 
     return _group(
         "Parts", "part_list", text, find_parts(query=text), most, show, Q(kpn__iexact=text)

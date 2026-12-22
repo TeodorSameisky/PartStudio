@@ -43,6 +43,7 @@ def mpn_list(request):
         status=status if status in Status.values else "",
         rohs=rohs if rohs in Rohs.values else "",
         custom_made={"custom": True, "standard": False}.get(made),
+        discarded=status == "discarded",
     ).annotate(used=Count("uses", filter=Q(uses__state=State.APPROVED)))
     if status == "due":
         items = services.check_due(items)
@@ -120,6 +121,9 @@ def mpn_edit(request, pk):
     if item.state == ManufacturerPart.State.WAITING:
         messages.error(request, "This MPN is waiting for approval. Take it back to change it.")
         return redirect("mpn_detail", pk=pk)
+    if item.state == ManufacturerPart.State.DISCARDED:
+        messages.error(request, "This MPN was discarded. Restore it to change it.")
+        return redirect("mpn_detail", pk=pk)
     is_draft = item.state == ManufacturerPart.State.DRAFT
     label = str(item)
     version = read_version(request) if request.method == "POST" else item.version
@@ -167,6 +171,18 @@ def mpn_detail(request, pk):
         "State": State,
     }
     return render(request, "sources/mpn_detail.html", context)
+
+
+@require_POST
+@needs(Privilege.SOURCE_DRAFT)
+def mpn_restore(request, pk):
+    item = get_object_or_404(ManufacturerPart, pk=pk)
+    try:
+        services.restore_mpn(request.user, item, read_version(request))
+        messages.success(request, f"{item} is a draft again.")
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return redirect("mpn_detail", pk=pk)
 
 
 def _prices(user, item, ask):

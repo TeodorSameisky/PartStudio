@@ -323,7 +323,7 @@ def find_pcb(name):
 
 def find_revision(board, name=""):
     """The revision with this name, or the newest release, or the latest draft."""
-    revisions = board.revisions.select_related("pcb")
+    revisions = board.revisions.filter(state__in=PcbRevision.KEPT).select_related("pcb")
     if name:
         chosen = revisions.filter(name__iexact=name.strip()).first()
     else:
@@ -342,6 +342,13 @@ def board_facts(revision, number=1):
         "state": revision.get_state_display(),
         "pieces": number,
         "page": link("pcb_revision", revision.pk),
+    }
+
+
+def use_facts(part):
+    return {
+        "do_not_use": part.do_not_use,
+        "replaced_by": part.replaced_by.kpn if part.replaced_by else None,
     }
 
 
@@ -435,6 +442,7 @@ def search_parts(user, limit, offset, query="", category="", values=None):
                 "description": part.shown_description,
                 "category": str(part.category),
                 "approved": part.current_id is not None,
+                **use_facts(part),
                 "values": {
                     item.parameter.name: value
                     for item, value in zip(filters, part.columns, strict=True)
@@ -470,6 +478,8 @@ def get_part(user, kpn):
         "description": revision.description,
         "revision": revision.revision,
         "state": revision.get_state_display(),
+        **use_facts(part),
+        "why_do_not_use": part.do_not_use_reason or None,
         "newer_revision_open": part.revisions.filter(state__in=PartRevision.OPEN)
         .exclude(pk=revision.pk)
         .exists(),
@@ -681,6 +691,7 @@ def list_pcbs(user, limit, offset, query=""):
                         "page": link("pcb_revision", revision.pk),
                     }
                     for revision in board.revisions.all()
+                    if not revision.is_discarded
                 ],
                 "page": link("pcb_detail", board.pk),
             }
@@ -824,6 +835,7 @@ def parts_in_products(
                 "kpn": row.part.kpn,
                 "description": row.part.shown_description,
                 "category": str(row.part.category),
+                **use_facts(row.part),
                 "values": values[row.part.shown_id],
                 "quantity_in_one": {str(product): amount for product, amount in row.in_products},
                 "mpns": [mpn_facts(item) for item in row.items],

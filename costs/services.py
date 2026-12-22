@@ -96,7 +96,8 @@ def _match(rows):
     parts = Part.objects.in_bulk({row.kpn for row in rows if not row.mpn}, field_name="kpn")
     items = {}
     keys = {match_key(row.mpn) for row in rows if row.mpn}
-    for item in ManufacturerPart.objects.filter(key__in=keys).select_related("manufacturer"):
+    known = ManufacturerPart.objects.exclude(state=ManufacturerPart.State.DISCARDED)
+    for item in known.filter(key__in=keys).select_related("manufacturer"):
         items.setdefault(item.key, []).append(item)
     makers = dict(ManufacturerName.objects.values_list("key", "manufacturer"))
     prices, skipped = {}, []

@@ -7,9 +7,11 @@ from django.db.models import Q
 from sources.models import ApprovedSource, ManufacturerPart, match_key
 
 
-def find_mpns(*, query="", status="", rohs="", custom_made=None):
+def find_mpns(*, query="", status="", rohs="", custom_made=None, discarded=False):
     """The query is part of the MPN, its description or any name of the manufacturer."""
     items = ManufacturerPart.objects.select_related("manufacturer")
+    put_away = Q(state=ManufacturerPart.State.DISCARDED)
+    items = items.filter(put_away if discarded else ~put_away)
     if query:
         found = Q(description__icontains=query) | Q(manufacturer__names__name__icontains=query)
         if key := match_key(query):

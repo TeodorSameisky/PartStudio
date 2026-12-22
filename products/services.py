@@ -1,5 +1,7 @@
 """Rules for products, PCBs, their revisions and BOMs."""
 
+import io
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -13,7 +15,9 @@ from files.services import store
 from parts.models import Part
 from parts.services import Outdated
 from products.bom_file import BomProblems, read_bom
+from products.bom_sheet import bom_sheet
 from products.models import (
+    BomDownload,
     BomLine,
     Lifecycle,
     Pcb,
@@ -181,7 +185,8 @@ def add_pcb(actor, product, pcb, *, quantity=1, reason=""):
     product = Product.objects.select_for_update().get(pk=product.pk)
     if product.pcbs.filter(pcb=pcb).exists():
         raise ValidationError(f"{product} already uses {pcb}. Change its quantity there.")
-    if not pcb.revisions.exists():
+    pcb = Pcb.objects.select_for_update().get(pk=pcb.pk)  # its last draft may be discarded now
+    if not pcb.revisions.filter(state__in=PcbRevision.KEPT).exists():
         raise ValidationError(f"{pcb} has no revision yet.")
     return _add_use(actor, ProductPcb(product=product, pcb=pcb, quantity=quantity), reason)
 
@@ -194,6 +199,8 @@ def add_part(actor, product, kpn, *, quantity=1, reason=""):
     part = Part.objects.filter(kpn=kpn.strip()).first()
     if part is None:
         raise ValidationError(f"There is no part {kpn.strip()}. Create it on the Parts page first.")
+    if part.do_not_use:
+        raise ValidationError(f"{part}: {part.warning}.")
     if product.parts.filter(part=part).exists():
         raise ValidationError(f"{product} already contains {part}. Change its quantity there.")
     return _add_use(actor, ProductPart(product=product, part=part, quantity=quantity), reason)
@@ -320,6 +327,8 @@ def _lock_draft(actor, revision, version=None):
     now = PcbRevision.objects.select_for_update().get(pk=revision.pk)
     if now.is_released:
         raise ValidationError("A released revision cannot be changed. Start a new one.")
+    if now.is_discarded:
+        raise ValidationError("This revision was discarded. Start a new one.")
     if not now.is_draft:
         raise ValidationError("This revision is waiting for approval. Take it back to change it.")
     revision = _lock_revision(revision, version, PcbRevision.State.DRAFT)
@@ -442,6 +451,38 @@ def take_back_revision(actor, revision, version):
     require(actor, Privilege.PRODUCT_EDIT)
     State = PcbRevision.State
     return _move(actor, revision, version, State.WAITING, State.DRAFT, "pcb.taken_back")
+
+
+@transaction.atomic
+def discard_revision(actor, revision, version, *, note):
+    """Give up a revision that was never released. Its name can be used again."""
+    require(actor, Privilege.PRODUCT_EDIT)
+    _need_reason(note)
+    State = PcbRevision.State
+    pcb = Pcb.objects.select_for_update().get(pk=revision.pcb_id)
+    revision = _lock_revision(revision, version, State.DRAFT, State.WAITING)
+    others = pcb.revisions.filter(state__in=PcbRevision.KEPT).exclude(pk=revision.pk)
+    if pcb.uses.exists() and not others.exists():
+        raise ValidationError("A product uses this PCB. Remove it there first.")
+    revision.state = State.DISCARDED
+    revision.save()
+    record(actor, "pcb.discarded", revision, reason=note)
+    return revision
+
+
+def download_bom(actor, revision):
+    """The BOM with the MPNs approved now. PartStudio keeps exactly what was handed out."""
+    require(actor, Privilege.PRODUCT_DOWNLOAD)
+    require(actor, Privilege.PART_VIEW)
+    if revision.is_discarded or not revision.bom_file_id:
+        raise ValidationError("There is no BOM to download.")
+    name, content = bom_sheet(revision)
+    stored = store(io.BytesIO(content))
+    with transaction.atomic():
+        kept = BomDownload.objects.create(revision=revision, name=name, file=stored, by=actor)
+        after = {"file": name, "checksum": stored.pk[:12]}
+        record(actor, "pcb.bom_downloaded", revision, after=after)
+    return kept
 
 
 def may_decide(actor, revision):

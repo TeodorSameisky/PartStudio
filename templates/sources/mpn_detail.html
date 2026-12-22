@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ item.mpn }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ item.mpn }}</h1><div class="tools">{% include "sources/_datasheet.html" %}{% if "source.draft" in user.privileges and item.state != "waiting" %}{% url 'mpn_edit' item.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=item.mpn %}{% endif %}{% url 'mpn_history' item.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=item.mpn %}</div></div>
+<div class="head"><h1>{{ item.mpn }}</h1><div class="tools">{% include "sources/_datasheet.html" %}{% if "source.draft" in user.privileges and item.state != "waiting" and item.state != "discarded" %}{% url 'mpn_edit' item.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=item.mpn %}{% endif %}{% if item.state == "draft" and "source.draft" in user.privileges %}{% include "reviews/_discard.html" with slug="mpn" label="Discard" %}{% endif %}{% url 'mpn_history' item.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=item.mpn %}</div></div>
 <p class="lead muted">{{ item.manufacturer }}{% if item.description %} · {{ item.description }}{% endif %}</p>
-{% if not approved %}{% include "reviews/_banner.html" with kind="mpn" sending=may_send %}{% endif %}
+{% if item.state == "discarded" %}<div class="banner"><span class="state">Discarded</span>{% if "source.draft" in user.privileges %}<form method="post" action="{% url 'mpn_restore' item.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ item.version }}"><button class="quiet">Restore</button></form>{% endif %}</div>
+{% elif not approved %}{% include "reviews/_banner.html" with kind="mpn" sending=may_send %}{% endif %}
 <dl>
   <dt>Status</dt><dd>{% include "sources/_status.html" %}&ensp;<span class="kpn muted">{% if item.checked_at %}Checked {{ item.checked_at|date:"Y-m-d" }}{% else %}Never checked{% endif %}</span></dd>
   <dt>RoHS</dt><dd>{% include "sources/_rohs.html" %}</dd>

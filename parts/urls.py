@@ -7,7 +7,12 @@ urlpatterns = [
     path("parts/new/", views.part_new, name="part_new"),
     path("parts/<str:kpn>/", views.part_detail, name="part_detail"),
     path("parts/<str:kpn>/edit/", views.part_edit, name="part_edit"),
-    path("revisions/<uuid:pk>/withdraw/", views.revision_withdraw, name="revision_withdraw"),
+    path("parts/<str:kpn>/use/", views.part_use, name="part_use"),
+    path(
+        "parts/<str:kpn>/replacements/",
+        views.replacement_suggestions,
+        name="replacement_suggestions",
+    ),
     path("categories/", views.category_list, name="category_list"),
     path("categories/new/", views.category_new, name="category_new"),
     path("categories/<str:code>/", views.category_detail, name="category_detail"),

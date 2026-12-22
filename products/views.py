@@ -1,4 +1,3 @@
-import io
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -20,7 +19,6 @@ from parts.search import find_parts
 from parts.views import fill, read_version
 from products import services
 from products.avl import count_problems, with_approved_mpns
-from products.bom_sheet import bom_sheet
 from products.find import find, only_match
 from products.forms import (
     BomForm,
@@ -33,6 +31,7 @@ from products.forms import (
 )
 from products.health import CHECKS, bom_health
 from products.models import (
+    BomDownload,
     Lifecycle,
     Pcb,
     PcbFile,
@@ -162,7 +161,11 @@ def product_edit(request, pk):
 @needs(Privilege.PRODUCT_VIEW)
 def product_detail(request, pk):
     product = get_object_or_404(Product, pk=pk)
-    free = Pcb.objects.filter(revisions__isnull=False).exclude(uses__product=product).distinct()
+    free = (
+        Pcb.objects.filter(revisions__state__in=PcbRevision.KEPT)
+        .exclude(uses__product=product)
+        .distinct()
+    )
     may_edit = Privilege.PRODUCT_EDIT in request.user.privileges
     form = UseForm(request.POST or None, pcbs=free)
     if request.method == "POST":
@@ -206,7 +209,9 @@ def product_picture(request, pk, key, small=False):
 def part_suggestions(request, pk):
     """List items for the part field on the page of a product."""
     query = request.GET.get("q", "").strip()
-    parts = find_parts(query=query).exclude(in_products__product=pk) if query else []
+    parts = Part.objects.none()
+    if query:
+        parts = find_parts(query=query).filter(do_not_use=False).exclude(in_products__product=pk)
     return render(request, "products/_part_suggestions.html", {"parts": parts[:8]})
 
 
@@ -273,7 +278,7 @@ def pcb_list(request):
     for pcb in page:
         revisions = pcb.revisions.all()
         pcb.released = next((r for r in revisions if r.pk == pcb.newest), None)
-        pcb.drafts = [r for r in revisions if not r.is_released]
+        pcb.drafts = [r for r in revisions if r.state in PcbRevision.KEPT and not r.is_released]
     return render(request, "products/pcb_list.html", {"page": page, "query": query})
 
 
@@ -304,7 +309,7 @@ def pcb_detail(request, pk):
     pcb = get_object_or_404(Pcb.objects.annotate(newest=newest_released(OuterRef("pk"))), pk=pk)
     context = {
         "pcb": pcb,
-        "revisions": pcb.revisions.select_related("released_by"),
+        "revisions": pcb.revisions.filter(state__in=PcbRevision.KEPT).select_related("released_by"),
         "uses": pcb.uses.select_related("product").order_by("product__name"),
     }
     return render(request, "products/pcb_detail.html", context)
@@ -340,7 +345,7 @@ def pcb_revision_new(request, pk):
 def pcb_revision_edit(request, pk):
     revision = get_object_or_404(PcbRevision.objects.select_related("pcb"), pk=pk)
     if not revision.is_draft:
-        messages.error(request, "A released revision cannot be changed. Start a new one.")
+        messages.error(request, "Only a draft can be changed.")
         return redirect("pcb_revision", pk=pk)
     title = f"Edit {revision}"
     version = read_version(request) if request.method == "POST" else revision.version
@@ -389,19 +394,20 @@ def pcb_revision(request, pk):
         "uses": revision.pcb.uses.select_related("product").order_by("product__name"),
         "bom_form": bom_form,
         "file_form": file_form,
+        "downloads": revision.downloads.select_related("by"),
         "pending": pending(revision),
         "may_send": Privilege.PRODUCT_EDIT in user.privileges,
     }
     return render(request, "products/pcb_revision.html", context)
 
 
-def send_file(stored, name):
+EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def send_file(stored, name, content_type="application/octet-stream"):
     # Always a download with a neutral type, so the browser never runs an uploaded file.
     return FileResponse(
-        open_file(stored),
-        as_attachment=True,
-        filename=name,
-        content_type="application/octet-stream",
+        open_file(stored), as_attachment=True, filename=name, content_type=content_type
     )
 
 
@@ -413,15 +419,25 @@ def bom_download(request, pk):
     return send_file(revision.bom_file, revision.bom_name)
 
 
+@require_POST
 @needs(Privilege.PRODUCT_DOWNLOAD)
 @needs(Privilege.PART_VIEW)
 def bom_with_mpns(request, pk):
-    revision = get_object_or_404(
-        PcbRevision.objects.select_related("pcb"), pk=pk, bom_file__isnull=False
-    )
-    name, content = bom_sheet(revision)
-    kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    return FileResponse(io.BytesIO(content), as_attachment=True, filename=name, content_type=kind)
+    revision = get_object_or_404(PcbRevision.objects.select_related("pcb"), pk=pk)
+    try:
+        kept = services.download_bom(request.user, revision)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+        return redirect("pcb_revision", pk=pk)
+    return send_file(kept.file, kept.name, EXCEL)
+
+
+@needs(Privilege.PRODUCT_DOWNLOAD)
+@needs(Privilege.PART_VIEW)
+def kept_bom(request, pk):
+    """The same file as it was downloaded then."""
+    kept = get_object_or_404(BomDownload.objects.select_related("file"), pk=pk)
+    return send_file(kept.file, kept.name, EXCEL)
 
 
 @needs(Privilege.PRODUCT_DOWNLOAD)

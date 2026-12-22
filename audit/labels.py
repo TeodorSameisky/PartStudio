@@ -2,6 +2,8 @@
 
 LABELS = {
     "part.created": "Part created",
+    "part.do_not_use": "Marked as do not use",
+    "part.use_again": "Can be used again",
     "revision.started": "New revision started",
     "revision.edited": "Draft edited",
     "revision.submitted": "Sent for approval",
@@ -23,6 +25,8 @@ LABELS = {
     "mpn.returned": "Returned for changes",
     "mpn.taken_back": "Taken back to draft",
     "mpn.approved": "MPN approved",
+    "mpn.discarded": "MPN discarded",
+    "mpn.restored": "MPN restored",
     "mpn.status": "MPN status checked",
     "manufacturer.created": "Manufacturer created",
     "manufacturer.changed": "Manufacturer changed",
@@ -59,6 +63,8 @@ LABELS = {
     "pcb.returned": "Returned for changes",
     "pcb.taken_back": "Taken back to draft",
     "pcb.released": "PCB revision released",
+    "pcb.discarded": "PCB revision discarded",
+    "pcb.bom_downloaded": "BOM with MPNs downloaded",
     "pcb.bom_uploaded": "BOM uploaded",
     "pcb.file_added": "Manufacturing file added",
     "pcb.file_removed": "Manufacturing file removed",
