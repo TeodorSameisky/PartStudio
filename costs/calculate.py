@@ -251,7 +251,11 @@ def _cached(items, rates, no_rate):
     """Distributor prices that are still in the cache. This never asks a distributor."""
     delete_expired()
     found = defaultdict(list)
-    cached = CachedPrice.objects.filter(manufacturer_part__in=items, provider__in=connected())
+    cached = CachedPrice.objects.filter(
+        manufacturer_part__in=items,
+        manufacturer_part__custom_made=False,
+        provider__in=connected(),
+    )
     for answer in cached.select_related("provider"):
         for entry in answer.offers:
             if entry["currency"] not in rates:

@@ -7,6 +7,7 @@
 <dl>
   <dt>Status</dt><dd>{% include "sources/_status.html" %}&ensp;<span class="kpn muted">{% if item.checked_at %}Checked {{ item.checked_at|date:"Y-m-d" }}{% else %}Never checked{% endif %}</span></dd>
   <dt>RoHS</dt><dd>{% include "sources/_rohs.html" %}</dd>
+  {% if item.custom_made %}<dt>Custom made</dt><dd>Yes, to our specification</dd>{% endif %}
   {% if approved %}<dt>Approved</dt><dd>{{ item.decided_at|date:"Y-m-d" }} by {% person item.decided_by %} <a class="kpn" href="{% url 'review' 'mpn' item.pk %}">Show review</a></dd>{% endif %}
   {% if item.notes %}<dt>Notes</dt><dd>{{ item.notes|linebreaksbr }}</dd>{% endif %}
 </dl>
@@ -27,5 +28,5 @@
 
 {% include "costs/_offers.html" %}
 
-{% include "sources/_prices.html" %}
+{% if not item.custom_made %}{% include "sources/_prices.html" %}{% endif %}
 {% endblock %}

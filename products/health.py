@@ -129,7 +129,8 @@ def _lifecycle(items):
 def _second_source(items):
     usable = [item for item in items if item.status != Status.OBSOLETE]
     if len(usable) == 1:
-        yield Problem("source", WARN, f"Single source: {usable[0]}")
+        custom = "Custom made, single source" if usable[0].custom_made else "Single source"
+        yield Problem("source", WARN, f"{custom}: {usable[0]}")
     elif usable and len({item.manufacturer_id for item in usable}) == 1:
         yield Problem("source", WARN, f"Only one manufacturer: {usable[0].manufacturer}")
 

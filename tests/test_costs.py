@@ -228,6 +228,10 @@ def test_cheapest_price_wins_from_all_sources(ada, items, parts, board, monkeypa
     only_ems = cost(board, 100, sources=("ems",))
     assert only_ems.total.total == Decimal("216")
 
+    type(items[0]).objects.filter(pk=items[0].pk).update(custom_made=True)
+    line = next(line for line in cost(board, 100).lines if line.kpn == "1102-001")
+    assert DISTRIBUTOR not in [way.offer.source for way in line.choices]
+
 
 def test_buying_more_can_be_cheaper(ada, items, parts, board):
     offer(ada, items[0], "1: 1\n250: 0.10")

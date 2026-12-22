@@ -360,6 +360,29 @@ def test_status_is_part_of_editing(client, ada):
     assert item.last_buy_date is None
 
 
+def test_custom_made_parts(client, ada, parts):
+    item, other = mpn(ada, "XFMR-1", "Wuerth"), mpn(ada, "STANDARD-1")
+    services.propose_source(ada, parts[0], item)
+    client.force_login(ada)
+    url = reverse("mpn_edit", args=[item.pk])
+    data = {"manufacturer": "Wuerth", "mpn": item.mpn, "rohs": "unknown", "status": "unknown"}
+    data |= {"custom_made": "on", "version": 1}
+    assert "Say why" in client.post(url, data).content.decode()
+    assert client.post(url, {**data, "reason": "Our transformer"}).status_code == 302
+    item.refresh_from_db()
+    assert item.custom_made and not other.custom_made
+    event = AuditEvent.objects.filter(action="mpn.changed").latest("at")
+    assert (event.before["custom_made"], event.after["custom_made"]) == ("No", "Yes")
+
+    shown = client.get(reverse("mpn_detail", args=[item.pk])).content.decode()
+    assert "to our specification" in shown and "Distributor prices" not in shown
+    assert "Custom made" in client.get("/parts/1102-001/").content.decode()
+    custom = client.get("/mpns/", {"made": "custom"}).content.decode()
+    assert "XFMR-1" in custom and "STANDARD-1" not in custom
+    standard = client.get("/mpns/", {"made": "standard"}).content.decode()
+    assert "XFMR-1" not in standard and "STANDARD-1" in standard
+
+
 def test_viewer_only_reads(client, make_user, ada, parts):
     item = mpn(ada)
     link = services.propose_source(ada, parts[0], item)

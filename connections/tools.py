@@ -176,6 +176,7 @@ def mpn_facts(item):
         "mpn": item.mpn,
         "status": item.get_status_display(),
         "rohs": item.get_rohs_display(),
+        "custom_made": item.custom_made,
         "datasheet": item.datasheet_url or None,
         "page": link("mpn_detail", item.pk),
     }
@@ -420,7 +421,8 @@ def get_part(user, kpn):
     offset=OFFSET,
 )
 def find_mpn(user, mpn, limit, offset):
-    """Find manufacturer parts with status, RoHS, datasheet, offers and the KPNs using them."""
+    """Find manufacturer parts with status, RoHS, datasheet, offers and the KPNs using them.
+    Custom made means made to our specification, so distributors do not sell it."""
     key = match_key(mpn)
     if not key:
         raise NotPossible("Enter letters or digits.")

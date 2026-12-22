@@ -48,8 +48,12 @@ def mpn_list(request):
     rohs = request.GET.get("rohs", "")
     if rohs in Rohs.values:
         items = items.filter(rohs=rohs)
+    made = request.GET.get("made", "")
+    if made in ("custom", "standard"):
+        items = items.filter(custom_made=made == "custom")
     context = {
         "rohs": rohs,
+        "made": made,
         "rohs_choices": Rohs.choices,
         "page": Paginator(items.order_by("mpn", "manufacturer__name"), 50).get_page(
             request.GET.get("page")

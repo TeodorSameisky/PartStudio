@@ -167,3 +167,9 @@ def test_administrators_see_that_a_provider_is_turned_off(client, admin, make_us
     for user, seen in ((admin, True), (make_user("viewer", "part.view"), False)):
         client.force_login(user)
         assert ("DigiKey is turned off" in client.get(page).content.decode()) is seen
+
+
+def test_no_distributor_is_asked_for_a_custom_part(admin, item, calls):
+    item.custom_made = True
+    assert services.get_prices(admin, item, ask="all") == []
+    assert not calls

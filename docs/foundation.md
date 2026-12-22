@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 24, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 25, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -128,7 +128,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `parameter` | belongs to a category: name, kind (number, choice, text), unit, choices, required, position |
 | `parameter_value` | value in one part revision, as entered and as a number in the base unit |
 | `manufacturer`, `manufacturer_name` | main name and every known spelling |
-| `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, current status |
+| `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, custom made, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
 | `approved_source` | KPN to MPN, approval, restriction |
 | `quote`, `quote_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; exchange rates of the European Central Bank |
@@ -166,6 +166,7 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - The Sourcing page lists parts with a discontinued MPN. Parts with no active approved MPN left come first.
 - A status check is due after a year.
 - RoHS is one of: unknown, compliant, compliant with exemption, not compliant. People set it by hand, with a reason, and it shows on every KPN using the MPN.
+- An MPN can be marked as custom made: a manufacturer makes it to our specification, for example magnetics. Distributors are not asked for its prices, so costs use offers only. BOM health still counts it as a single source, and names it as custom made.
 - SiliconExpert is planned as a later source of part data such as status and RoHS. Values from it must stay distinguishable from values people entered, and a difference should be shown, not silently overwritten. What may be stored, and for how long, depends on the contract.
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
 - An administrator sets the cache time for each distributor. PartStudio shows what the terms say, but does not enforce it:

@@ -3,7 +3,7 @@
   <thead><tr><th>MPN</th><th>Manufacturer</th><th>Status</th><th>RoHS</th><th>Approval</th><th></th></tr></thead>
   <tbody>
   {% for link, revision in sources %}{% with item=link.manufacturer_part %}
-  <tr><td class="mpn"><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span>{% if link.restriction %} <span class="sub">{{ link.restriction }}</span>{% endif %}</td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td>{% include "sources/_use_state.html" %}</td>
+  <tr><td class="mpn"><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span>{% if item.custom_made %} <span class="sub">Custom made</span>{% endif %}{% if link.restriction %} <span class="sub">{{ link.restriction }}</span>{% endif %}</td><td>{{ item.manufacturer }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td>{% include "sources/_use_state.html" %}</td>
     <td>{% include "sources/_remove.html" with back="part" %}</td></tr>
   {% endwith %}{% empty %}<tr><td colspan="6">No MPN is listed for this part.</td></tr>
   {% endfor %}

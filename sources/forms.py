@@ -23,13 +23,13 @@ class MpnForm(forms.ModelForm):
         help_text="Where you checked it, for example the manufacturer's website.",
     )
     field_order = [
-        *("manufacturer", "mpn", "description", "datasheet_url", "rohs"),
+        *("manufacturer", "mpn", "description", "custom_made", "datasheet_url", "rohs"),
         *("status", "last_buy_date", "source", "notes"),
     ]
 
     class Meta:
         model = ManufacturerPart
-        fields = ["mpn", "description", "datasheet_url", "rohs", "notes"]
+        fields = ["mpn", "description", "custom_made", "datasheet_url", "rohs", "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, **kwargs):

@@ -71,6 +71,8 @@ def get_prices(actor, item, *, ask=""):
     """Prices per provider: only what is kept, or ask the "missing" or "all" providers."""
     require(actor, Privilege.PART_VIEW)
     delete_expired()
+    if item.custom_made:  # no distributor sells it, so a match would be another part
+        return []
     providers = list(connected())
     answers = {
         price.provider_id: Answer(price.provider, price.offers, price.fetched_at)

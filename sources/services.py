@@ -167,6 +167,7 @@ def _details(item):
         "description": item.description,
         "datasheet_url": item.datasheet_url,
         "rohs": item.get_rohs_display(),
+        "custom_made": "Yes" if item.custom_made else "No",
         "notes": item.notes,
     }
 
@@ -209,6 +210,7 @@ def create_mpn(
     description="",
     datasheet_url="",
     rohs=Rohs.UNKNOWN,
+    custom_made=False,
     notes="",
     confirmed=False,
 ):
@@ -217,6 +219,7 @@ def create_mpn(
         description=description,
         datasheet_url=datasheet_url,
         rohs=rohs,
+        custom_made=custom_made,
         notes=notes,
         created_by=actor,
     )
@@ -241,6 +244,7 @@ def update_mpn(
     notes,
     reason="",
     rohs=None,
+    custom_made=None,
     confirmed=False,
 ):
     require(actor, Privilege.SOURCE_DRAFT)
@@ -256,6 +260,7 @@ def update_mpn(
         _identify(actor, item, manufacturer, mpn, confirmed)
     item.description, item.datasheet_url, item.notes = description, datasheet_url, notes
     item.rohs = rohs or item.rohs
+    item.custom_made = item.custom_made if custom_made is None else custom_made
     after = _details(item)
     if before != after:
         _need_reason(reason)

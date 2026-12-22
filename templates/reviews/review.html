@@ -45,6 +45,7 @@
   <dt>Datasheet</dt><dd>{% include "sources/_datasheet.html" with item=mpn %}{% if not mpn.datasheet_url %}None{% endif %}</dd>
   <dt>Status</dt><dd>{% include "sources/_status.html" with item=mpn %}</dd>
   <dt>RoHS</dt><dd>{% include "sources/_rohs.html" with item=mpn %}</dd>
+  {% if mpn.custom_made %}<dt>Custom made</dt><dd>Yes, to our specification</dd>{% endif %}
   <dt>Notes</dt><dd>{{ mpn.notes|linebreaksbr|default:"None" }}</dd></dl>
 {% elif link %}
 <p><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> {{ link.part.current.description }}</p>

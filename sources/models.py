@@ -73,6 +73,11 @@ class ManufacturerPart(models.Model):
     description = models.CharField(max_length=200, blank=True)
     datasheet_url = models.URLField("Datasheet link", max_length=500, blank=True)
     rohs = models.CharField("RoHS", max_length=15, choices=Rohs.choices, default=Rohs.UNKNOWN)
+    custom_made = models.BooleanField(
+        default=False,
+        help_text="Made to our specification, for example magnetics. "
+        "Distributors are not asked for prices.",
+    )
     notes = models.TextField(blank=True)
     # Copied from the newest StatusRecord.
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.UNKNOWN)
