@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Sustaining{% endblock %}
+{% block content %}
+<h1>Sustaining</h1>
+{% if due %}<p>{{ due }} MPN{{ due|pluralize:" needs,s need" }} a status check. <a href="{% url 'mpn_list' %}?status=due">Show them</a></p>{% endif %}
+<h2>Parts with discontinued MPNs</h2>
+<div class="table"><table>
+  <thead><tr><th>Part number</th><th>Description</th><th>Active MPNs</th><th>Being discontinued</th></tr></thead>
+  <tbody>
+  {% for part in risks %}
+  <tr><td class="kpn"><a href="{% url 'part_detail' part.kpn %}">{{ part.kpn }}</a></td><td>{{ part.current.description }}</td><td>{% if part.active %}{{ part.active }}{% else %}<span class="state bad">None left</span>{% endif %}</td><td>{{ part.ending }}</td></tr>
+  {% empty %}<tr><td colspan="4">No approved MPN is being discontinued.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "accounts/_pages.html" with page=risks %}
+
+{% if lists is not None %}
+<div class="head"><h2>Price lists</h2>{% if "cost.edit" in user.privileges %}<a class="icon" href="{% url 'price_list_new' %}" title="Import a price list" aria-label="Import a price list">{% include "_icon.html" with icon="upload" %}</a>{% endif %}</div>
+{% if lists %}
+<div class="table"><table>
+  <thead><tr><th>Supplier</th><th>Source</th><th>Prices for</th><th>Date</th><th>Validity</th></tr></thead>
+  <tbody>
+  {% for quote in lists %}
+  <tr><td><a href="{% url 'quote_detail' quote.pk %}">{{ quote.supplier }}</a>{% if quote.reference %} <span class="sub">{{ quote.reference }}</span>{% endif %}</td><td>{{ quote.short_kind }}</td><td>{% if quote.mpns %}{{ quote.mpns }} MPN{{ quote.mpns|pluralize }}{% endif %}{% if quote.mpns and quote.kpns %}, {% endif %}{% if quote.kpns %}{{ quote.kpns }} KPN{{ quote.kpns|pluralize }}{% endif %}</td><td class="kpn">{{ quote.quoted_on|date:"Y-m-d" }}</td><td>{% include "costs/_validity.html" with replaced=False %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if lists.paginator.num_pages > 1 %}
+<nav class="actions" aria-label="Pages of price lists">
+  {% if lists.has_previous %}<a href="{% querystring lists=lists.previous_page_number %}">Previous</a>{% endif %}
+  <span class="muted">Page {{ lists.number }} of {{ lists.paginator.num_pages }}</span>
+  {% if lists.has_next %}<a href="{% querystring lists=lists.next_page_number %}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}<p class="muted">No price list has been imported.</p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -3,8 +3,7 @@ from django.urls import path
 from costs import views
 
 urlpatterns = [
-    path("offers/", views.quote_list, name="quote_list"),
-    path("offers/import/", views.price_list_new, name="price_list_new"),
+    path("sustaining/price-lists/import/", views.price_list_new, name="price_list_new"),
     path("offers/<uuid:pk>/", views.quote_detail, name="quote_detail"),
     path("offers/<uuid:pk>/file/", views.quote_file, name="quote_file"),
     path("offers/<uuid:pk>/remove/", views.quote_remove, name="quote_remove"),

@@ -25,9 +25,9 @@
   {% if "part.view" in user.privileges %}
   <h2 id="nav-library">Library</h2>
   <ul aria-labelledby="nav-library">
-      <li><a href="{% url 'part_list' %}"{% if "/parts/" in request.path or "/parts-in-products/" in request.path %} aria-current="page"{% endif %}>Parts</a></li>
+      <li><a href="{% url 'part_list' %}"{% if "/parts/" in request.path %} aria-current="page"{% endif %}>Parts</a></li>
       <li><a href="{% url 'mpn_list' %}"{% if "/mpns/" in request.path or "/manufacturers/" in request.path %} aria-current="page"{% endif %}>MPNs</a></li>
-      <li><a href="{% url 'sourcing' %}"{% if "/sourcing/" in request.path %} aria-current="page"{% endif %}>Sourcing</a></li>
+      <li><a href="{% url 'sustaining' %}"{% if "/sustaining/" in request.path or quote.file_id %} aria-current="page"{% endif %}>Sustaining</a></li>
       <li><a href="{% url 'category_list' %}"{% if "/categories/" in request.path %} aria-current="page"{% endif %}>Categories</a></li>
   </ul>
   {% endif %}
@@ -36,12 +36,6 @@
   <ul aria-labelledby="nav-products">
       <li><a href="{% url 'product_list' %}"{% if "/products/" in request.path %} aria-current="page"{% endif %}>Products</a></li>
       <li><a href="{% url 'pcb_list' %}"{% if "/pcbs/" in request.path or "/pcb-revisions/" in request.path %} aria-current="page"{% endif %}>PCBs</a></li>
-  </ul>
-  {% endif %}
-  {% if "cost.view" in user.privileges %}
-  <h2 id="nav-costs">Costs</h2>
-  <ul aria-labelledby="nav-costs">
-      <li><a href="{% url 'quote_list' %}"{% if "/offers/" in request.path %} aria-current="page"{% endif %}>Offers</a></li>
   </ul>
   {% endif %}
   {% if "user.manage" in user.privileges or "price.manage" in user.privileges or "audit.view" in user.privileges %}

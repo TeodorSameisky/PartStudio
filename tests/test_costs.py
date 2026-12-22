@@ -414,7 +414,7 @@ def test_whole_path_through_the_pages(client, ada, items, parts, board):
     sent = client.get(reverse("quote_file", args=[quote.pk]))
     assert b"1102-002" in b"".join(sent.streaming_content)
     assert "2.5 EUR" in client.get("/parts/1102-002/").content.decode()
-    assert "1 KPN" in client.get(reverse("quote_list"), {"q": "ems"}).content.decode()
+    assert "1 KPN" in client.get(reverse("sustaining")).content.decode()
 
     cost_page = reverse("pcb_cost", args=[board.pk])
     shown = client.get(cost_page, {"units": 10}).content.decode()
@@ -440,12 +440,30 @@ def test_whole_path_through_the_pages(client, ada, items, parts, board):
     assert "10.00 EUR" in shown
 
 
-def test_newest_offers_are_listed_first(client, ada, items):
+def test_price_lists_belong_to_sustaining(client, ada, ben, items, parts):
     for supplier, day in (("Middle", 10), ("Oldest", 1), ("Newest", 20)):
-        offer(ada, items[0], "1: 1", supplier=supplier, quoted_on=date(2026, 12, day))
+        upload = SimpleUploadedFile("list.csv", b"KPN,Price\n1102-001,1\n")
+        fields = {"kind": "ems", "quoted_on": date(2026, 12, day)}
+        services.import_price_list(ada, upload=upload, supplier=supplier, **fields)
+    single = offer(ada, items[0], "1: 1", supplier="Single offer")
     client.force_login(ada)
-    shown = client.get(reverse("quote_list")).content.decode()
+    url = reverse("sustaining")
+    shown = client.get(url).content.decode()
     assert shown.index("Newest") < shown.index("Middle") < shown.index("Oldest")
+    assert "Single offer" not in shown  # it is on the page of its MPN
+
+    def remove(quote):
+        page = reverse("quote_remove", args=[quote.pk])
+        return client.post(page, {"reason": "Typo"})["Location"]
+
+    assert remove(single) == reverse("mpn_detail", args=[items[0].pk])
+    assert remove(offer(ada, parts[0], "1: 1")) == "/parts/1102-001/"
+    assert remove(Quote.objects.get(supplier="Newest")) == url
+    assert "Newest" not in client.get(url).content.decode().split("<h2>Price lists")[1]
+
+    client.force_login(ben)
+    hidden = client.get(url)
+    assert hidden.status_code == 200 and "Price lists" not in hidden.content.decode()
 
 
 def test_rates_page(client, ada, ben, bank):

@@ -388,7 +388,7 @@ def test_viewer_only_reads(client, make_user, ada, parts):
     link = services.propose_source(ada, parts[0], item)
     page = reverse("mpn_detail", args=[item.pk])
     client.force_login(make_user("viewer", "part.view"))
-    for url in (page, "/mpns/", "/sourcing/", "/manufacturers/", "/parts/1102-001/"):
+    for url in (page, "/mpns/", "/sustaining/", "/manufacturers/", "/parts/1102-001/"):
         assert client.get(url).status_code == 200
     assert client.post(reverse("mpn_edit", args=[item.pk]), {"status": "active"}).status_code == 403
     assert client.post("/parts/1102-002/mpns/", {"mpn": item.mpn}).status_code == 403

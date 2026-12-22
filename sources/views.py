@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from accounts.privileges import Privilege
 from accounts.views import needs
 from audit.history import history_page
-from costs.services import offers_for
+from costs.services import offers_for, price_lists
 from parts.models import Part
 from parts.views import fill, read_version, send_choices
 from prices.services import forget, get_prices, turned_off
@@ -268,12 +268,15 @@ def source_remove(request, pk):
 
 
 @needs(Privilege.PART_VIEW)
-def sourcing(request):
+def sustaining(request):
+    """What needs attention to keep the parts available and their prices up to date."""
+    lists = price_lists(request.user)
     context = {
+        "lists": None if lists is None else Paginator(lists, 20).get_page(request.GET.get("lists")),
         "risks": Paginator(services.parts_at_risk(), 50).get_page(request.GET.get("page")),
         "due": services.check_due(ManufacturerPart.objects.all()).count(),
     }
-    return render(request, "sources/sourcing.html", context)
+    return render(request, "sources/sustaining.html", context)
 
 
 @needs(Privilege.PART_VIEW)

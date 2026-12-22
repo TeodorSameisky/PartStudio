@@ -2,6 +2,7 @@
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from accounts.privileges import Privilege
@@ -152,6 +153,17 @@ def offers_for(user, target):
         rows.append({"quote": quote, "breaks": breaks, "replaced": source in seen})
         seen.add(source)
     return rows
+
+
+def price_lists(user):
+    """Imported price lists, newest first. None without the privilege."""
+    if Privilege.COST_VIEW not in user.privileges:
+        return None
+    quotes = Quote.objects.filter(removed_at=None, file__isnull=False)
+    return quotes.annotate(
+        mpns=Count("prices__manufacturer_part", distinct=True),
+        kpns=Count("prices__part", distinct=True),
+    ).order_by("-quoted_on", "-created_at")
 
 
 # --- What was really paid --------------------------------------------------

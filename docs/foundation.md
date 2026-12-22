@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 27, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 28, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -164,7 +164,7 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - Each manufacturer exists once, with every spelling that means it. Capitals, accents, punctuation and company forms such as Inc. or GmbH make no difference. If a new name only looks similar, for example Vishay Dale or TI, PartStudio offers the known manufacturer and a person decides.
 - Duplicates can be merged by someone who approves MPNs, with a reason. Their MPNs and spellings move. If both have the same MPN, the merge is refused.
 - A distributor's other name for a manufacturer can be saved as a spelling from the MPN page.
-- The Sourcing page lists parts with a discontinued MPN. Parts with no active approved MPN left come first.
+- The Sustaining page lists parts with a discontinued MPN, and imports price lists. Parts with no active approved MPN left come first.
 - A status check is due after a year.
 - RoHS is one of: unknown, compliant, compliant with exemption, not compliant. People set it by hand, with a reason, and it shows on every KPN using the MPN.
 - An MPN can be marked as custom made: a manufacturer makes it to our specification, for example magnetics. Distributors are not asked for its prices, so costs use offers only. BOM health still counts it as a single source, and names it as custom made.
@@ -246,7 +246,7 @@ Prices come from three places, and each is kept where it belongs:
 | Distributor price by API | Only in the temporary cache |
 
 - Offers are never edited. A newer offer from the same supplier and source replaces the earlier one, which stays visible. A mistake can be removed with a reason.
-- A price list is a CSV file. Unclear prices refuse the whole file; rows for unknown parts are listed on the page of the price list.
+- An offer is entered and shown on the page of its MPN or KPN. A price list is imported on the Sustaining page, because it covers many parts. It is a CSV file. Unclear prices refuse the whole file; rows for unknown parts are listed on the page of the price list.
 - The **BOM cost** of a PCB revision or product uses the cheapest price per line for the wanted quantity, from the KPN itself and its approved MPNs. Buying more counts if it is cheaper overall. An expired offer is used only if nothing else exists, and is marked.
 - The price really paid to the EMS for assembled boards is stored per released PCB revision, with order date and quantity. The cost page shows it beside the calculated parts cost. The difference covers the bare PCB, assembly, testing and margin.
 - The same part on several PCBs of a product is bought together.

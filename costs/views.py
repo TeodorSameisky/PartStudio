@@ -4,7 +4,6 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -36,20 +35,6 @@ def _suppliers():
 
 
 @needs(Privilege.COST_VIEW)
-def quote_list(request):
-    query = request.GET.get("q", "").strip()
-    quotes = Quote.objects.filter(removed_at=None).select_related("created_by")
-    if query:
-        quotes = quotes.filter(Q(supplier__icontains=query) | Q(reference__icontains=query))
-    quotes = quotes.annotate(
-        mpns=Count("prices__manufacturer_part", distinct=True),
-        kpns=Count("prices__part", distinct=True),
-    ).order_by("-quoted_on", "-created_at")
-    page = Paginator(quotes, 50).get_page(request.GET.get("page"))
-    return render(request, "costs/quote_list.html", {"page": page, "query": query})
-
-
-@needs(Privilege.COST_VIEW)
 def quote_detail(request, pk):
     quote = get_object_or_404(Quote.objects.select_related("created_by"), pk=pk, removed_at=None)
     prices = quote.prices.select_related("part", "manufacturer_part__manufacturer")
@@ -75,7 +60,12 @@ def quote_remove(request, pk):
         messages.error(request, error.messages[0])
         return redirect("quote_detail", pk=pk)
     messages.success(request, f"{quote} was removed.")
-    return redirect("quote_list")
+    if quote.file_id:
+        return redirect("sustaining")
+    price = quote.prices.select_related("part").first()  # an offer is for one MPN or KPN
+    if price.part:
+        return redirect("part_detail", kpn=price.part.kpn)
+    return redirect("mpn_detail", pk=price.manufacturer_part_id)
 
 
 @needs(Privilege.COST_EDIT)
@@ -91,7 +81,7 @@ def price_list_new(request):
         "form": form,
         "title": "Import a price list",
         "button": "Import",
-        "back": reverse("quote_list"),
+        "back": reverse("sustaining"),
         "suppliers": _suppliers(),
     }
     return render(request, "costs/quote_form.html", context)
