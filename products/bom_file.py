@@ -40,7 +40,7 @@ class Result:
     not_fitted: int = 0
 
 
-def _text(content):
+def read_text(content):
     if content.startswith((b"\xff\xfe", b"\xfe\xff")):
         encodings = ["utf-16"]
     else:
@@ -52,11 +52,15 @@ def _text(content):
             continue
         if "\0" not in text:
             return text
-    raise BomProblems(["This is not a CSV file. Export the BOM as CSV."])
+    raise BomProblems(["This is not a CSV file. Export it as CSV."])
+
+
+def clean_heading(cell):
+    return re.sub(r"[\s_]+", " ", cell).strip().casefold()
 
 
 def _find_columns(cells):
-    names = [re.sub(r"[\s_]+", " ", cell).strip().casefold() for cell in cells]
+    names = [clean_heading(cell) for cell in cells]
     found = {}
     for column, spellings in COLUMNS.items():
         for spelling in spellings:
@@ -92,7 +96,7 @@ def _quantity(text):
 
 def read_bom(content):
     try:
-        return _read(_text(content))
+        return _read(read_text(content))
     except csv.Error as error:
         raise BomProblems([f"This is not a readable CSV file: {error}."]) from error
 

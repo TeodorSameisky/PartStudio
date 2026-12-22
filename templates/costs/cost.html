@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Cost of {{ subject }}{% endblock %}
+{% block content %}
+<h1>Cost of <a href="{{ back }}">{{ subject }}</a></h1>
+<form class="search">
+  <label class="units">Quantity <input type="number" name="units" min="1" max="{{ most }}" required value="{{ units }}"></label>
+  <button class="quiet">Calculate</button>
+  <fieldset class="tags"><legend>Use</legend>{% for code, name, chosen in sources %}<label class="check"><input type="checkbox" name="source" value="{{ code }}"{% if chosen %} checked{% endif %}> {{ name }}</label>{% endfor %}</fieldset>
+</form>
+{% if wrong %}<p class="message error" role="alert">Enter a whole quantity from 1 to {{ most }}. The costs below are for 100.</p>{% endif %}
+{% if not cost.lines %}<p>There is no BOM to calculate yet.</p>{% else %}
+<div class="table"><table class="numbers">
+  <thead><tr><th>Quantity</th><th>Parts for one</th><th>Parts in total</th><th>Lines without a price</th></tr></thead>
+  <tbody>{% for total in cost.totals %}
+  <tr{% if total.units == cost.units %} class="chosen"{% endif %}><td>{{ total.units }}</td><td>{{ total.shown_each }} {{ cost.currency }}</td><td>{{ total.shown_total }} {{ cost.currency }}</td><td>{% if total.missing %}<span class="state wait">{{ total.missing }} of {{ cost.lines|length }}</span>{% else %}None{% endif %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if cost.total.missing %}<p><span class="state wait">The real cost is higher, because {{ cost.total.missing }} line{{ cost.total.missing|pluralize:" has,s have" }} no price.</span></p>{% endif %}
+{% if cost.expired %}<p><span class="state wait">{{ cost.expired }} line{{ cost.expired|pluralize:" uses,s use" }} an expired offer.</span></p>{% endif %}
+{% if cost.no_rate %}<p><span class="state wait">Prices in {{ cost.no_rate|join:", " }} are left out, because there is no exchange rate.{% if "price.manage" in user.privileges %} <a href="{% url 'rates' %}">Set it</a>{% endif %}</span></p>{% endif %}
+<p class="muted">Only parts. Bare PCBs, assembly and testing are not included. If a supplier's minimum or next price step is cheaper overall, the larger quantity counts.</p>
+
+{% if boards %}{% include "costs/_paid_product.html" %}{% else %}{% include "costs/_paid.html" %}{% endif %}
+
+<h2>Lines for {{ cost.units }}</h2>
+<div class="table"><table>
+  <thead><tr><th>Part number</th><th>Needed</th><th>Price from</th><th>Price for one</th><th>Total</th></tr></thead>
+  <tbody>
+  {% for line in cost.lines %}{% with best=line.best %}
+  <tr><td><span class="kpn">{% if line.part and "part.view" in user.privileges %}<a href="{% url 'part_detail' line.kpn %}">{{ line.kpn }}</a>{% else %}{{ line.kpn|default:"None" }}{% endif %}</span> <span class="sub">{{ line.description }}</span></td>
+    {% if best %}
+    <td class="value">{{ best.shown_need }}</td>
+    <td>{% include "costs/_source.html" with way=best %}{% if line.choices|length > 1 %}<details><summary>{{ line.choices|length|add:"-1" }} other price{{ line.choices|length|add:"-1"|pluralize }}</summary>{% for way in line.choices|slice:"1:" %}<div class="other">{% include "costs/_source.html" %}<span class="value">{{ way.shown_total }} {{ cost.currency }}</span></div>{% endfor %}</details>{% endif %}</td>
+    <td class="value">{{ best.shown_price }}</td>
+    <td class="value">{{ best.shown_total }} {{ cost.currency }}{% if best.surplus %} <span class="sub">{{ best.surplus }} left over</span>{% endif %}</td>
+    {% else %}<td></td><td><span class="state wait">{{ line.missing }}</span></td><td></td><td></td>{% endif %}</tr>
+  {% endwith %}{% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

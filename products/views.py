@@ -24,6 +24,7 @@ from products.forms import (
     ProductForm,
     UseForm,
 )
+from products.health import CHECKS, bom_health
 from products.models import Family, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
 from products.usage import newest_released, pcb_history, product_history, where_used
 from reviews.compare import compare_pcb
@@ -344,7 +345,7 @@ def pcb_release(request, pk):
     return redirect("pcb_revision", pk=pk)
 
 
-def _send(stored, name):
+def send_file(stored, name):
     # Always a download with a neutral type, so the browser never runs an uploaded file.
     return FileResponse(
         open_file(stored),
@@ -359,13 +360,13 @@ def bom_download(request, pk):
     revision = get_object_or_404(
         PcbRevision.objects.select_related("bom_file"), pk=pk, bom_file__isnull=False
     )
-    return _send(revision.bom_file, revision.bom_name)
+    return send_file(revision.bom_file, revision.bom_name)
 
 
 @needs(Privilege.PRODUCT_DOWNLOAD)
 def file_download(request, pk):
     item = get_object_or_404(PcbFile.objects.select_related("file"), pk=pk)
-    return _send(item.file, item.name)
+    return send_file(item.file, item.name)
 
 
 @require_POST
@@ -388,3 +389,38 @@ def where_used_page(request, kpn):
     part = get_object_or_404(Part, kpn=kpn)
     page = _page(request, where_used(kpn))
     return render(request, "products/where_used.html", {"part": part, "page": page})
+
+
+def _health_page(request, subject, revisions, back):
+    health = bom_health(revisions)
+    chosen = request.GET.get("check", "")
+    chosen = chosen if chosen in CHECKS else ""
+    lines = []
+    for line in health.problem_lines:
+        problems = [item for item in line.problems if not chosen or item.check == chosen]
+        if problems:
+            lines.append((line, problems))
+    context = {
+        "subject": subject,
+        "health": health,
+        "lines": lines,
+        "chosen": chosen,
+        "chosen_name": CHECKS.get(chosen),
+        "back": back,
+    }
+    return render(request, "products/health.html", context)
+
+
+@needs(Privilege.PRODUCT_VIEW)
+@needs(Privilege.PART_VIEW)
+def pcb_health(request, pk):
+    revision = get_object_or_404(PcbRevision.objects.select_related("pcb"), pk=pk)
+    return _health_page(request, revision, [(revision, 1)], reverse("pcb_revision", args=[pk]))
+
+
+@needs(Privilege.PRODUCT_VIEW)
+@needs(Privilege.PART_VIEW)
+def product_health(request, pk):
+    product = get_object_or_404(Product, pk=pk)
+    revisions = [(use.revision, use.quantity) for use in product.pcbs.select_related("revision")]
+    return _health_page(request, product, revisions, reverse("product_detail", args=[pk]))

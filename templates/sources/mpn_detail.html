@@ -26,8 +26,10 @@
   </tbody>
 </table></div>
 
+{% include "costs/_offers.html" %}
+
 {% if prices %}
-<div class="head"><h2>Prices</h2><form method="post">{% csrf_token %}<button class="quiet" name="task" value="prices">Get current prices</button></form></div>
+<div class="head"><h2>Distributor prices</h2><form method="post">{% csrf_token %}<button class="quiet" name="task" value="prices">Get current prices</button></form></div>
 <div class="table"><table>
   <thead><tr><th>Provider</th><th>Order number</th><th>Stock</th><th>Unit price by quantity</th><th>Fetched</th></tr></thead>
   <tbody>

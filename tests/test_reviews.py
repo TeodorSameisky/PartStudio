@@ -243,6 +243,15 @@ def test_pcb_comparison(client, make_user, settings, tmp_path):
     assert "6 changes since the last released revision, A" in shown
 
 
+def test_counting_comments_keeps_the_order(ada, ben, waiting):
+    part = parts.approve(ben, waiting, waiting.version).part
+    for _ in range(3):
+        revision = parts.start_revision(ada, part, change_reason="Next")
+        parts.withdraw(ada, revision, revision.version, note="Not needed")
+    found = services.with_comments(part.revisions.all())
+    assert found.ordered and [item.revision for item in found] == [4, 3, 2, 1]
+
+
 def test_mpn_comparison(client, ada, ben, draft, proposal):
     client.force_login(ben)
     page = reverse("review", args=["mpn", proposal.pk])

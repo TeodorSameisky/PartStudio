@@ -13,10 +13,11 @@ from files.models import StoredFile
 from parts import services as parts
 from parts.models import Category
 from parts.services import Outdated
-from products import services
+from products import health, services
 from products.bom_file import BomProblems, read_bom
 from products.models import BomLine, Family, PcbFile, PcbRevision, Product, Tag
 from products.usage import pcb_history, product_history, where_used
+from sources import services as sources
 
 BOM = "Reference,Qty,KPN,Value\n"
 
@@ -370,3 +371,86 @@ def test_viewers_only_look(client, make_user, make, drive):
 def test_starting_roles_can_use_products(db):
     names = {r.name for r in Role.objects.filter(granted__privilege="product.view")}
     assert names == {"Viewer", "Engineer", "Librarian", "Approver", "Administrator"}
+
+
+# --- Health
+
+
+@pytest.fixture
+def approved_part(make_user, ada):
+    category = Category.objects.create(code="1102", name="Resistors")
+    part = parts.create_part(ada, category, description="Resistor")
+    author = make_user("author", "part.submit")
+    draft = part.revisions.get()
+    revision = parts.submit(author, draft, draft.version)
+    parts.approve(make_user("boss", "part.approve"), revision, revision.version)
+    part.refresh_from_db()
+    return part
+
+
+@pytest.fixture
+def approve_mpn(make_user):
+    """An approved MPN for a part, with a status and RoHS value."""
+    actor = make_user("sue", "part.view", "part.approve", "source.draft", "source.approve")
+    other = make_user("tom", "source.approve")
+
+    def approve_mpn(part, number, maker="Vishay", status="active", rohs="compliant"):
+        item = sources.create_mpn(actor, manufacturer=maker, mpn=number, rohs=rohs, confirmed=True)
+        if status:
+            sources.set_status(actor, item, status=status, source="Website")
+        sources.approve_source(other, sources.propose_source(actor, part, item))
+
+    return approve_mpn
+
+
+def found(revision, kpn):
+    line = next(item for item in health.bom_health([(revision, 1)]).lines if item.kpn == kpn)
+    return [(problem.check, problem.level) for problem in line.problems]
+
+
+@pytest.mark.parametrize(
+    ("mpns", "problems"),
+    [
+        ([], [("mpn", "bad")]),
+        ([{}], [("source", "wait")]),
+        ([{}, {"maker": "Yageo"}], []),
+        ([{}, {}], [("source", "wait")]),  # one manufacturer
+        ([{"status": "obsolete"}], [("lifecycle", "bad")]),
+        ([{"status": "obsolete"}, {"status": "nrnd", "maker": "Yageo"}],
+         [("lifecycle", "bad"), ("source", "wait")]),
+        ([{}, {"status": "obsolete", "maker": "Yageo"}],
+         [("lifecycle", "wait"), ("source", "wait")]),
+        ([{"rohs": "not_compliant"}, {"rohs": "unknown", "maker": "Yageo"}],
+         [("rohs", "bad"), ("rohs", "wait")]),
+        ([{"rohs": "exemption"}, {"maker": "Yageo"}], [("rohs", "wait")]),
+        ([{"status": ""}, {"maker": "Yageo"}], [("checked", "wait")]),
+    ],
+)  # fmt: skip
+def test_health_of_a_part(make, approved_part, approve_mpn, mpns, problems):
+    for number, fields in enumerate(mpns):
+        approve_mpn(approved_part, f"M{number}", **fields)
+    assert found(make("Control", "A", {approved_part.kpn: 1}), approved_part.kpn) == problems
+
+
+def test_health_lists_the_worst_first(client, make, ada, approved_part, approve_mpn):
+    approve_mpn(approved_part, "M1")
+    draft = parts.create_part(ada, approved_part.category, description="Draft")
+    bom = {approved_part.kpn: 1, draft.kpn: 1, "9001-001": 1}
+    revision = make("Control", "A", bom)
+    result = health.bom_health([(revision, 1)])
+    assert [line.kpn for line in result.lines] == [draft.kpn, "9001-001", approved_part.kpn]
+    checks = {check.code: (check.bad, check.warn, check.unknown) for check in result.checks}
+    assert checks["number"] == (2, 0, 0) and checks["mpn"] == (1, 0, 0)
+    assert checks["source"] == (0, 1, 2) and checks["rohs"] == (0, 0, 2)
+
+    client.force_login(ada)
+    url = reverse("pcb_health", args=[revision.pk])
+    assert "3 of 3 parts need attention" in client.get(url).content.decode()
+    only = client.get(url, {"check": "source"}).content.decode()
+    assert "Single source" in only and "Unknown part number" not in only
+    family = services.save_family(ada, name="Servo")
+    product = services.create_product(ada, name="X-10", family=family)
+    page = reverse("product_health", args=[product.pk])
+    assert "no BOM to check" in client.get(page).content.decode()
+    services.add_pcb(ada, product, revision)
+    assert "Single source" in client.get(page).content.decode()

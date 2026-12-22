@@ -221,7 +221,9 @@ def conversation(subject):
 
 
 def with_comments(queryset):
-    return queryset.annotate(comment_count=Count("comments", distinct=True))
+    # Counting drops the usual order of the model, so it is stated again.
+    counted = queryset.annotate(comment_count=Count("comments", distinct=True))
+    return counted.order_by(*queryset.model._meta.ordering)
 
 
 def _in_states(name):

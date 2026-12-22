@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from accounts.privileges import Privilege
 from accounts.views import needs
 from audit.history import history_page
+from costs.services import offers_for
 from parts.models import Part
 from parts.views import fill, read_version
 from prices.services import get_prices
@@ -137,6 +138,8 @@ def mpn_detail(request, pk):
         "status_form": status_form,
         "use_form": use_form,
         "uses": [(link, services.may_decide(user, link)) for link in uses],
+        "offers": offers_for(user, item),
+        "add_url": reverse("mpn_offer_new", args=[pk]),
         "prices": get_prices(user, item, fetch=task == "prices"),
         "State": State,
     }

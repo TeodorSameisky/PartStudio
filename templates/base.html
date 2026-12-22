@@ -38,6 +38,12 @@
       <li><a href="{% url 'pcb_list' %}"{% if "/pcbs/" in request.path or "/pcb-revisions/" in request.path %} aria-current="page"{% endif %}>PCBs</a></li>
   </ul>
   {% endif %}
+  {% if "cost.view" in user.privileges %}
+  <h2 id="nav-costs">Costs</h2>
+  <ul aria-labelledby="nav-costs">
+      <li><a href="{% url 'quote_list' %}"{% if "/offers/" in request.path %} aria-current="page"{% endif %}>Offers</a></li>
+  </ul>
+  {% endif %}
   {% if "user.manage" in user.privileges or "price.manage" in user.privileges or "audit.view" in user.privileges %}
   <h2 id="nav-admin">Administration</h2>
   <ul aria-labelledby="nav-admin">
@@ -48,6 +54,7 @@
     {% endif %}
     {% if "price.manage" in user.privileges %}
       <li><a href="{% url 'provider_list' %}"{% if "/price-providers/" in request.path %} aria-current="page"{% endif %}>Prices</a></li>
+      <li><a href="{% url 'rates' %}"{% if "/exchange-rates/" in request.path %} aria-current="page"{% endif %}>Exchange rates</a></li>
     {% endif %}
     {% if "audit.view" in user.privileges %}
       <li><a href="{% url 'audit_log' %}"{% if "/audit/" in request.path %} aria-current="page"{% endif %}>Audit log</a></li>

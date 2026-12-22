@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "prices",
     "products",
     "reviews",
+    "costs",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -166,6 +167,11 @@ if OIDC_ENABLED:
 
 # Lets people approve their own work. Only for very small teams.
 ALLOW_SELF_APPROVAL = env.flag("ALLOW_SELF_APPROVAL")
+
+# --- Costs ----------------------------------------------------------------
+
+# BOM costs are shown in this currency.
+COST_CURRENCY = env.text("COST_CURRENCY", "EUR")
 
 # --- Files ----------------------------------------------------------------
 

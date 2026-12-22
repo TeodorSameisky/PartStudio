@@ -4,10 +4,12 @@ from django.core.paginator import Paginator
 from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
+from costs.services import offers_for
 from parts import parameters, services
 from parts.forms import (
     CategoryForm,
@@ -120,6 +122,8 @@ def part_detail(request, kpn):
         "open": open_revision,
         "may_decide": bool(open_revision) and services.may_decide(request.user, open_revision),
         "review": panel(request.user, open_revision) if open_revision else None,
+        "offers": offers_for(request.user, part),
+        "add_url": reverse("part_offer_new", args=[part.kpn]),
         "State": State,
         "sources": [(link, may_decide_source(request.user, link)) for link in sources],
     }

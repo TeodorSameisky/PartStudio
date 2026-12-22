@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Exchange rates{% endblock %}
+{% block content %}
+<h1>Exchange rates</h1>
+<p>BOM costs are shown in {{ base }}. Prices in a currency without a rate are left out.</p>
+<div class="table"><table>
+  <thead><tr><th>Currency</th><th>1 {{ base }} is</th><th>Set on</th></tr></thead>
+  <tbody>
+  {% for code, rate, form in rows %}
+  <tr><td>{{ code }}</td><td><form method="post" class="decide">{% csrf_token %}<input type="hidden" name="currency" value="{{ code }}"><input type="text" inputmode="decimal" name="rate" value="{{ form.rate.value|default_if_none:"" }}" required aria-label="{{ code }} for 1 {{ base }}"><button class="quiet">Save</button></form>{{ form.rate.errors }}</td><td class="kpn">{% if rate %}{{ rate.set_on|date:"Y-m-d" }}{% else %}Not set{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

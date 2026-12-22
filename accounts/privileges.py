@@ -18,13 +18,15 @@ class Privilege(models.TextChoices):
     PRODUCT_DOWNLOAD = "product.download", "Download manufacturing files"
     PRODUCT_EDIT = "product.edit", "Edit products, families and PCB drafts"
     PRODUCT_RELEASE = "product.release", "Release PCB revisions"
+    COST_VIEW = "cost.view", "View offers, price lists and BOM costs"
+    COST_EDIT = "cost.edit", "Enter offers and import price lists"
     PARITY_VIEW = "parity.view", "View library parity"
     PARITY_VERIFY = "parity.verify", "Verify library parity"
     IMPORT_RUN = "import.run", "Import libraries and enter existing part numbers"
     EXPORT_RUN = "export.run", "Export data"
     KPN_MANAGE = "kpn.manage", "Reserve part numbers"
     CATEGORY_MANAGE = "category.manage", "Manage categories and parameters"
-    PRICE_MANAGE = "price.manage", "Configure price providers"
+    PRICE_MANAGE = "price.manage", "Configure price providers and exchange rates"
     USER_MANAGE = "user.manage", "Manage users and roles (can grant any privilege)"
     AUDIT_VIEW = "audit.view", "View the audit log"
 
@@ -34,6 +36,7 @@ AREAS = {
     "cad": "CAD data",
     "source": "Manufacturer parts",
     "product": "Products and PCBs",
+    "cost": "Costs",
     "parity": "Parity",
     "import": "Import and export",
     "export": "Import and export",

@@ -68,6 +68,8 @@
 
 {% include "sources/_part_sources.html" %}
 
+{% include "costs/_offers.html" %}
+
 {% if "product.view" in user.privileges %}
 <h2>Where used</h2>
 {% include "products/_where_used.html" with nothing="No current BOM contains this part." %}

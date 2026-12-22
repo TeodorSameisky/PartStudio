@@ -61,6 +61,8 @@ p { max-width: 42rem; }
 .lead { font-size: 1.0625rem; margin: -1rem 0 .25rem; }
 .lead + dl { margin-top: 1.25rem; }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
+.head:has(> h2) { align-items: end; }
+.head:has(> h2) > a { margin-bottom: .5rem; }
 .muted { color: var(--muted); }
 .kpn { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sub { color: var(--muted); display: block; font-size: .8125rem; }
@@ -124,6 +126,14 @@ th[aria-sort=descending] a::after { content: " ↓" / ""; }
   .labelled td[colspan] { display: block; }
   .labelled.compare td { padding-left: .75rem; }
 }
+
+.numbers td { font-variant-numeric: tabular-nums; }
+.numbers tr:not(.chosen) td { font-weight: 400; color: var(--muted); }
+.numbers .chosen td, .sum td { font-weight: 600; }
+.units { flex: 0 1 12rem; display: flex; align-items: center; gap: .5rem; margin: 0; }
+td details:not(:has(form)) { margin-top: .35rem; }
+td details:not(:has(form)) summary { margin-left: 0; }
+.other { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
 
 /* --- Facts --- */
 dl { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .4rem 1rem; margin: 0; max-width: 48rem; }

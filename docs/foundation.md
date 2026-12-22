@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 12, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next.
+Status: revision 13, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -131,6 +131,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
 | `approved_source` | KPN to MPN, approval, restriction |
+| `quote`, `quote_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; rates set by an administrator |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
 | `family`, `tag`, `product` | product name, one family, any number of tags |
 | `pcb` | name, repository address; can be used by several products |
@@ -207,7 +208,40 @@ Part revisions, MPN proposals and PCB drafts share one review panel. Whoever dra
 - The conversation shows comments together with the recorded steps, such as "Sent for approval" or "Returned for changes". Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
 - The **Reviews** page lists what waits for the user, what nobody was asked to review, and the user's own open work. There are no e-mails yet.
 
-### 4.10 Rules the database enforces
+### 4.10 Offers and BOM cost
+
+Prices come from three places, and each is kept where it belongs:
+
+| Source | Kept |
+|---|---|
+| Offer from a manufacturer or distributor for an MPN | Stored, with supplier, date, validity and price per quantity |
+| EMS price or price list, by MPN or by KPN | Stored on the MPN if the row names one, otherwise on the KPN |
+| Distributor price by API | Only in the temporary cache |
+
+- Offers are never edited. A newer offer from the same supplier and source replaces the earlier one, which stays visible. A mistake can be removed with a reason.
+- A price list is a CSV file. Unclear prices refuse the whole file; rows for unknown parts are listed on the page of the price list.
+- The **BOM cost** of a PCB revision or product uses the cheapest price per line for the wanted quantity, from the KPN itself and its approved MPNs. Buying more counts if it is cheaper overall. An expired offer is used only if nothing else exists, and is marked.
+- The price really paid to the EMS for assembled boards is stored per released PCB revision, with order date and quantity. The cost page shows it beside the calculated parts cost. The difference covers the bare PCB, assembly, testing and margin.
+- The same part on several PCBs of a product is bought together.
+- The cost is calculated each time and not stored, because distributor prices may not be.
+- Prices are confidential: `cost.view` shows them, `cost.edit` enters them. The audit log names an offer but not its prices.
+
+### 4.11 BOM health
+
+A PCB revision and a product show the risks in their parts, worst first:
+
+| Check | Problem | Warning |
+|---|---|---|
+| Part number | missing, unknown or not approved | |
+| Approved MPN | none | |
+| Availability | every approved MPN is obsolete or being discontinued | some of them are |
+| Second source | | only one usable MPN, or all from one manufacturer |
+| RoHS | an approved MPN is not compliant | unknown, or compliant only with an exemption |
+| Status check | | due |
+
+Any approved MPN may be fitted, so RoHS looks at all of them. A part without an approved MPN is counted as not checked, not as good.
+
+### 4.12 Rules the database enforces
 
 - KPN and file checksum are unique.
 - At most one CAD set exists per part and tool.
@@ -272,6 +306,7 @@ Privileges are a fixed list in the code, because each one guards a specific acti
 | CAD data | `cad.view`, `cad.download`, `cad.draft`, `cad.approve` |
 | Approved manufacturers | `source.draft`, `source.approve` |
 | Products and PCBs | `product.view`, `product.download`, `product.edit`, `product.release` |
+| Costs | `cost.view`, `cost.edit` |
 | Parity | `parity.view`, `parity.verify` |
 | Import and export | `import.run`, `export.run` |
 | Administration | `kpn.manage`, `category.manage`, `price.manage`, `user.manage`, `audit.view` |
