@@ -25,7 +25,7 @@
   {% if "part.view" in user.privileges %}
   <h2 id="nav-library">Library</h2>
   <ul aria-labelledby="nav-library">
-      <li><a href="{% url 'part_list' %}"{% if "/parts/" in request.path %} aria-current="page"{% endif %}>Parts</a></li>
+      <li><a href="{% url 'part_list' %}"{% if "/parts/" in request.path or "/parts-in-products/" in request.path %} aria-current="page"{% endif %}>Parts</a></li>
       <li><a href="{% url 'mpn_list' %}"{% if "/mpns/" in request.path or "/manufacturers/" in request.path %} aria-current="page"{% endif %}>MPNs</a></li>
       <li><a href="{% url 'sourcing' %}"{% if "/sourcing/" in request.path %} aria-current="page"{% endif %}>Sourcing</a></li>
       <li><a href="{% url 'category_list' %}"{% if "/categories/" in request.path %} aria-current="page"{% endif %}>Categories</a></li>

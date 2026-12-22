@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}PCBs{% endblock %}
 {% block content %}
-<div class="head"><h1>PCBs</h1>{% if "product.edit" in user.privileges %}<a class="button" href="{% url 'pcb_new' %}">Create PCB</a>{% endif %}</div>
+<div class="head"><h1>PCBs</h1>{% if "product.edit" in user.privileges %}<div class="tools">{% url 'pcb_new' as new_url %}{% include "_add_link.html" with url=new_url name="Create PCB" %}</div>{% endif %}</div>
 <form class="search" role="search">
   <input type="search" name="q" value="{{ query }}" aria-label="Search PCBs" placeholder="Name or description">
   <button class="quiet">Search</button>

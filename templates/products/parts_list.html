@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Parts list{% endblock %}
+{% block title %}Parts in products{% endblock %}
 {% block content %}
 <div class="head"><h1>Parts in products</h1>{% if found.rows and "export.run" in user.privileges %}<a class="button" href="{% url 'parts_list_csv' %}?{{ request.GET.urlencode }}">Download CSV</a>{% endif %}</div>
 <form class="search">

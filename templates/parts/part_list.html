@@ -2,9 +2,10 @@
 {% block title %}Parts{% endblock %}
 {% block content %}
 <div class="head"><h1>Parts</h1>
-  <div class="actions flush">
+  <div class="tools">
+  {% if "product.view" in user.privileges %}<a href="{% url 'parts_list' %}">Parts in products</a>{% endif %}
   {% if "import.run" in user.privileges and "part.draft" in user.privileges %}<a href="{% url 'part_existing' %}">Enter existing part</a>{% endif %}
-  {% if "part.draft" in user.privileges %}<a class="button" href="{% url 'part_new' %}">Create part</a>{% endif %}
+  {% if "part.draft" in user.privileges %}{% url 'part_new' as new_url %}{% include "_add_link.html" with url=new_url name="Create part" %}{% endif %}
   </div>
 </div>
 <form class="search" role="search">
