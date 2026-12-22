@@ -35,7 +35,8 @@ def provider_edit(request, code):
         if error := check(request.user, provider):
             messages.error(request, error)
         else:
-            messages.success(request, f"{provider} answers.")
+            off = "" if provider.enabled else " It is still turned off."
+            messages.success(request, f"{provider} answers.{off}")
         return redirect("provider_edit", code)
     form = ProviderForm(request.POST or None, instance=provider)
     if fill(request, form, lambda data: configure(request.user, provider, **data)):

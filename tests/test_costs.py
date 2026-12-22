@@ -218,7 +218,7 @@ def test_cheapest_price_wins_from_all_sources(ada, items, parts, board, monkeypa
                        "breaks": [[1, "0.07"]]}],
     )  # fmt: skip
     cache.configure(ada, Provider.objects.get(code="digikey"), enabled=True, cache_hours=24)
-    cache.get_prices(ada, items[0], fetch=True)
+    cache.get_prices(ada, items[0], ask="all")
 
     found = cost(board, 100)
     line = next(line for line in found.lines if line.kpn == "1102-001")

@@ -60,23 +60,26 @@ def connected():
     return Provider.objects.filter(enabled=True, code__in=CONNECTIONS)
 
 
-def get_prices(actor, item, *, fetch=False):
-    """Prices per provider. Without `fetch`, only what is still kept."""
+def turned_off(user):
+    """Providers that could be asked but are turned off, for people who can change that."""
+    if Privilege.PRICE_MANAGE not in user.privileges:
+        return []
+    return list(Provider.objects.filter(enabled=False, code__in=CONNECTIONS))
+
+
+def get_prices(actor, item, *, ask=""):
+    """Prices per provider: only what is kept, or ask the "missing" or "all" providers."""
     require(actor, Privilege.PART_VIEW)
     delete_expired()
-    kept = {
-        price.provider_id: price for price in CachedPrice.objects.filter(manufacturer_part=item)
+    providers = list(connected())
+    answers = {
+        price.provider_id: Answer(price.provider, price.offers, price.fetched_at)
+        for price in CachedPrice.objects.filter(manufacturer_part=item).select_related("provider")
     }
-    if fetch:
-        return _fetch(list(connected()), item)
-    answers = []
-    for provider in connected():
-        if provider.pk in kept:
-            price = kept[provider.pk]
-            answers.append(Answer(provider, price.offers, price.fetched_at))
-        else:
-            answers.append(Answer(provider))
-    return answers
+    if ask:
+        wanted = [p for p in providers if ask == "all" or p.pk not in answers]
+        answers |= {answer.provider.pk: answer for answer in _fetch(wanted, item)}
+    return [answers.get(provider.pk) or Answer(provider) for provider in providers]
 
 
 def check(actor, provider):
@@ -86,10 +89,12 @@ def check(actor, provider):
 
 
 def _fetch(providers, item):
+    if not providers:
+        return []
     names = tuple(item.manufacturer.names.values_list("name", flat=True))
     wanted = Wanted(item.mpn, item.manufacturer.name, names)
     # At the same time, so a slow provider does not add to the others.
-    with ThreadPoolExecutor(max_workers=max(len(providers), 1)) as pool:
+    with ThreadPoolExecutor(max_workers=len(providers)) as pool:
         answers = list(pool.map(lambda provider: _ask(provider, wanted), providers))
     for answer in answers:
         if answer.provider.cache_hours and not answer.error:

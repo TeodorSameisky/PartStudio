@@ -54,7 +54,7 @@ def shown(admin, item):
 
 
 def test_each_provider_has_its_own_cache_time(admin, item, calls):
-    services.get_prices(admin, item, fetch=True)
+    services.get_prices(admin, item, ask="all")
     assert shown(admin, item) == ["digikey", "mouser"]
     age(25)
     assert shown(admin, item) == ["digikey"]
@@ -65,7 +65,7 @@ def test_each_provider_has_its_own_cache_time(admin, item, calls):
 
 
 def test_shorter_time_deletes_prices_at_once(admin, item, calls):
-    services.get_prices(admin, item, fetch=True)
+    services.get_prices(admin, item, ask="all")
     age(10)
     services.configure(admin, Provider.objects.get(code="digikey"), enabled=True, cache_hours=5)
     services.configure(admin, Provider.objects.get(code="mouser"), enabled=False, cache_hours=24)
@@ -75,7 +75,7 @@ def test_shorter_time_deletes_prices_at_once(admin, item, calls):
 def test_zero_hours_keeps_nothing(admin, item, calls):
     for provider in services.connected():
         services.configure(admin, provider, enabled=True, cache_hours=0)
-    answers = services.get_prices(admin, item, fetch=True)
+    answers = services.get_prices(admin, item, ask="all")
     assert [answer.offers for answer in answers] == [[OFFER], [OFFER]]
     assert not CachedPrice.objects.exists()
 
@@ -86,13 +86,13 @@ def test_one_failing_provider_does_not_hide_the_other(admin, item, calls, monkey
 
     monkeypatch.setitem(CONNECTIONS, "digikey", limit)
     monkeypatch.setitem(CONNECTIONS, "mouser", lambda item: 1 / 0)
-    first, second = services.get_prices(admin, item, fetch=True)
+    first, second = services.get_prices(admin, item, ask="all")
     assert first.error == "Daily limit reached."
     assert second.error and not second.offers
 
 
 def test_command_deletes_expired_prices(admin, item, calls, capsys):
-    services.get_prices(admin, item, fetch=True)
+    services.get_prices(admin, item, ask="all")
     age(25)
     call_command("delete_expired_prices")
     assert "1 expired" in capsys.readouterr().out
@@ -131,10 +131,39 @@ def test_too_long_cache_time_is_refused(admin):
 def test_prices_on_the_mpn_page(client, admin, item, calls):
     client.force_login(admin)
     page = reverse("mpn_detail", args=[item.pk])
-    assert "Not fetched recently" in client.get(page).content.decode()
+    assert "Getting prices" in client.get(page).content.decode()
+    assert not calls  # the page itself does not wait for a provider
     assert "0.012 EUR" in client.post(page, {"task": "prices"}).content.decode()
 
 
 def test_no_price_section_without_a_connection(client, admin, item):
     client.force_login(admin)
     assert "Prices</h2>" not in client.get(reverse("mpn_detail", args=[item.pk])).content.decode()
+
+
+def test_missing_prices_are_loaded_after_the_page(client, admin, item, calls):
+    client.force_login(admin)
+    page, prices = (reverse(name, args=[item.pk]) for name in ("mpn_detail", "mpn_prices"))
+    assert f'data-load="{prices}"' in client.get(page).content.decode()
+    shown = client.get(prices).content.decode()
+    assert "0.012 EUR" in shown and "data-load" not in shown and "<html" not in shown
+    assert calls == ["digikey", "mouser"]
+    assert "data-load" not in client.get(page).content.decode()  # kept prices are enough
+    age(25)
+    client.get(prices)
+    assert calls == ["digikey", "mouser", "mouser"]  # DigiKey's prices are still kept
+
+
+def test_a_failing_provider_is_not_asked_in_a_loop(client, admin, item, calls, monkeypatch):
+    monkeypatch.setitem(CONNECTIONS, "digikey", lambda item: 1 / 0)
+    client.force_login(admin)
+    shown = client.get(reverse("mpn_prices", args=[item.pk])).content.decode()
+    assert "usable answer" in shown and "data-load" not in shown
+
+
+def test_administrators_see_that_a_provider_is_turned_off(client, admin, make_user, item, calls):
+    Provider.objects.filter(code="digikey").update(enabled=False)
+    page = reverse("mpn_detail", args=[item.pk])
+    for user, seen in ((admin, True), (make_user("viewer", "part.view"), False)):
+        client.force_login(user)
+        assert ("DigiKey is turned off" in client.get(page).content.decode()) is seen

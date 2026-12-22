@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 21, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 22, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -170,7 +170,8 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
   - Octopart: at most 24 hours. Every part in an answer counts against the plan.
   - Farnell: keeping its data is forbidden. Default 0 hours.
   - Mouser: keeping its data appears to be forbidden; the terms could not be read in full. Default 0 hours.
-- BOM costs use only prices that are kept. With 0 hours a price is shown once on the MPN page. Longer times need the distributor's written consent.
+- The MPN page gets missing prices by itself after it opens. The refresh icon asks every provider again.
+- BOM costs use only prices that are kept. With 0 hours the MPN page asks again on every visit. Longer times need the distributor's written consent.
 - An answer counts only if the MPN is the same. If several manufacturers use the number and none has the right name, no price is shown. If there is one manufacturer with another name, its name is shown beside the price.
 - Access keys are settings of the server. They are never stored in the database, shown or logged.
 

@@ -14,7 +14,7 @@ from audit.history import history_page
 from costs.services import offers_for
 from parts.models import Part
 from parts.views import fill, read_version, send_choices
-from prices.services import get_prices
+from prices.services import get_prices, turned_off
 from reviews import services as reviews
 from reviews.services import KINDS, pending, with_comments
 from reviews.views import chosen_person
@@ -170,10 +170,24 @@ def mpn_detail(request, pk):
         "approved": item.state == ManufacturerPart.State.APPROVED,
         "offers": offers_for(user, item),
         "add_url": reverse("mpn_offer_new", args=[pk]),
-        "prices": get_prices(user, item, fetch=task == "prices"),
+        **_prices(user, item, "all" if task == "prices" else ""),
         "State": State,
     }
     return render(request, "sources/mpn_detail.html", context)
+
+
+def _prices(user, item, ask):
+    prices = get_prices(user, item, ask=ask)
+    # The page shows at once and gets the prices it does not have afterwards.
+    missing = not ask and any(answer.fetched_at is None for answer in prices)
+    return {"item": item, "prices": prices, "missing": missing, "turned_off": turned_off(user)}
+
+
+@needs(Privilege.PART_VIEW)
+def mpn_prices(request, pk):
+    """The price section of the MPN page. Asks the providers whose prices are not kept."""
+    item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
+    return render(request, "sources/_prices.html", _prices(request.user, item, "missing"))
 
 
 @needs(Privilege.PART_VIEW)

@@ -1,13 +1,34 @@
 // Small screens show table rows as blocks, so each cell needs its column's name.
-for (const table of document.querySelectorAll(".table > table")) {
-  const names = [...table.tHead.rows[0].cells].map((cell) => cell.textContent);
-  for (const row of table.tBodies[0].rows) {
-    [...row.cells].forEach((cell, index) => {
-      cell.dataset.label = names[index];
-      if (!names[index]) cell.classList.add("actions-cell");
-    });
+const nameCells = (root) => {
+  for (const table of root.querySelectorAll(".table > table")) {
+    const names = [...table.tHead.rows[0].cells].map((cell) => cell.textContent);
+    for (const row of table.tBodies[0].rows) {
+      [...row.cells].forEach((cell, index) => {
+        cell.dataset.label = names[index];
+        if (!names[index]) cell.classList.add("actions-cell");
+      });
+    }
+    table.classList.add("labelled");
   }
-  table.classList.add("labelled");
+};
+nameCells(document);
+
+// Parts of a page that take longer, such as prices from distributors, come afterwards.
+for (const section of document.querySelectorAll("[data-load]")) {
+  fetch(section.dataset.load)
+    .then((answer) => {
+      if (!answer.ok || answer.redirected) throw new Error(answer.status);
+      return answer.text();
+    })
+    .then((html) => {
+      const loaded = document.createRange().createContextualFragment(html);
+      nameCells(loaded);
+      section.replaceWith(loaded);
+    })
+    .catch(() => {
+      section.removeAttribute("aria-busy");
+      for (const text of section.querySelectorAll(".loading")) text.textContent = "Could not be loaded.";
+    });
 }
 
 // The edit page shows the approved value beside every field that differs from it.
