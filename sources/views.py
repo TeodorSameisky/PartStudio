@@ -17,6 +17,8 @@ from costs.services import offers_for, price_lists
 from parts.models import Part, PartRevision
 from parts.views import fill, read_version, send_choices
 from prices.services import forget, get_prices, turned_off
+from products.models import Product
+from products.parts_list import used_parts, without_mpn
 from reviews import services as reviews
 from reviews.services import KINDS, pending, with_comments
 from reviews.views import chosen_person
@@ -25,7 +27,7 @@ from sources.forms import ManufacturerForm, MergeForm, MpnForm
 from sources.history import mpn_history, part_history
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Rohs, Status, match_key
 from sources.names import looks_alike
-from sources.search import find_mpns
+from sources.search import find_mpns, waiting_mpns
 
 State = ApprovedSource.State
 
@@ -278,9 +280,21 @@ def source_remove(request, pk):
 def sustaining(request):
     """What needs attention to keep the parts available and their prices up to date."""
     lists = price_lists(request.user)
+    risks = Paginator(services.parts_at_risk(), 50).get_page(request.GET.get("page"))
+    missing = None
+    if Privilege.PRODUCT_VIEW in request.user.privileges:
+        found = used_parts(Product.objects.all())
+        used = {row.part.pk: row for row in found.rows}
+        for part in risks:
+            part.used = used.get(part.pk)
+        missing = Paginator(without_mpn(found), 50).get_page(request.GET.get("missing"))
+        waiting = waiting_mpns([row.part.pk for row in missing])
+        for row in missing:
+            row.waiting = waiting[row.part.pk]
     context = {
+        "missing": missing,
         "lists": None if lists is None else Paginator(lists, 20).get_page(request.GET.get("lists")),
-        "risks": Paginator(services.parts_at_risk(), 50).get_page(request.GET.get("page")),
+        "risks": risks,
         "due": services.check_due(ManufacturerPart.objects.all()).count(),
     }
     return render(request, "sources/sustaining.html", context)

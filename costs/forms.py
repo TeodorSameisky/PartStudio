@@ -16,7 +16,7 @@ class QuoteForm(forms.ModelForm):
 
     class Meta:
         model = Quote
-        fields = ["kind", "supplier", "reference", "quoted_on", "valid_until", "currency"]
+        fields = ["kind", "supplier", "reference", "currency", "quoted_on", "valid_until"]
         widgets = {
             "supplier": forms.TextInput(attrs={"list": "suppliers"}),
             "quoted_on": forms.DateInput(**DATE),

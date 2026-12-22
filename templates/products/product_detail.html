@@ -18,12 +18,12 @@
   <button>Add PCB</button>
 </form></details>{% endif %}</div>
 <div class="table"><table>
-  <thead><tr><th>PCB</th><th>Revision</th><th>Quantity</th><th>Repository</th>{% if "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>PCB</th><th>Revision</th><th class="num">Quantity</th><th>Repository</th>{% if "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for use, change in rows %}
   <tr><td><a href="{% url 'pcb_detail' use.pcb.pk %}">{{ use.pcb }}</a></td>
     <td><a href="{% url 'pcb_revision' use.revision.pk %}">{{ use.revision.name }}</a>{% if not use.revision.is_released %}<span class="sub">{{ use.revision.get_state_display }}</span>{% endif %}</td>
-    <td>{{ use.quantity }}</td>
+    <td class="num">{{ use.quantity }}</td>
     <td>{% if use.pcb.repository_url %}<a class="icon" href="{{ use.pcb.repository_url }}" target="_blank" rel="noopener noreferrer" title="Open repository" aria-label="Repository of {{ use.pcb }}, opens in a new tab">{% include "_icon.html" with icon="open" %}</a>{% endif %}</td>
     {% if change %}{% include "products/_use_change.html" with kind="pcbs" name=use.pcb %}{% endif %}</tr>
   {% empty %}<tr><td colspan="5">No PCB is linked to this product.</td></tr>
@@ -47,12 +47,12 @@
 </form></details>
 {% endif %}</div>
 <div class="table"><table>
-  <thead><tr><th>Part number</th><th>Status</th><th>Quantity</th>{% if "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>Part number</th><th>Status</th><th class="num">Quantity</th>{% if "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for use, change in parts %}
   <tr><td>{% if "part.view" in user.privileges %}<a class="kpn" href="{% url 'part_detail' use.part.kpn %}">{{ use.part.kpn }}</a>{% else %}<span class="kpn">{{ use.part.kpn }}</span>{% endif %} <span class="sub">{{ use.part.shown_description }}</span></td>
     <td><span class="state{% if use.part.current_id %} good{% endif %}">{% if use.part.current_id %}Approved{% else %}Not approved{% endif %}</span></td>
-    <td>{{ use.amount }}</td>
+    <td class="num">{{ use.amount }}</td>
     {% if change %}{% include "products/_use_change.html" with kind="parts" name=use.part.kpn %}{% endif %}</tr>
   {% empty %}<tr><td colspan="4">Parts that are not on a PCB, such as a heatsink or an enclosure.</td></tr>
   {% endfor %}

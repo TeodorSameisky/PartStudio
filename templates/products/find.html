@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<h1>Search</h1>
+<form class="search" role="search">
+  <input type="search" name="q" value="{{ query }}" aria-label="Search everything" placeholder="Part, MPN, product or PCB"{% if not query %} autofocus{% endif %}><button class="quiet square" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</button>
+</form>
+{% for group in groups %}
+<h2>{{ group.title }} <span class="muted">{{ group.total }}</span></h2>
+<div class="table"><table class="found">
+  <thead><tr><th>Name</th><th>Description</th></tr></thead>
+  <tbody>{% for item in group.items %}
+  <tr><td><a href="{{ item.url }}">{{ item.name }}</a></td><td>{{ item.about }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if group.total > group.items|length %}<p><a href="{{ group.url }}">Show all {{ group.total }}</a></p>{% endif %}
+{% empty %}{% if query %}<p class="muted">Nothing matches “{{ query }}”.</p>{% endif %}
+{% endfor %}
+{% endblock %}

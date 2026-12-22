@@ -3,6 +3,8 @@ from django.urls import path, re_path
 from products import views
 
 urlpatterns = [
+    path("search/", views.search, name="search"),
+    path("search/suggestions/", views.search_suggestions, name="search_suggestions"),
     path("products/", views.product_list, name="product_list"),
     path("products/new/", views.product_new, name="product_new"),
     path("products/<uuid:pk>/", views.product_detail, name="product_detail"),

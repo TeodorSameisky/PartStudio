@@ -4,6 +4,7 @@ from accounts import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("account/", views.account, name="account"),
     path("users/", views.user_list, name="user_list"),
     path("users/<uuid:pk>/", views.user_edit, name="user_edit"),
     path("users/<uuid:pk>/avatar/<slug:key>/", views.avatar, name="avatar"),

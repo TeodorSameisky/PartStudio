@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}MPNs{% endblock %}
 {% block content %}
-<div class="head"><h1>Manufacturer parts</h1>
+<div class="head"><h1>MPNs</h1>
   <div class="tools"><a href="{% url 'manufacturer_list' %}">Manufacturers</a>
   {% if "source.draft" in user.privileges %}{% url 'mpn_new' as new_url %}{% include "_add_link.html" with url=new_url name="Create MPN" %}{% endif %}</div>
 </div>

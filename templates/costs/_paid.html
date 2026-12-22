@@ -1,12 +1,12 @@
 <div class="head"><h2>Really paid for assembled boards</h2>{% if purchase_url and "cost.edit" in user.privileges %}{% include "_add_link.html" with url=purchase_url name="Add a purchase" %}{% endif %}</div>
 {% if paid %}
 <div class="table"><table>
-  <thead><tr><th>Order</th><th>Boards</th><th>Paid for one</th><th>Parts today</th><th>Difference</th><th></th></tr></thead>
+  <thead><tr><th>Order</th><th class="num">Boards</th><th class="num">Paid for one</th><th class="num">Parts today</th><th class="num">Difference</th><th></th></tr></thead>
   <tbody>
   {% for row in paid %}{% with buy=row.purchase %}
-  <tr><td>{{ buy.supplier }} <span class="sub">{{ buy.ordered_on|date:"Y-m-d" }}{% if buy.reference %}, {{ buy.reference }}{% endif %}</span></td><td class="value">{{ buy.quantity }}</td><td class="value">{{ row.shown_price }} {{ buy.currency }}</td>
-    <td class="value">{{ row.shown_parts }} {{ cost.currency }}{% if row.missing %} <span class="sub">{{ row.missing }} line{{ row.missing|pluralize }} without a price</span>{% endif %}</td>
-    <td class="value">{% if row.shown_difference %}{{ row.shown_difference }} {{ cost.currency }}{% elif row.missing %}<span class="muted">Needs all prices</span>{% else %}<span class="muted">No exchange rate</span>{% endif %}</td>
+  <tr><td>{{ buy.supplier }} <span class="sub">{{ buy.ordered_on|date:"Y-m-d" }}{% if buy.reference %}, {{ buy.reference }}{% endif %}</span></td><td class="num">{{ buy.quantity }}</td><td class="num">{{ row.shown_price }} {{ buy.currency }}</td>
+    <td class="num">{{ row.shown_parts }} {{ cost.currency }}{% if row.missing %} <span class="sub">{{ row.missing }} line{{ row.missing|pluralize }} without a price</span>{% endif %}</td>
+    <td class="num">{% if row.shown_difference %}{{ row.shown_difference }} {{ cost.currency }}{% elif row.missing %}<span class="muted">Needs all prices</span>{% else %}<span class="muted">No exchange rate</span>{% endif %}</td>
     <td>{% if "cost.edit" in user.privileges %}<details><summary class="icon" title="Remove" aria-label="Remove {{ buy }}">{% include "_bin.html" %}</summary>
       <form method="post" action="{% url 'purchase_remove' buy.pk %}" class="decide">{% csrf_token %}<input type="text" name="reason" maxlength="300" required aria-label="Reason" placeholder="Reason"><button class="danger bin" title="Remove" aria-label="Remove {{ buy }}">{% include "_bin.html" %}</button></form></details>{% endif %}</td></tr>
   {% endwith %}{% endfor %}

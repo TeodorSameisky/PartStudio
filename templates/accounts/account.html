@@ -2,17 +2,20 @@
 {% block title %}Your account{% endblock %}
 {% block content %}
 <div class="profile">{% avatar user %}
-  <div><h1>{{ user }}</h1>
+  <div><h1>{{ user }}</h1></div>
+  <div class="tools">
+  <details class="drop"><summary class="icon" title="Change your picture" aria-label="Change your picture">{% include "_icon.html" with icon="edit" %}</summary>
   <form id="portrait" method="post" enctype="multipart/form-data" action="{% url 'avatar_set' %}">{% csrf_token %}
     <input type="hidden" name="x"><input type="hidden" name="y">
-    <input type="file" name="picture" required accept="image/jpeg,image/png,image/webp" aria-label="Your picture">
+    <div class="file"><input type="file" name="picture" required accept="image/jpeg,image/png,image/webp" aria-label="Your picture"><span class="button quiet" aria-hidden="true">Choose a file</span><span class="muted" aria-hidden="true">No file chosen</span></div>
     <div class="crop" hidden>
       <div class="stage" tabindex="0" role="group" aria-label="Position of the picture. Drag it or use the arrow keys."><img alt="" draggable="false"></div>
       <label class="zoom">Zoom <input type="range" name="zoom" min="1" max="4" step="0.01" value="1"></label>
     </div>
-    <button class="quiet">Save picture</button>
-  </form></div>
-  {% if user.avatar_key %}<form method="post" action="{% url 'avatar_remove' user.pk %}">{% csrf_token %}<button class="icon bare" title="Remove picture" aria-label="Remove picture">{% include "_bin.html" %}</button></form>{% endif %}
+    <button>Save picture</button>
+  </form></details>
+  {% if user.avatar_key %}<form method="post" action="{% url 'avatar_remove' user.pk %}">{% csrf_token %}<button class="icon bare" title="Remove picture" aria-label="Remove picture" data-confirm="Remove your picture?">{% include "_bin.html" %}</button></form>{% endif %}
+  </div>
 </div>
 <h2>Your access</h2>
 {% if user.is_superuser %}
@@ -24,7 +27,7 @@
 {% endif %}
 {% if mcp_enabled and mine %}<p><a href="{% url 'connections' %}">Connect an AI client</a></p>{% endif %}
 {% if mine %}
-<h2>What you may do</h2>
-<ul class="plain">{% for label in mine %}<li>{{ label }}</li>{% endfor %}</ul>
+<details><summary>What you may do</summary>
+<ul class="plain">{% for label in mine %}<li>{{ label }}</li>{% endfor %}</ul></details>
 {% endif %}
 {% endblock %}

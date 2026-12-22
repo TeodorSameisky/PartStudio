@@ -46,9 +46,15 @@ def oidc_login(request, provider_id):
 
 
 def home(request):
+    """What waits for the user, or their account if they may see nothing yet."""
+    may_work = {Privilege.PART_VIEW, Privilege.PRODUCT_VIEW} & set(request.user.privileges)
+    return redirect("review_list" if may_work else "account")
+
+
+def account(request):
     mine = [Privilege(code).label for code in Privilege.values if code in request.user.privileges]
     roles = Role.objects.filter(assignments__user=request.user).distinct()
-    return render(request, "accounts/home.html", {"mine": mine, "roles": roles})
+    return render(request, "accounts/account.html", {"mine": mine, "roles": roles})
 
 
 def avatar(request, pk, key):
@@ -62,13 +68,13 @@ def avatar_set(request):
     form = AvatarForm(request.POST, request.FILES)
     if not form.is_valid():
         messages.error(request, " ".join(sum(form.errors.values(), [])))
-        return redirect("home")
+        return redirect("account")
     try:
         avatars.set_avatar(request.user, form.cleaned_data["picture"], **form.position())
         messages.success(request, "Your picture was saved.")
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
-    return redirect("home")
+    return redirect("account")
 
 
 @require_POST
@@ -76,7 +82,7 @@ def avatar_remove(request, pk):
     person = get_object_or_404(User, pk=pk)
     avatars.remove_avatar(request.user, person)
     messages.success(request, "The picture was removed.")
-    return redirect("home") if person == request.user else redirect("user_edit", pk)
+    return redirect("account") if person == request.user else redirect("user_edit", pk)
 
 
 @needs(Privilege.USER_MANAGE)
@@ -125,7 +131,7 @@ def role_list(request):
     roles = Role.objects.annotate(
         members=Count("assignments__user", distinct=True),
         size=Count("granted", distinct=True),
-    )
+    ).order_by("name")
     return render(request, "accounts/role_list.html", {"roles": roles, "total": len(Privilege)})
 
 

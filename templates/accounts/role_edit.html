@@ -20,7 +20,7 @@
 </form>
 {% if role %}
 <form method="post" action="{% url 'role_delete' role.pk %}">{% csrf_token %}
-  <div class="actions"><button class="danger">Delete role</button><span class="muted">Only possible while nobody uses it.</span></div>
+  <div class="actions"><button class="danger" data-confirm="Delete the role {{ role }}?" data-yes="Delete">Delete role</button><span class="muted">Only possible while nobody uses it.</span></div>
 </form>
 {% endif %}
 {% endblock %}

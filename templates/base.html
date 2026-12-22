@@ -12,12 +12,17 @@
 {% if user.is_authenticated %}
 <header class="top">
   <a class="brand" href="{% url 'home' %}">PartStudio</a>
-  <button class="quiet square" type="button" popovertarget="menu" title="Menu" aria-label="Menu">{% include "_icon.html" with icon="menu" %}</button>
+  <div class="tools"><a class="icon" href="{% url 'search' %}" title="Search" aria-label="Search">{% include "_icon.html" with icon="search" %}</a>
+  <button class="quiet square" type="button" popovertarget="menu" title="Menu" aria-label="Menu">{% include "_icon.html" with icon="menu" %}</button></div>
 </header>
 {# Always visible as a sidebar on wide screens, a popover on small ones. #}
 <nav class="side" id="menu" aria-label="Main" popover>
   <a class="brand" href="{% url 'home' %}">PartStudio</a>
   {% if "part.view" in user.privileges or "product.view" in user.privileges %}
+  <form class="suggest" role="search" action="{% url 'search' %}">
+    <input type="search" name="q" aria-label="Search everything" placeholder="Search" title="Part, MPN, product or PCB" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="find-suggestions" data-suggest="{% url 'search_suggestions' %}">
+    <ul id="find-suggestions" role="listbox" aria-label="Search results" hidden></ul>
+  </form>
   <ul>
       <li><a href="{% url 'review_list' %}"{% if "/reviews/" in request.path %} aria-current="page"{% endif %}>Reviews{% if reviews_due %}<span class="count" aria-label="{{ reviews_due }} waiting for you">{{ reviews_due }}</span>{% endif %}</a></li>
   </ul>
@@ -57,7 +62,7 @@
   </ul>
   {% endif %}
   <form class="who" method="post" action="{% url 'account_logout' %}">{% csrf_token %}
-    <a href="{% url 'home' %}" class="person" aria-label="Your account, {{ user }}" data-name="{{ user }}">{% avatar user %}</a><button class="icon bare" title="Sign out" aria-label="Sign out">{% include "_icon.html" with icon="leave" %}</button>
+    <a href="{% url 'account' %}" class="person" aria-label="Your account, {{ user }}" data-name="{{ user }}">{% avatar user %}</a><button class="icon bare" title="Sign out" aria-label="Sign out">{% include "_icon.html" with icon="leave" %}</button>
   </form>
 </nav>
 {% endif %}
@@ -65,5 +70,6 @@
   {% for message in messages %}<p class="message {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
   {% block content %}{% endblock %}
 </main>
+<dialog id="confirm" aria-labelledby="confirm-text"><form method="dialog"><p id="confirm-text"></p><div class="actions"><button class="danger" value="yes"></button><button class="quiet" value="no">Cancel</button></div></form></dialog>
 </body>
 </html>

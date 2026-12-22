@@ -7,7 +7,8 @@ from sources.models import ApprovedSource, Status
 
 
 def with_approved_mpns(lines):
-    """Gives every line its part, a description, its approved `uses` and a `problem`, if any.
+    """Gives every line its part, a description, its approved `uses`, and a `problem` with
+    its `level` for the status dot, if there is one.
 
     MPNs that can still be bought come first; otherwise the order says nothing.
     """
@@ -25,13 +26,17 @@ def with_approved_mpns(lines):
             uses[line.part.pk] if line.part else [],
             key=lambda use: use.manufacturer_part.status == Status.OBSOLETE,
         )
-        line.problem = _problem(line)
+        line.problem, line.level = _problem(line)
     return lines
 
 
 def _problem(line):
     if line.part is None:
-        return "Unknown number" if line.kpn else "No part number"
+        return ("Unknown number" if line.kpn else "No part number"), "bad"
     if line.part.current_id is None:
-        return "Not approved"
-    return "" if line.uses else "No approved MPN"
+        return "Not approved", "bad"
+    if not line.uses:
+        return "No approved MPN", "bad"
+    if all(use.manufacturer_part.status == Status.OBSOLETE for use in line.uses):
+        return "Every MPN is obsolete", "bad"
+    return "", "good"

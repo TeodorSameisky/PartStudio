@@ -36,6 +36,11 @@ a:hover { text-decoration-color: currentColor; }
 .side li a { display: block; padding: .35rem .6rem; border-radius: 6px; text-decoration: none; }
 .side li a:hover { background: var(--hover); }
 .side li a[aria-current] { background: var(--hover); font-weight: 600; }
+.side { z-index: 6; }
+.side .suggest { flex: none; margin-bottom: 1rem; }
+/* Fixed, so the sidebar does not cut the list off. */
+.side .suggest ul { position: fixed; inset: auto; margin-top: .25rem; width: min(26rem, 100vw - 2rem); max-height: 60dvh; padding: .25rem; }
+.side .suggest li { padding: .4rem .6rem; }
 .who { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding-left: .6rem; }
 .who a { overflow-wrap: anywhere; text-decoration: none; color: var(--muted); }
 .who a:hover { color: var(--ink); }
@@ -64,9 +69,11 @@ p { max-width: 42rem; }
 /* Icons stay beside a long title. Only words may move below it. */
 .head:has(> h1 + .tools):not(:has(> .tools > a:not(.icon), > .tools > button:not(.icon))) { flex-wrap: nowrap; }
 .head > h1 { min-width: 0; }
-.head:has(> h2) { align-items: end; }
-.head:has(> h2) > a:not(.icon) { margin-bottom: .5rem; }
+.head:has(> h2) { align-items: center; margin: 2.5rem 0 .5rem; }
+.head > h2 { margin: 0; }
+.head > form { display: grid; }
 .muted { color: var(--muted); }
+.whole { white-space: nowrap; }
 .kpn { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sub { color: var(--muted); display: block; font-size: .8125rem; }
 .plain { list-style: none; padding: 0; columns: 18rem; }
@@ -106,6 +113,8 @@ td.mpn { min-width: 11rem; }
 td:first-child .sub, td[colspan] { font-weight: 400; }
 td[colspan] { color: var(--muted); }
 tbody tr:hover { background: linear-gradient(var(--hover), var(--hover)); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.num:not(:last-child) { padding-right: 2rem; }
 .scroll { overflow-x: auto; }
 .value { font-variant-numeric: tabular-nums; }
 th[aria-sort=ascending] a::after { content: " ↑" / ""; }
@@ -183,6 +192,7 @@ h3:has(> .state) { margin: 1.75rem 0 .25rem; font-size: .9375rem; }
   .labelled tr { border-bottom: 1px solid var(--line); padding: .6rem 0; }
   .labelled td { display: grid; grid-template-columns: 8rem minmax(0, 1fr); border: 0; padding: .15rem 0; }
   .labelled td::before { content: attr(data-label); padding-right: .75rem; grid-row: 1 / span 9; color: var(--muted); font-weight: 400; }
+  .labelled td.num { text-align: left; padding-right: 0; }
   .labelled td > * { grid-column: 2; justify-self: start; }
   .labelled td.actions-cell { display: block; padding-top: .5rem; }
   .labelled td summary { margin-left: 0; }
@@ -212,9 +222,14 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .drop > summary { list-style: none; padding: .25rem; }
 .drop > summary::-webkit-details-marker { display: none; }
 .drop[open] > summary { margin-bottom: 0; }
-.status .drop { position: static; }
+/* Beside a heading the panel is placed in the whole row, so it stays on the screen. */
+.head { position: relative; }
+:is(.status, .head) .drop { position: static; }
 .drop > :not(summary) { position: absolute; z-index: 5; top: calc(100% + .5rem); width: min(20rem, 100vw - 2.5rem); padding: 1rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
 .tools .drop > :not(summary), .head > .drop > :not(summary) { right: 0; }
+.profile { position: relative; }
+.profile .drop { position: static; }
+.profile .drop > :not(summary) { left: 0; right: auto; }
 .drop .decide > :is(input, .suggest) { flex: 1 0 100%; width: 100%; }
 .drop .suggest ul { width: 100%; }
 .status .drop > :not(summary) { left: 0; }
@@ -248,6 +263,7 @@ input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea {
 fieldset { border: 0; margin: 0 0 1.25rem; padding: 0; }
 legend { font-weight: 600; padding: 0; margin: .75rem 0 .25rem; }
 .areas, .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 0 2.5rem; align-items: start; }
+.columns > .field:has(textarea) { grid-column: 1 / -1; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; max-width: 30rem; }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: .35rem .9rem;
@@ -260,12 +276,24 @@ button.danger { color: var(--bad); background: none; border-color: var(--line); 
 button.quiet:hover, button.danger:hover { opacity: 1; background: var(--hover); }
 button:is(.bin, .square) { flex: none; display: inline-grid; place-items: center; width: 2.25rem; padding: 0; }
 button.bare { border-color: transparent; background: none; color: var(--muted); padding-inline: .6rem; font-weight: 400; }
+/* The real field lies invisibly over the button, so clicking and dropping still work. */
+.file { position: relative; display: flex; align-items: center; gap: .75rem; }
+.file span:last-child { min-width: 0; overflow-wrap: anywhere; }
+@media (scripting: enabled) { .file input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; } }
+@media (scripting: none) { .file span { display: none; } }
+.file:has(:focus-visible) .button { outline: 2px solid var(--focus); outline-offset: 2px; }
+.file:hover .button { background: var(--hover); }
+.button.quiet { color: var(--ink); background: none; border-color: var(--line); }
+dialog { max-width: min(26rem, 100vw - 2rem); padding: 1.25rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog p { margin: 0; overflow-wrap: anywhere; }
 .wide { width: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: 1.25rem; }
 .flush { margin: 0; }
 .search { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; max-width: 46rem; }
 .search > input { flex: 3 1 14rem; width: auto !important; }
 .search > select { flex: 1 1 9rem; width: auto; min-width: 0; }
+.search .use { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 1.25rem; align-items: baseline; }
 .search:has(.filters) { max-width: none; }
 .filters { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .75rem; margin-top: .5rem; }
 .filters .error { color: var(--bad); font-size: .8125rem; margin: .25rem 0 0; }
@@ -298,9 +326,6 @@ button.bare { border-color: transparent; background: none; color: var(--muted); 
 details { margin-top: 1rem; }
 summary { cursor: pointer; width: fit-content; font-weight: 550; padding: .3rem 0; }
 details[open] > summary { margin-bottom: .75rem; }
-.fold { border-top: 1px solid var(--line); margin: 0; padding: .5rem 0; }
-.fold:last-of-type { border-bottom: 1px solid var(--line); }
-.folds { margin-top: 2.5rem; }
 td details { margin: 0; }
 td summary { margin-left: auto; font-weight: 400; color: var(--muted); padding: 0; }
 td summary.icon { display: flex; margin-right: -.25rem; padding: .25rem; list-style: none; }

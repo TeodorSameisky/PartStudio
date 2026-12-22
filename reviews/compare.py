@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from parts import parameters
 from parts.models import PartRevision
+from parts.search import find_parts
 from products.models import PcbRevision
 
 
@@ -35,12 +36,13 @@ class Group:
 @dataclass
 class BomChange:
     kpn: str
-    description: str
+    description: str  # of the part, or from the BOM file if the part is not known
     before: str = ""  # the quantity; empty if the line did not exist
     after: str = ""
     references: list = field(default_factory=list)  # of an added or deleted line
     new_references: list = field(default_factory=list)  # of a changed line
     old_references: list = field(default_factory=list)
+    known: bool = False  # the part exists
 
 
 @dataclass
@@ -188,6 +190,15 @@ def _compare_boms(base, revision):
             diff.changed.append(line)
         else:
             diff.unchanged += 1
+    lines = [line for _, _, section in diff.sections for line in section]
+    texts = dict(
+        find_parts()
+        .filter(kpn__in={line.kpn for line in lines})
+        .values_list("kpn", "shown_description")
+    )
+    for line in lines:
+        line.known = line.kpn in texts
+        line.description = texts.get(line.kpn) or line.description
     return diff
 
 

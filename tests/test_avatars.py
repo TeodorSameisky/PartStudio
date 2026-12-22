@@ -57,7 +57,7 @@ def test_a_picture_becomes_a_small_square(client, ada, kind, mode):
     )
     ada.refresh_from_db()
     address = reverse("avatar", args=[ada.pk, ada.avatar_key])
-    assert address in client.get(reverse("home")).content.decode()
+    assert address in client.get(reverse("account")).content.decode()
     response = client.get(address)
     assert response["Content-Type"] == "image/webp" and "private" in response["Cache-Control"]
     with Image.open(io.BytesIO(response.content)) as image:

@@ -17,7 +17,7 @@
   <tbody>
   {% for item in connections %}
   <tr><td><a href="{% url 'connection_edit' item.pk %}">{{ item.name }}</a></td><td>{{ item.may|join:", " }}</td><td class="kpn">{{ item.created_at|date:"Y-m-d" }}</td><td class="kpn">{{ item.last_used_at|date:"Y-m-d"|default:"Never" }}</td>
-    <td><form method="post" action="{% url 'connection_disconnect' item.pk %}">{% csrf_token %}<button class="danger">Disconnect</button></form></td></tr>
+    <td><form method="post" action="{% url 'connection_disconnect' item.pk %}">{% csrf_token %}<button class="danger" data-confirm="Disconnect {{ item.name }}? You have to connect it again before it can read anything." data-yes="Disconnect">Disconnect</button></form></td></tr>
   {% endfor %}
   </tbody>
 </table></div>

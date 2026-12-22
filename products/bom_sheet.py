@@ -70,7 +70,7 @@ def _note(line):
     notes = [line.problem] if line.problem else []
     for use in line.uses:
         item = use.manufacturer_part
-        if item.status == Status.OBSOLETE:
+        if item.status == Status.OBSOLETE and not line.problem:
             notes.append(f"{item.mpn}: obsolete")
         if use.restriction:
             notes.append(f"{item.mpn}: {use.restriction}")

@@ -220,3 +220,34 @@ for (const group of document.querySelectorAll("[data-tags]")) {
   group.hidden = false;
   show();
 }
+
+// Deleting something asks first. The button says what it is about.
+const dialog = document.getElementById("confirm");
+document.addEventListener("submit", (event) => {
+  const button = event.submitter;
+  if (!button?.dataset.confirm || button.dataset.agreed) return;
+  event.preventDefault();
+  dialog.querySelector("p").textContent = button.dataset.confirm;
+  dialog.querySelector("[value=yes]").textContent = button.dataset.yes ?? "Remove";
+  dialog.returnValue = "";
+  dialog.addEventListener(
+    "close",
+    () => {
+      if (dialog.returnValue !== "yes") return;
+      button.dataset.agreed = "yes";
+      event.target.requestSubmit(button);
+    },
+    { once: true },
+  );
+  dialog.showModal();
+  dialog.querySelector("[value=no]").focus();
+});
+
+// File fields: our own button, because the browser labels its own in another language.
+for (const input of document.querySelectorAll(".file input")) {
+  const name = input.parentElement.lastElementChild;
+  const none = name.textContent;
+  input.addEventListener("change", () => {
+    name.textContent = [...input.files].map((file) => file.name).join(", ") || none;
+  });
+}

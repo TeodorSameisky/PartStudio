@@ -32,7 +32,7 @@ def test_first_sign_in_creates_a_user_without_privileges(client, provider):
     assert not user.has_usable_password()
     account = SocialAccount.objects.get(user=user)
     assert (account.provider, account.uid) == ("authentik", "person-1")
-    assert "no privileges yet" in client.get("/").content.decode()
+    assert "no privileges yet" in client.get("/", follow=True).content.decode()
 
 
 def test_second_sign_in_finds_the_same_user_after_a_profile_change(client, provider):

@@ -1,10 +1,18 @@
 {% extends "base.html" %}
 {% block title %}{{ category }}{% endblock %}
 {% block content %}
-<h1>{{ category }}</h1>
+<div class="head"><h1>{{ category }}</h1>{% if "category.manage" in user.privileges %}<div class="tools">
+<details class="drop"{% if form.errors %} open{% endif %}><summary class="icon" title="Edit" aria-label="Edit {{ category }}">{% include "_icon.html" with icon="edit" %}</summary>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "parts/_field.html" with field=form.name %}
+  {% include "parts/_field.html" with field=form.description %}
+  <label class="check">{{ form.active }} New parts can be created</label>
+  <div class="actions"><button>Save category</button></div>
+</form></details></div>{% endif %}</div>
 <p>{% if category.active %}The next new part gets <span class="kpn">{{ next }}</span>.{% else %}This category accepts no new parts.{% endif %} <a href="{% url 'part_list' %}?category={{ category.code }}">Show its parts</a></p>
 
-<h2>Parameters</h2>
+<div class="head"><h2>Parameters</h2>{% if "category.manage" in user.privileges %}{% url 'parameter_new' category.code as new_url %}{% include "_add_link.html" with url=new_url name="Add a parameter" %}{% endif %}</div>
 <p class="muted">Every part in this category has these values, and parts can be searched by them.</p>
 <div class="table"><table>
   <thead><tr><th>Name</th><th>Kind</th><th>Unit or choices</th><th>Before approval</th><th>Status</th></tr></thead>
@@ -15,26 +23,9 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if "category.manage" in user.privileges %}<p>{% url 'parameter_new' category.code as new_url %}{% include "_add_link.html" with url=new_url name="Add a parameter" %}</p>{% endif %}
 
-<h2>Reserved for existing numbers</h2>
-<p class="muted">PartStudio never assigns these itself. Use them to bring in parts that already have a number.</p>
-<div class="table"><table>
-  <thead><tr><th>Range</th><th>Reason</th><th>Used</th><th>Status</th>{% if "kpn.manage" in user.privileges %}<th></th>{% endif %}</tr></thead>
-  <tbody>
-  {% for item, used in reservations %}
-  <tr><td class="kpn">{{ item }}</td><td>{{ item.reason }}</td><td>{{ used }}</td><td><span class="state{% if not item.closed_at %} good{% endif %}">{% if item.closed_at %}Closed {{ item.closed_at|date:"Y-m-d" }}{% else %}Open{% endif %}</span></td>
-    {% if "kpn.manage" in user.privileges %}<td><form method="post" class="actions flush">{% csrf_token %}
-      {% if not item.closed_at %}<button class="quiet" formaction="{% url 'reservation_action' item.pk 'close' %}">Close range</button>{% endif %}
-      {% if not used %}<button class="danger bin" formaction="{% url 'reservation_action' item.pk 'delete' %}" title="Remove" aria-label="Remove {{ item }}">{% include "_bin.html" %}</button>{% endif %}
-    </form></td>{% endif %}</tr>
-  {% empty %}<tr><td colspan="5">No numbers are reserved.</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div>
-<div class="folds">
-{% if "kpn.manage" in user.privileges %}
-<details class="fold"{% if reservation_form.errors %} open{% endif %}><summary>Reserve a range</summary>
+<div class="head"><h2>Reserved for existing numbers</h2>{% if "kpn.manage" in user.privileges %}
+<details class="drop"{% if reservation_form.errors %} open{% endif %}><summary class="icon" title="Reserve a range" aria-label="Reserve a range">{% include "_icon.html" with icon="add" %}</summary>
 <form method="post">{% csrf_token %}
   {{ reservation_form.non_field_errors }}
   <div class="pair">
@@ -43,17 +34,19 @@
   </div>
   {% include "parts/_field.html" with field=reservation_form.reason %}
   <button name="reserve" value="1">Reserve numbers</button>
-</form></details>
-{% endif %}
-{% if "category.manage" in user.privileges %}
-<details class="fold"{% if form.errors %} open{% endif %}><summary>Edit category</summary>
-<form method="post">{% csrf_token %}
-  {{ form.non_field_errors }}
-  {% include "parts/_field.html" with field=form.name %}
-  {% include "parts/_field.html" with field=form.description %}
-  <label class="check">{{ form.active }} New parts can be created</label>
-  <div class="actions"><button>Save category</button></div>
-</form></details>
-{% endif %}
-</div>
+</form></details>{% endif %}</div>
+<p class="muted">PartStudio never assigns these itself. Use them to bring in parts that already have a number.</p>
+<div class="table"><table>
+  <thead><tr><th>Range</th><th>Reason</th><th>Used</th><th>Status</th>{% if "kpn.manage" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for item, used in reservations %}
+  <tr><td class="kpn">{{ item }}</td><td>{{ item.reason }}</td><td>{{ used }}</td><td><span class="state{% if not item.closed_at %} good{% endif %}">{% if item.closed_at %}Closed {{ item.closed_at|date:"Y-m-d" }}{% else %}Open{% endif %}</span></td>
+    {% if "kpn.manage" in user.privileges %}<td><form method="post" class="actions flush">{% csrf_token %}
+      {% if not item.closed_at %}<button class="quiet" data-confirm="Close the range {{ item }}? No more existing numbers can be entered in it." data-yes="Close range" formaction="{% url 'reservation_action' item.pk 'close' %}">Close range</button>{% endif %}
+      {% if not used %}<button class="danger bin" formaction="{% url 'reservation_action' item.pk 'delete' %}" title="Remove" aria-label="Remove {{ item }}" data-confirm="Remove the reserved range {{ item }}?">{% include "_bin.html" %}</button>{% endif %}
+    </form></td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="5">No numbers are reserved.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
 {% endblock %}

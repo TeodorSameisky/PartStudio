@@ -19,14 +19,14 @@ from parts.search import find_parts, search, with_values
 from prices.services import kept_prices
 from products.health import bom_health
 from products.models import Pcb, PcbRevision, Product, ProductPart, ProductPcb
-from products.parts_list import plain, used_parts
+from products.parts_list import plain, used_parts, without_mpn
 from products.search import name_has
 from products.usage import built_with, directly_in, where_used, with_parts
 from reviews import services as reviews
 from reviews.compare import compare_part, compare_pcb
 from reviews.views import home, place
 from sources.models import ENDING, ApprovedSource, ManufacturerPart, Rohs, Status
-from sources.search import find_mpns
+from sources.search import find_mpns, waiting_mpns
 from sources.services import decided_with, mpns_of
 from sources.services import parts_at_risk as risks
 
@@ -265,16 +265,6 @@ def mpn_prices(user, items):
         "offers": offer_facts(offers.get(item.pk, [])),
         "distributor_prices": distributor_facts(kept.get(item.pk, [])),
     }
-
-
-def waiting_mpns(parts):
-    """The MPNs proposed for each of these parts: {part id: names}."""
-    found = defaultdict(list)
-    for use in ApprovedSource.objects.filter(
-        part__in=parts, state=ApprovedSource.State.PROPOSED
-    ).select_related("manufacturer_part__manufacturer"):
-        found[use.part_id].append(str(use.manufacturer_part))
-    return found
 
 
 def described(lines):
@@ -597,7 +587,7 @@ def parts_at_risk(user, limit, offset):
             )
         return answer
 
-    without = [row for row in found.rows if not row.items and needed_by(row)["products"]]
+    without = without_mpn(found)
     waiting = waiting_mpns([row.part.pk for row in without[:MOST_ROWS]])
     return {
         **page(risks(), limit, offset, show),
@@ -605,7 +595,7 @@ def parts_at_risk(user, limit, offset):
             {
                 "kpn": row.part.kpn,
                 "description": row.part.shown_description,
-                "mpns_waiting_for_approval": waiting[row.part.pk],
+                "mpns_waiting_for_approval": [str(item) for item in waiting[row.part.pk]],
                 **needed_by(row),
             }
             for row in without[:MOST_ROWS]
@@ -836,7 +826,7 @@ def parts_in_products(
                 "values": values[row.part.shown_id],
                 "quantity_in_one": {str(product): amount for product, amount in row.in_products},
                 "mpns": [mpn_facts(item) for item in row.items],
-                "mpns_waiting_for_approval": waiting[row.part.pk],
+                "mpns_waiting_for_approval": [str(item) for item in waiting[row.part.pk]],
                 "page": link("part_detail", row.part.kpn),
             }
             if may_see_prices:

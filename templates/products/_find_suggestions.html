@@ -1,0 +1,3 @@
+{% for group in groups %}{% with kind=group.title %}{% for item in group.items %}<li role="option" id="find-option-{{ forloop.parentloop.counter }}-{{ forloop.counter }}" aria-selected="false" data-id="{{ item.url }}" data-href="{{ item.url }}"><span><b>{{ item.name }}</b> <span class="sub">{{ item.about }}</span></span><span class="muted">{{ kind }}</span></li>
+{% endfor %}{% endwith %}{% empty %}<li role="option" aria-disabled="true" class="muted">Nothing found.</li>
+{% endfor %}

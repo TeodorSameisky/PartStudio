@@ -3,13 +3,31 @@
 {% block content %}
 <h1>Sustaining</h1>
 {% if due %}<p>{{ due }} MPN{{ due|pluralize:" needs,s need" }} a status check. <a href="{% url 'mpn_list' %}?status=due">Show them</a></p>{% endif %}
+{% if missing %}
+<h2>Parts without an approved MPN</h2>
+<div class="table"><table>
+  <thead><tr><th>Part number</th><th>Description</th><th>Waiting for approval</th><th>Needed by</th></tr></thead>
+  <tbody>
+  {% for row in missing %}
+  <tr><td class="kpn"><a href="{% url 'part_detail' row.part.kpn %}">{{ row.part.kpn }}</a></td><td>{{ row.part.shown_description }}</td><td>{% for item in row.waiting %}<div><a href="{% url 'mpn_detail' item.pk %}">{{ item }}</a></div>{% empty %}<span class="muted">None</span>{% endfor %}</td><td>{% include "sources/_needed_by.html" %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if missing.paginator.num_pages > 1 %}
+<nav class="actions" aria-label="Pages of parts without an approved MPN">
+  {% if missing.has_previous %}<a href="{% querystring missing=missing.previous_page_number %}">Previous</a>{% endif %}
+  <span class="muted">Page {{ missing.number }} of {{ missing.paginator.num_pages }}</span>
+  {% if missing.has_next %}<a href="{% querystring missing=missing.next_page_number %}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
 <h2>Parts with discontinued MPNs</h2>
 <div class="table"><table>
-  <thead><tr><th>Part number</th><th>Description</th><th>Active MPNs</th><th>Being discontinued</th></tr></thead>
+  <thead><tr><th>Part number</th><th>Description</th><th>Active MPNs</th><th>Being discontinued</th>{% if missing is not None %}<th>Needed by</th>{% endif %}</tr></thead>
   <tbody>
   {% for part in risks %}
-  <tr><td class="kpn"><a href="{% url 'part_detail' part.kpn %}">{{ part.kpn }}</a></td><td>{{ part.current.description }}</td><td>{% if part.active %}{{ part.active }}{% else %}<span class="state bad">None left</span>{% endif %}</td><td>{{ part.ending }}</td></tr>
-  {% empty %}<tr><td colspan="4">No approved MPN is being discontinued.</td></tr>
+  <tr><td class="kpn"><a href="{% url 'part_detail' part.kpn %}">{{ part.kpn }}</a></td><td>{{ part.current.description }}</td><td>{% if part.active %}{{ part.active }}{% else %}<span class="state bad">None left</span>{% endif %}</td><td>{{ part.ending }}</td>{% if missing is not None %}<td>{% include "sources/_needed_by.html" with row=part.used %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="5">No approved MPN is being discontinued.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

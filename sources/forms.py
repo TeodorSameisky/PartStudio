@@ -23,7 +23,7 @@ class MpnForm(forms.ModelForm):
         help_text="Where you checked it, for example the manufacturer's website.",
     )
     field_order = [
-        *("manufacturer", "mpn", "description", "custom_made", "datasheet_url", "rohs"),
+        *("manufacturer", "mpn", "description", "datasheet_url", "rohs", "custom_made"),
         *("status", "last_buy_date", "source", "notes"),
     ]
 

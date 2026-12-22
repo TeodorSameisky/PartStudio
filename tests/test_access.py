@@ -201,3 +201,16 @@ def test_user_page_offers_every_role_and_keeps_the_ticked_ones(client, manager, 
     ticked = [value for value, checked in boxes if checked]
     client.post(url, {"active": "on", "roles": ticked})
     assert User.objects.get(pk=person.pk).privileges == {"part.view"}
+
+
+def test_the_start_page_is_the_work_or_the_account(client, make_user):
+    client.force_login(make_user("ada", "part.view"))
+    assert client.get(reverse("home"))["Location"] == reverse("review_list")
+    client.force_login(make_user("new"))
+    assert client.get(reverse("home"))["Location"] == reverse("account")
+
+
+def test_roles_are_in_alphabetical_order(client, make_user):
+    client.force_login(make_user("admin", "user.manage"))
+    names = [role.name for role in client.get(reverse("role_list")).context["roles"]]
+    assert names == sorted(names) and len(names) > 3

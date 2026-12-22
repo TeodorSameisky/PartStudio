@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Groups{% endblock %}
 {% block content %}
-<h1>Groups</h1>
+<div class="head"><h1>Groups</h1><div class="tools">
+<details class="drop"{% if form.errors %} open{% endif %}><summary class="icon" title="Add a group" aria-label="Add a group">{% include "_icon.html" with icon="add" %}</summary>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "parts/_field.html" with field=form.group %}
+  {% include "parts/_field.html" with field=form.role %}
+  <button>Add group</button>
+</form></details></div></div>
 <p>Members of a sign-in group receive the role each time they sign in.</p>
 <div class="table"><table>
   <thead><tr><th>Sign-in group</th><th>Role</th><th></th></tr></thead>
   <tbody>
   {% for mapping in mappings %}
   <tr><td>{{ mapping.group }}</td><td>{{ mapping.role }}</td>
-    <td><form method="post" action="{% url 'group_mapping_delete' mapping.pk %}">{% csrf_token %}<button class="danger bin" title="Remove" aria-label="Remove {{ mapping }}">{% include "_bin.html" %}</button></form></td></tr>
+    <td><form method="post" action="{% url 'group_mapping_delete' mapping.pk %}">{% csrf_token %}<button class="danger bin" title="Remove" aria-label="Remove {{ mapping }}" data-confirm="Remove the group {{ mapping.group }}? Its members lose the role {{ mapping.role }} at their next sign-in.">{% include "_bin.html" %}</button></form></td></tr>
   {% empty %}<tr><td colspan="3">No groups are mapped yet.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
-<h2>Add a mapping</h2>
-<form method="post">{% csrf_token %}
-  {{ form.non_field_errors }}
-  {% include "parts/_field.html" with field=form.group %}
-  {% include "parts/_field.html" with field=form.role %}
-  <button>Add mapping</button>
-</form>
 {% endblock %}

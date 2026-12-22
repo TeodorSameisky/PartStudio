@@ -1,4 +1,5 @@
 import io
+from collections import Counter
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -21,6 +22,7 @@ from parts.views import fill, read_version
 from products import services
 from products.avl import with_approved_mpns
 from products.bom_sheet import bom_sheet
+from products.find import find, only_match
 from products.forms import (
     BomForm,
     FileForm,
@@ -69,6 +71,23 @@ def _form_page(request, title, form, button, back, version=None, known_tags=()):
         "known_tags": known_tags,
     }
     return render(request, "products/form.html", context)
+
+
+# --- Search ----------------------------------------------------------------
+
+
+def search(request):
+    """One search for everything the user may see. A clear match opens at once."""
+    query = request.GET.get("q", "").strip()
+    groups = find(request.user, query, most=20)
+    if url := only_match(groups):
+        return redirect(url)
+    return render(request, "products/find.html", {"query": query, "groups": groups})
+
+
+def search_suggestions(request):
+    groups = find(request.user, request.GET.get("q", ""), most=4)
+    return render(request, "products/_find_suggestions.html", {"groups": groups})
 
 
 # --- Products --------------------------------------------------------------
@@ -357,12 +376,16 @@ def pcb_revision(request, pk):
         messages.success(request, "The file was added.")
         return redirect("pcb_revision", pk=pk)
     lines = with_approved_mpns(revision.lines.all())
+    problems = Counter(line.problem for line in lines if line.problem).most_common()
+    chosen = request.GET.get("problem", "")
+    if chosen not in dict(problems):
+        chosen = ""
     context = {
         "revision": revision,
-        "lines": lines,
-        "unknown": sum(line.part is None for line in lines),
-        "not_approved": sum(bool(line.part and not line.part.current_id) for line in lines),
-        "without_mpn": sum(bool(line.part and not line.uses) for line in lines),
+        "lines": [line for line in lines if line.problem == chosen] if chosen else lines,
+        "total": len(lines),
+        "problems": problems,
+        "chosen": chosen,
         "files": revision.files.select_related("file"),
         "uses": revision.pcb.uses.select_related("product").order_by("product__name"),
         "bom_form": bom_form,

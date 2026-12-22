@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ quote }}{% endblock %}
 {% block content %}
-<h1>{{ quote.supplier }}</h1>
+<div class="head"><h1>{{ quote.supplier }}</h1>{% if "cost.edit" in user.privileges %}<div class="tools">
+<details class="drop"><summary class="icon" title="Remove this offer" aria-label="Remove this offer">{% include "_bin.html" %}</summary>
+<form method="post" action="{% url 'quote_remove' quote.pk %}">{% csrf_token %}
+  <p class="muted flush">For offers entered by mistake. A newer offer from the same supplier replaces this one by itself.</p>
+  <div class="field"><label for="reason">Reason</label><input type="text" id="reason" name="reason" maxlength="300" required></div>
+  <button class="danger">Remove offer</button>
+</form></details></div>{% endif %}</div>
 <dl>
   <dt>Source</dt><dd>{{ quote.get_kind_display }}</dd>
   <dt>Offer number</dt><dd>{{ quote.reference|default:"None" }}</dd>
@@ -16,20 +22,12 @@
 {% endif %}
 <h2>Prices</h2>
 <div class="table"><table>
-  <thead><tr><th>For</th><th>From quantity</th><th>Price for one</th></tr></thead>
+  <thead><tr><th>For</th><th class="num">From quantity</th><th class="num">Price for one</th></tr></thead>
   <tbody>
   {% for price in page %}
-  <tr><td>{% if price.part %}<a href="{% url 'part_detail' price.part.kpn %}">{{ price.part.kpn }}</a>{% else %}<a href="{% url 'mpn_detail' price.manufacturer_part.pk %}">{{ price.manufacturer_part }}</a>{% endif %}</td><td>{{ price.quantity }}</td><td class="value">{{ price.shown }} {{ quote.currency }}</td></tr>
+  <tr><td>{% if price.part %}<a href="{% url 'part_detail' price.part.kpn %}">{{ price.part.kpn }}</a>{% else %}<a href="{% url 'mpn_detail' price.manufacturer_part.pk %}">{{ price.manufacturer_part }}</a>{% endif %}</td><td class="num">{{ price.quantity }}</td><td class="num">{{ price.shown }} {{ quote.currency }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
 {% include "accounts/_pages.html" %}
-{% if "cost.edit" in user.privileges %}
-<details><summary>Remove this offer</summary>
-<p class="muted">For offers entered by mistake. A newer offer from the same supplier replaces this one by itself.</p>
-<form method="post" action="{% url 'quote_remove' quote.pk %}" class="decide">{% csrf_token %}
-  <input type="text" name="reason" maxlength="300" required aria-label="Reason" placeholder="Reason">
-  <button class="danger bin" title="Remove" aria-label="Remove this offer">{% include "_bin.html" %}</button>
-</form></details>
-{% endif %}
 {% endblock %}

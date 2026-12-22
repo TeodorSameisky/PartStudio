@@ -28,6 +28,10 @@ class UsedPart:
     price: Choice | None = None
 
     @property
+    def needed_by(self):
+        return [product for product in self.quantities if not product.is_discontinued]
+
+    @property
     def in_products(self):
         return [(product, plain(amount)) for product, amount in self.quantities.items()]
 
@@ -88,6 +92,11 @@ def used_parts(products, *, categories=(), query="", units=100, prices=False):
     if prices:
         _add_prices(result, uses, others)
     return result
+
+
+def without_mpn(result):
+    """Rows that cannot be bought, because no MPN is approved, but are still needed."""
+    return [row for row in result.rows if not row.items and row.needed_by]
 
 
 def _add_items(rows):

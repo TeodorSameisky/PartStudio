@@ -22,10 +22,10 @@
 
 <h2>Used in products</h2>
 <div class="table"><table>
-  <thead><tr><th>Product</th><th>Lifecycle</th><th>Quantity</th></tr></thead>
+  <thead><tr><th>Product</th><th>Lifecycle</th><th class="num">Quantity</th></tr></thead>
   <tbody>
   {% for use in uses %}
-  <tr><td><a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a></td><td>{% include "products/_lifecycle.html" with product=use.product %}</td><td>{{ use.quantity }}</td></tr>
+  <tr><td><a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a></td><td>{% include "products/_lifecycle.html" with product=use.product %}</td><td class="num">{{ use.quantity }}</td></tr>
   {% empty %}<tr><td colspan="3">No product uses this PCB.</td></tr>
   {% endfor %}
   </tbody>

@@ -50,7 +50,7 @@
 {% elif link %}
 <p><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> {{ link.part.current.description }}</p>
 {% endif %}
-{% if mpns %}{% if revision %}<h3>Manufacturer parts</h3>{% endif %}{% include "reviews/_mpns.html" %}{% endif %}
+{% if mpns %}{% if revision %}<h3>MPNs</h3>{% endif %}{% include "reviews/_mpns.html" %}{% endif %}
 {% if review.waiting and pcb %}<p class="muted">After the release its BOM and files can never be changed.</p>{% endif %}
 
 <section class="talk">

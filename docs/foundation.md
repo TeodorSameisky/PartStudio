@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 34, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 35, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -280,6 +280,14 @@ Any approved MPN may be fitted, so RoHS looks at all of them. A part without an 
 - A released PCB revision, its BOM lines and its files cannot be changed or deleted (trigger).
 - KPN allocation locks its counter, so simultaneous requests cannot get the same number.
 
+### 4.13 Finding things
+
+- The sidebar has **one search** for parts, MPNs, products and PCBs. It shows only what the user may see. An exact name, or the only match, opens at once.
+- PartStudio opens with the **reviews** that wait for the user. People without any privilege see their account instead.
+- **Sustaining** lists parts without an approved MPN and parts with discontinued MPNs, each with the products that need them. Discontinued products do not count.
+- The BOM of a PCB revision can be reduced to the lines with one kind of problem, such as an unknown number or only obsolete MPNs.
+- Deleting something asks first, or needs a reason.
+
 ## 5. Library parity
 
 Parity answers: *is this part ready in the new tool, and is it the same part?*
@@ -328,7 +336,7 @@ Authentik or Entra ID proves *who* the user is. PartStudio decides *what* they m
 
 Pages show people as a round picture. The name appears on hover or tap and is read by screen readers. Without an upload it shows their initials on a colour that stays the same.
 
-- Users upload a JPEG, PNG or WebP under *Your account* and drag and zoom it until the circle shows the right part. Administrators can remove a picture but not choose one for others.
+- Users upload a JPEG, PNG or WebP under *Your account* (behind their picture in the sidebar) and drag and zoom it until the circle shows the right part. Administrators can remove a picture but not choose one for others.
 - The upload itself is not kept. The chosen part is saved as a 256 px square in WebP format without location or camera data.
 - Pictures are in the database, not in file storage, because stored files are never deleted. Removing or replacing a picture deletes the old one. Only signed-in users can see pictures.
 

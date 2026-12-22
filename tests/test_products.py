@@ -472,7 +472,7 @@ def test_parts_without_an_approved_mpn_are_marked(client, make_user, make, appro
     revision = make("Control", "A", {approved_part.kpn: 2}, released=False)
     client.force_login(make_user("viewer", "part.view", "product.view", "product.download"))
     page = client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
-    assert "1 part without an approved MPN" in page
+    assert "No approved MPN 1" in page
     content, _ = sheet_rows(client.get(reverse("bom_with_mpns", args=[revision.pk])))
     assert content[1][0] == "DRAFT, NOT RELEASED" and content[5][5] == "No approved MPN"
 
@@ -712,3 +712,82 @@ def test_a_product_can_have_no_pcb(client, make_user, ada, drive):
     client.force_login(make_user("buyer", "product.view", "cost.view"))
     page = client.get(reverse("product_cost", args=[drive.pk])).content.decode()
     assert box.kpn in page and "Really paid" not in page
+
+
+# --- One search
+
+
+def test_a_clear_match_opens_at_once(client, ada, drive, approved_part, approve_mpn):
+    approve_mpn(approved_part, "CRCW-0603")
+    client.force_login(ada)
+
+    def opened(text):
+        return client.get(reverse("search"), {"q": text}).get("Location")
+
+    services.create_pcb(ada, name="X-HV")
+    assert opened(approved_part.kpn) == reverse("part_detail", args=[approved_part.kpn])
+    assert "/mpns/" in opened("crcw 0603")  # however it is written
+    assert opened("x-hv-20") == reverse("product_detail", args=[drive.pk])
+    assert "/pcbs/" in opened("X-HV")  # the exact name wins over X-HV-20
+    assert opened("X-H") is None and opened("") is None
+
+
+def test_search_shows_only_what_the_user_may_see(client, make_user, drive, approved_part):
+    services.create_pcb(make_user("eve", "product.edit"), name="Resistor board")
+    for name in ("search", "search_suggestions"):
+        client.force_login(make_user(f"all-{name}", "part.view", "product.view"))
+        page = client.get(reverse(name), {"q": "resis"}).content.decode()
+        assert approved_part.kpn in page and "Resistor board" in page
+        client.force_login(make_user(f"parts-{name}", "part.view"))
+        page = client.get(reverse(name), {"q": "resis"}, follow=True).content.decode()
+        assert approved_part.kpn in page and "Resistor board" not in page
+        client.force_login(make_user(f"nobody-{name}"))
+        page = client.get(reverse(name), {"q": "resis"}).content.decode()
+        assert approved_part.kpn not in page and "Resistor board" not in page
+
+
+# --- Long BOMs and risks
+
+
+def test_a_bom_can_be_reduced_to_its_problems(client, ada, make, approved_part, approve_mpn):
+    approve_mpn(approved_part, "OLD-1", status="obsolete")
+    revision = make("Control", "A", {approved_part.kpn: 1, "9999-001": 1, "9999-002": 1})
+    client.force_login(ada)
+    url = reverse("pcb_revision", args=[revision.pk])
+
+    def shown(**query):
+        table = client.get(url, query).content.decode().split("<tbody>")[-1]
+        return [k for k in (approved_part.kpn, "9999-001", "9999-002") if k in table]
+
+    page = client.get(url).content.decode()
+    assert "Unknown number 2" in page and "Every MPN is obsolete 1" in page
+    assert shown() == [approved_part.kpn, "9999-001", "9999-002"]
+    assert shown(problem="Unknown number") == ["9999-001", "9999-002"]
+    assert shown(problem="Every MPN is obsolete") == [approved_part.kpn]
+    assert len(shown(problem="something else")) == 3
+
+
+def test_sustaining_names_the_products(
+    client, ada, make_user, make, drive, approved_part, approve_mpn
+):
+    revision = make("Control", "A", {approved_part.kpn: 1})
+    services.add_pcb(ada, drive, revision.pcb, quantity=1)
+    client.force_login(ada)
+    page = client.get(reverse("sustaining")).content.decode().split("<main")[1]
+    assert "Parts without an approved MPN" in page and drive.name in page
+    approve_mpn(approved_part, "OLD-1", status="obsolete")
+    page = client.get(reverse("sustaining")).content.decode().split("<main")[1]
+    assert "Parts without an approved MPN" not in page and drive.name in page
+    client.force_login(make_user("parts-only", "part.view"))
+    page = client.get(reverse("sustaining")).content.decode().split("<main")[1]
+    assert approved_part.kpn in page and drive.name not in page
+
+
+def test_the_bom_comparison_links_parts(client, ada, make, approved_part):
+    first = make("Control", "A", {approved_part.kpn: 1, "9999-001": 1})
+    second = make(first.pcb, "B", {"9999-002": 1}, released=False)
+    client.force_login(ada)
+    url = reverse("review", args=["pcb", second.pk])
+    page = client.get(url).content.decode().split("<main")[1]
+    assert reverse("part_detail", args=[approved_part.kpn]) in page and "Resistor" in page
+    assert "/parts/9999" not in page

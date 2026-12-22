@@ -14,6 +14,6 @@
   <label class="check">{{ form.required }} Required before a part can be sent for approval</label>
   <label class="check">{{ form.active }} In use</label>
   <div class="actions"><button>Save parameter</button><a href="{% url 'category_detail' category.code %}">Cancel</a>
-  {% if parameter and not used %}<button class="danger" formnovalidate formaction="{% url 'parameter_delete' parameter.pk %}">Delete</button>{% endif %}</div>
+  {% if parameter and not used %}<button class="danger" data-confirm="Delete the parameter {{ parameter.name }}?" data-yes="Delete" formnovalidate formaction="{% url 'parameter_delete' parameter.pk %}">Delete</button>{% endif %}</div>
 </form>
 {% endblock %}
