@@ -82,7 +82,7 @@ def get_prices(actor, item, *, fetch=False):
 def check(actor, provider):
     """Ask for a very common part. Returns an error message, empty if the provider answers."""
     require(actor, Privilege.PRICE_MANAGE)
-    return _ask(provider, Wanted("BAV99", "Nexperia", ("Nexperia",))).error
+    return _ask(provider, Wanted("LM358DR", "Texas Instruments", ("Texas Instruments",))).error
 
 
 def _fetch(providers, item):

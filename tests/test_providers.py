@@ -290,6 +290,14 @@ def test_admin_pages(client, make_user, web, monkeypatch):
     assert "Check the terms" in client.get(reverse("provider_list")).content.decode()
 
 
+def test_the_check_passes_when_others_make_the_part_too(make_user, web, monkeypatch):
+    admin = make_user("admin", "price.manage")
+    monkeypatch.setitem(services.CONNECTIONS, "digikey", providers.digikey)
+    others = [digikey_product(maker=name, ProductUrl=f"https://{name}") for name in ("a", "b")]
+    web.answers["keyword"] = (200, {"Products": [*others, digikey_product()]})
+    assert services.check(admin, Provider.objects.get(code="digikey")) == ""
+
+
 def test_all_providers_are_asked_for_an_mpn(client, make_user, web, monkeypatch):
     user = make_user("ada", "part.view", "source.draft")
     item = create_mpn(user, manufacturer="Texas Instruments", mpn="LM358DR", confirmed=True)
