@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 18, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 19, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -138,6 +138,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `pcb_revision`, `pcb_file` | tag or commit, BOM file, manufacturing files; immutable once released |
 | `bom_line` | KPN as text, quantity, references |
 | `product_pcb` | the PCBs in a product, and how many of each |
+| `product_part` | parts in a product that are not on a PCB, and how many of each |
 | `import_batch`, `import_row` | source file, raw values, match result, decision |
 | `audit_event` | who, what, when, why, old and new; append-only |
 
@@ -196,6 +197,7 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 - Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to the PCB, not to a revision, so one PCB can serve several products.
 - A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`; after that nothing in it can change.
 - A product always has the **current revision** of its PCBs: the newest release, or the latest draft if the PCB was never released. Its cost, health and parts follow a new release by themselves.
+- A product can also contain **parts that are not on a PCB**, such as a heatsink or an enclosure. They are normal parts with a KPN, MPNs, offers and approval, and need no CAD data. They count in the cost, health, parts list and where used of the product.
 - A BOM is a CSV file with KPN, quantity and references. Rows marked as not fitted are left out. A file with problems is refused with a list of rows.
 - BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
 - **Where used** on a KPN searches every BOM. It shows drafts and the newest release of each PCB, with every product that has this PCB and the quantity per product. Replaced revisions are on a second page.

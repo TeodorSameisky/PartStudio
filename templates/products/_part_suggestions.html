@@ -1,0 +1,3 @@
+{% for part in parts %}<li role="option" id="part-option-{{ forloop.counter }}" aria-selected="false" data-id="{{ part.pk }}" data-value="{{ part.kpn }}"><span><b class="kpn">{{ part.kpn }}</b> <span class="sub">{{ part.shown_description }}</span></span>{% if not part.current_id %}<span class="muted">Not approved</span>{% endif %}</li>
+{% empty %}<li role="option" aria-disabled="true" class="muted">No other part matches.</li>
+{% endfor %}

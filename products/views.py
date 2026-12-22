@@ -22,6 +22,7 @@ from products import services
 from products.forms import (
     BomForm,
     FileForm,
+    PartUseForm,
     PcbForm,
     PcbRevisionForm,
     ProductForm,
@@ -34,6 +35,7 @@ from products.models import (
     PcbPicture,
     PcbRevision,
     Product,
+    ProductPart,
     ProductPcb,
     ProductPicture,
     Tag,
@@ -42,10 +44,12 @@ from products.parts_list import as_csv, used_parts
 from products.search import name_has
 from products.usage import (
     built_with,
+    directly_in,
     newest_released,
     pcb_history,
     product_history,
     where_used,
+    with_parts,
 )
 from reviews.services import pending
 
@@ -144,9 +148,17 @@ def product_detail(request, pk):
         if may_edit:
             change = UseForm(initial={"quantity": use.quantity}, auto_id=f"{use.pk}_%s")
         rows.append((use, change))
+    parts = []
+    for use in with_parts(product.parts.all()):
+        change = None
+        if may_edit:
+            change = PartUseForm(initial={"quantity": use.amount}, auto_id=f"{use.pk}_%s")
+        parts.append((use, change))
     context = {
         "product": product,
         "rows": rows,
+        "parts": parts,
+        "may_add_part": may_edit and Privilege.PART_VIEW in request.user.privileges,
         "form": form if may_edit and free.exists() else None,
     }
     return render(request, "products/product_detail.html", context)
@@ -158,23 +170,51 @@ def product_picture(request, pk, key, small=False):
     return respond(picture.thumbnail if small else picture.content)
 
 
+@needs(Privilege.PRODUCT_EDIT)
+@needs(Privilege.PART_VIEW)
+def part_suggestions(request, pk):
+    """List items for the part field on the page of a product."""
+    query = request.GET.get("q", "").strip()
+    parts = find_parts(query=query).exclude(in_products__product=pk) if query else []
+    return render(request, "products/_part_suggestions.html", {"parts": parts[:8]})
+
+
 @require_POST
 @needs(Privilege.PRODUCT_EDIT)
-def use_action(request, pk, action):
-    use = get_object_or_404(ProductPcb, pk=pk)
-    reason = request.POST.get("reason", "")
+@needs(Privilege.PART_VIEW)
+def product_part_new(request, pk):
+    product = get_object_or_404(Product, pk=pk)
+    form = PartUseForm(request.POST)
+    try:
+        if not form.is_valid():
+            raise ValidationError("Enter a quantity above 0.")
+        services.add_part(request.user, product, request.POST.get("kpn", ""), **form.cleaned_data)
+        messages.success(request, "The part was added.")
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return redirect("product_detail", pk=pk)
+
+
+@require_POST
+@needs(Privilege.PRODUCT_EDIT)
+def use_action(request, kind, pk, action):
+    model, form_class, name = {
+        "pcbs": (ProductPcb, UseForm, "PCB"),
+        "parts": (ProductPart, PartUseForm, "part"),
+    }[kind]
+    use = get_object_or_404(model, pk=pk)
     if action not in ("change", "remove"):
         raise Http404
     try:
         if action == "remove":
-            services.remove_pcb(request.user, use, reason=reason)
-            messages.success(request, "The PCB was removed from this product.")
+            services.remove_use(request.user, use, reason=request.POST.get("reason", ""))
+            messages.success(request, f"The {name} was removed from this product.")
         else:
-            form = UseForm(request.POST)
+            form = form_class(request.POST)
             if not form.is_valid():
-                raise ValidationError("Enter a quantity from 1 to 1000.")
-            services.change_pcb(request.user, use, **form.cleaned_data)
-            messages.success(request, "The PCB was changed.")
+                raise ValidationError("Enter a valid quantity.")
+            services.change_use(request.user, use, **form.cleaned_data)
+            messages.success(request, f"The {name} was changed.")
     except ValidationError as error:
         messages.error(request, error.messages[0])
     return redirect("product_detail", pk=use.product_id)
@@ -365,11 +405,12 @@ def file_remove(request, pk):
 def where_used_page(request, kpn):
     part = get_object_or_404(Part, kpn=kpn)
     page = _page(request, where_used(kpn))
-    return render(request, "products/where_used.html", {"part": part, "page": page})
+    context = {"part": part, "page": page, "direct": directly_in(kpn)}
+    return render(request, "products/where_used.html", context)
 
 
-def _health_page(request, subject, revisions, back):
-    health = bom_health(revisions)
+def _health_page(request, subject, revisions, back, parts=()):
+    health = bom_health(revisions, parts)
     chosen = request.GET.get("check", "")
     chosen = chosen if chosen in CHECKS else ""
     lines = []
@@ -400,7 +441,13 @@ def pcb_health(request, pk):
 def product_health(request, pk):
     product = get_object_or_404(Product, pk=pk)
     revisions = [(use.revision, use.quantity) for use in built_with(product.pcbs.all())]
-    return _health_page(request, product, revisions, reverse("product_detail", args=[pk]))
+    return _health_page(
+        request,
+        product,
+        revisions,
+        reverse("product_detail", args=[pk]),
+        product.parts.select_related("part"),
+    )
 
 
 def _chosen_parts(request):

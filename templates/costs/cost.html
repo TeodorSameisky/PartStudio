@@ -20,7 +20,7 @@
 {% if cost.no_rate %}<p><span class="state wait">Prices in {{ cost.no_rate|join:", " }} are left out, because there is no exchange rate.{% if "price.manage" in user.privileges %} <a href="{% url 'rates' %}">Set it</a>{% endif %}</span></p>{% endif %}
 <p class="muted">Only parts. Bare PCBs, assembly and testing are not included. If a supplier's minimum or next price step is cheaper overall, the larger quantity counts.</p>
 
-{% if boards %}{% include "costs/_paid_product.html" %}{% else %}{% include "costs/_paid.html" %}{% endif %}
+{% if boards %}{% include "costs/_paid_product.html" %}{% elif boards is None %}{% include "costs/_paid.html" %}{% endif %}
 
 <h2>Lines for {{ cost.units }}</h2>
 <div class="table"><table>

@@ -4,7 +4,8 @@ from django.db.models import F, OuterRef, Subquery
 
 from audit.history import about
 from audit.models import AuditEvent
-from products.models import BomLine, PcbRevision
+from parts.search import find_parts
+from products.models import BomLine, PcbRevision, ProductPart
 
 State = PcbRevision.State
 
@@ -29,6 +30,21 @@ def built_with(uses):
     for use in uses:
         use.revision = current[use.pcb_id]
     return uses
+
+
+def with_parts(uses):
+    """Parts that products contain without a PCB, with what find_parts knows about them."""
+    uses = list(uses.select_related("product"))
+    parts = find_parts().in_bulk({use.part_id for use in uses})
+    for use in uses:
+        use.part = parts[use.part_id]
+    return uses
+
+
+def directly_in(kpn):
+    """(product, quantity) for products that contain this part without a PCB."""
+    uses = ProductPart.objects.filter(part__kpn=kpn).select_related("product")
+    return [(use.product, use.amount) for use in uses.order_by("product__name")]
 
 
 def where_used(kpn):

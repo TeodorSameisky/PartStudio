@@ -148,14 +148,20 @@ class Cost:
         return sum(bool(line.best and line.best.offer.expired) for line in self.lines)
 
 
-def lines_of(revisions):
-    """The parts of several PCB revisions, given as (revision, number per unit), added up."""
+def lines_of(revisions, parts=()):
+    """Everything in one unit, added up.
+
+    Given are PCB revisions as (revision, number per unit), and parts that are not on a PCB.
+    """
     lines = {}
     for revision, number in revisions:
         for entry in revision.lines.all():
             key = entry.kpn or (entry.description, revision.pk, entry.pk)
             line = lines.setdefault(key, Line(entry.kpn, entry.description, Decimal(0)))
             line.quantity += entry.quantity * number
+    for use in parts:
+        line = lines.setdefault(use.part.kpn, Line(use.part.kpn, "", Decimal(0)))
+        line.quantity += use.quantity
     return list(lines.values())
 
 

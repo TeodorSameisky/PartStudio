@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 
 from files.pictures import ACCEPT
@@ -91,3 +93,12 @@ class UseForm(forms.Form):
             del self.fields["pcb"]
         else:
             self.fields["pcb"].queryset = pcbs
+
+
+class PartUseForm(forms.Form):
+    """How many of a part a product contains. Glue or tape can be a fraction."""
+
+    quantity = forms.DecimalField(
+        min_value=Decimal("0.0001"), max_digits=10, decimal_places=4, initial=1
+    )
+    reason = forms.CharField(max_length=300, required=False)

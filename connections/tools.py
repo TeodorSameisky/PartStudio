@@ -16,10 +16,10 @@ from parts import parameters
 from parts.models import Category, ParameterValue, Part, PartRevision
 from parts.search import find_parts, search, with_values
 from products.health import bom_health
-from products.models import Pcb, PcbRevision, Product, ProductPcb
+from products.models import Pcb, PcbRevision, Product, ProductPart, ProductPcb
 from products.parts_list import plain, used_parts
 from products.search import name_has
-from products.usage import built_with, where_used
+from products.usage import built_with, directly_in, where_used, with_parts
 from sources.models import ApprovedSource, ManufacturerPart, match_key
 
 MOST_ROWS = 200
@@ -244,13 +244,14 @@ def find_products(names):
 
 
 def find_boards(product, pcb, revision):
-    """What to calculate or check: (title, [(PCB revision, pieces)], page)."""
+    """What to calculate or check: (title, [(PCB revision, pieces)], parts not on a PCB)."""
     if bool(product) == bool(pcb):
         raise NotPossible("Give either product or pcb.")
     if product:
         item = find_products([product])[0]
         uses = built_with(item.pcbs.all())
-        return item.name, [(use.revision, use.quantity) for use in uses]
+        boards = [(use.revision, use.quantity) for use in uses]
+        return item.name, boards, with_parts(item.parts.all())
     board = Pcb.objects.filter(name__iexact=pcb.strip()).first()
     if board is None:
         raise NotPossible(f"There is no PCB “{pcb}”. Call list_products.")
@@ -263,7 +264,7 @@ def find_boards(product, pcb, revision):
     if chosen is None:
         names = ", ".join(revisions.values_list("name", flat=True)) or "none"
         raise NotPossible(f"This revision does not exist. {board} has: {names}.")
-    return str(chosen), [(chosen, 1)]
+    return str(chosen), [(chosen, 1)], []
 
 
 def board_facts(revision, number=1):
@@ -273,6 +274,14 @@ def board_facts(revision, number=1):
         "state": revision.get_state_display(),
         "pieces": number,
         "page": link("pcb_revision", revision.pk),
+    }
+
+
+def part_line(use):
+    return {
+        "kpn": use.part.kpn,
+        "description": use.part.shown_description,
+        "quantity": use.amount,
     }
 
 
@@ -446,7 +455,8 @@ def find_mpn(user, mpn, limit, offset):
     offset=OFFSET,
 )
 def list_products(user, limit, offset, query=""):
-    """List products with tags and their PCBs in the current revision."""
+    """List products with tags, their PCBs in the current revision, and parts that are not
+    on a PCB, such as heatsinks and enclosures."""
     products = Product.objects.prefetch_related("tags")
     if query.strip():
         products = products.filter(name_has(query.strip()))
@@ -455,12 +465,16 @@ def list_products(user, limit, offset, query=""):
         boards = defaultdict(list)
         for use in built_with(ProductPcb.objects.filter(product__in=rows)):
             boards[use.product_id].append(board_facts(use.revision, use.quantity))
+        others = defaultdict(list)
+        for use in with_parts(ProductPart.objects.filter(product__in=rows)):
+            others[use.product_id].append(part_line(use))
         return [
             {
                 "name": product.name,
                 "description": product.description,
                 "tags": [tag.name for tag in product.tags.all()],
                 "pcbs": boards[product.pk],
+                "other_parts": others[product.pk],
                 "page": link("product_detail", product.pk),
             }
             for product in rows
@@ -471,8 +485,10 @@ def list_products(user, limit, offset, query=""):
 
 @tool("Get a BOM", Privilege.PRODUCT_VIEW, limit=LIMIT, offset=OFFSET, **BOARD)
 def get_bom(user, limit, offset, product="", pcb="", revision=""):
-    """The BOM lines of a product or of one PCB revision, with references."""
-    title, boards = find_boards(product, pcb, revision)
+    """The BOM lines of a product or of one PCB revision, with references.
+
+    "other_parts" are in the product but not on a PCB, such as a heatsink or an enclosure."""
+    title, boards, others = find_boards(product, pcb, revision)
     lines = [
         {
             "pcb": board.pcb.name,
@@ -487,6 +503,7 @@ def get_bom(user, limit, offset, product="", pcb="", revision=""):
     return {
         "bom_of": title,
         "pcbs": [board_facts(board, number) for board, number in boards],
+        "other_parts": [part_line(use) for use in others],
         **page(lines, limit, offset, list),
     }
 
@@ -507,9 +524,9 @@ def parts_in_products(user, units, limit, offset, categories=(), query="", produ
     datasheets and, if allowed, the best current price.
 
     Use this for questions such as "all connectors in our products". The quantities are
-    already added up over all PCBs of a product. A price is for building the given number
-    of every listed product. "could_be_missing" names what the list cannot know about;
-    always tell the user about it."""
+    already added up over all PCBs of a product and its parts that are not on a PCB. A price
+    is for building the given number of every listed product. "could_be_missing"
+    names what the list cannot know about; always tell the user about it."""
     may_see_prices = Privilege.COST_VIEW in user.privileges
     found = used_parts(
         find_products(products),
@@ -570,6 +587,7 @@ def where_is_used(user, kpn, limit, offset):
     """The PCBs and products that use an internal part, current uses first.
 
     A draft names the same products as the release it will replace, so do not add them up.
+    "directly_in_products" counts pieces that are not on a PCB.
     """
 
     def show(rows):
@@ -584,7 +602,12 @@ def where_is_used(user, kpn, limit, offset):
             for line in rows
         ]
 
-    return {"kpn": kpn.strip(), **page(where_used(kpn.strip()), limit, offset, show)}
+    kpn = kpn.strip()
+    return {
+        "kpn": kpn,
+        "directly_in_products": {product.name: amount for product, amount in directly_in(kpn)},
+        **page(where_used(kpn), limit, offset, show),
+    }
 
 
 @tool(
@@ -601,8 +624,8 @@ def bom_cost(user, units, limit, offset, product="", pcb="", revision=""):
 
     Bare PCBs, assembly and testing are not included. Lines without a price come first and
     are missing in the total."""
-    title, boards = find_boards(product, pcb, revision)
-    cost = calculate(lines_of(boards), units)
+    title, boards, others = find_boards(product, pcb, revision)
+    cost = calculate(lines_of(boards, others), units)
 
     def show(rows):
         return [
@@ -640,8 +663,8 @@ def bom_cost(user, units, limit, offset, product="", pcb="", revision=""):
 )
 def check_bom_health(user, limit, offset, product="", pcb="", revision=""):
     """Risks in a BOM: single source, RoHS, obsolete parts, missing MPNs. Worst parts first."""
-    title, boards = find_boards(product, pcb, revision)
-    health = bom_health(boards)
+    title, boards, others = find_boards(product, pcb, revision)
+    health = bom_health(boards, others)
 
     def show(rows):
         return [

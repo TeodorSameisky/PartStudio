@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, re_path
 
 from products import views
 
@@ -15,7 +15,13 @@ urlpatterns = [
         name="product_thumbnail",
     ),
     path("products/<uuid:pk>/history/", views.product_history_page, name="product_history"),
-    path("product-pcbs/<uuid:pk>/<str:action>/", views.use_action, name="use_action"),
+    path("products/<uuid:pk>/parts/", views.product_part_new, name="product_part_new"),
+    path("products/<uuid:pk>/part-suggestions/", views.part_suggestions, name="part_suggestions"),
+    re_path(
+        r"^product-(?P<kind>pcbs|parts)/(?P<pk>[0-9a-f-]{36})/(?P<action>change|remove)/$",
+        views.use_action,
+        name="use_action",
+    ),
     path("pcbs/", views.pcb_list, name="pcb_list"),
     path("pcbs/new/", views.pcb_new, name="pcb_new"),
     path("pcbs/<uuid:pk>/", views.pcb_detail, name="pcb_detail"),

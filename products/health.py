@@ -59,9 +59,9 @@ class Health:
         return [line for line in self.lines if line.problems]
 
 
-def bom_health(revisions):
-    """Check every part of PCB revisions, given as (revision, number per unit)."""
-    demand = lines_of(revisions)
+def bom_health(revisions, others=()):
+    """Check every part of PCB revisions, given as (revision, number per unit), and others."""
+    demand = lines_of(revisions, others)
     parts = {p.kpn: p for p in find_parts().filter(kpn__in=[line.kpn for line in demand])}
     links = ApprovedSource.objects.filter(
         part__in=[part.pk for part in parts.values()], state=ApprovedSource.State.APPROVED

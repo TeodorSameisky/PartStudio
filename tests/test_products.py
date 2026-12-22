@@ -10,6 +10,7 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import Role
+from costs.calculate import lines_of
 from files.models import StoredFile
 from parts import services as parts
 from parts.models import Category
@@ -17,7 +18,8 @@ from parts.services import Outdated
 from products import health, services
 from products.bom_file import BomProblems, read_bom
 from products.models import BomLine, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
-from products.usage import built_with, pcb_history, product_history, where_used
+from products.parts_list import used_parts
+from products.usage import built_with, directly_in, pcb_history, product_history, where_used
 from sources import services as sources
 from tests.helpers import use
 
@@ -169,11 +171,11 @@ def test_a_pcb_is_shared_by_products(ada, make, drive):
         services.add_pcb(ada, drive, a.pcb)
     with pytest.raises(ValidationError, match="no revision"):
         services.add_pcb(ada, drive, services.create_pcb(ada, name="Empty"))
-    services.change_pcb(ada, use, quantity=1, reason="New layout")
+    services.change_use(ada, use, quantity=1, reason="New layout")
     event = product_history(drive)[0]
     assert event.changes == [("quantity", "2", "1")]
     assert event.reason == "Control: New layout"
-    services.remove_pcb(ada, use, reason="Not needed")
+    services.remove_use(ada, use, reason="Not needed")
     assert not drive.pcbs.exists() and other.pcbs.count() == 1
 
 
@@ -327,7 +329,7 @@ def test_whole_path_through_the_pages(client, ada, ben):
     assert "https://git.example.com/control" in text and f'href="{history}"' in text
     assert "PCB added to product" in client.get(history).content.decode()
     use = product.pcbs.get()
-    change = reverse("use_action", args=[use.pk, "change"])
+    change = reverse("use_action", args=["pcbs", use.pk, "change"])
     client.post(change, {"quantity": 3, "reason": "Three axes"})
     use.refresh_from_db()
     assert use.quantity == 3
@@ -553,3 +555,57 @@ def test_pcb_picture_on_the_pages(client, make_user, ada):
         ("pcb.picture_set", ""),
         ("pcb.created", ""),
     ]
+
+
+# --- Parts that are not on a PCB -------------------------------------------
+
+
+def test_parts_without_a_pcb_count_everywhere(client, make_user, ada, make, drive):
+    category = Category.objects.create(code="5001", name="Heatsinks")
+    sink = parts.create_part(ada, category, description="Heatsink 40 mm")
+    services.add_pcb(ada, drive, make("Control", "A", {sink.kpn: 1}).pcb, quantity=2)
+    client.force_login(ada)
+    found = client.get(reverse("part_suggestions", args=[drive.pk]), {"q": "heat"})
+    assert f'data-value="{sink.kpn}"' in found.content.decode()
+
+    def add(**data):
+        url = reverse("product_part_new", args=[drive.pk])
+        return client.post(url, {"quantity": 1, **data}, follow=True).content.decode()
+
+    assert "There is no part 9" in add(kpn="9")
+    assert "quantity above 0" in add(kpn=sink.kpn, quantity=0)
+    assert "Heatsink 40 mm" in add(kpn=f" {sink.kpn} ", quantity="1.5")
+    assert "already contains" in add(kpn=sink.kpn)
+
+    assert directly_in(sink.kpn) == [(drive, "1.5")]
+    row = used_parts([drive]).rows[0]
+    assert (row.part.kpn, row.quantities[drive]) == (sink.kpn, Decimal("3.5"))  # 2 on PCBs
+    uses = drive.parts.all()
+    assert [line.quantity for line in lines_of([], uses)] == [Decimal("1.5")]
+    assert health.bom_health([], uses).lines[0].problems[0].text == "Part is not approved"
+    for url in ("part_detail", "where_used"):
+        assert "Not on a PCB" in client.get(reverse(url, args=[sink.kpn])).content.decode()
+    page = client.get(reverse("product_health", args=[drive.pk])).content.decode()
+    assert sink.kpn in page
+
+    use = drive.parts.get()
+    client.post(reverse("use_action", args=["parts", use.pk, "change"]),
+                {"quantity": 2, "reason": "Two sides"})  # fmt: skip
+    event = product_history(drive)[0]
+    assert (event.changes, event.reason) == ([("quantity", "1.5", "2")], f"{sink.kpn}: Two sides")
+    client.post(reverse("use_action", args=["parts", use.pk, "remove"]), {"reason": "Not needed"})
+    assert not drive.parts.exists()
+
+    client.force_login(make_user("viewer", "product.view", "part.view"))
+    assert client.get(reverse("product_detail", args=[drive.pk])).status_code == 200
+    url = reverse("product_part_new", args=[drive.pk])
+    assert client.post(url, {"kpn": sink.kpn, "quantity": 1}).status_code == 403
+
+
+def test_a_product_can_have_no_pcb(client, make_user, ada, drive):
+    category = Category.objects.create(code="5002", name="Enclosures")
+    box = parts.create_part(ada, category, description="Enclosure")
+    services.add_part(ada, drive, box.kpn)
+    client.force_login(make_user("buyer", "product.view", "cost.view"))
+    page = client.get(reverse("product_cost", args=[drive.pk])).content.decode()
+    assert box.kpn in page and "Really paid" not in page

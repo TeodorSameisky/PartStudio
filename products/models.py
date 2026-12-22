@@ -211,3 +211,28 @@ class ProductPcb(models.Model):
 
     def __str__(self):
         return f"{self.pcb} in {self.product}"
+
+
+class ProductPart(models.Model):
+    """A part that goes into a product without being on a PCB, such as a heatsink."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="parts")
+    part = models.ForeignKey("parts.Part", on_delete=models.PROTECT, related_name="in_products")
+    quantity = models.DecimalField(max_digits=10, decimal_places=4, default=1)
+
+    class Meta:
+        ordering = ["part__category__code", "part__number"]
+        constraints = [
+            models.UniqueConstraint(fields=["product", "part"], name="product_part_once"),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="product_part_quantity"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.part} in {self.product}"
+
+    @property
+    def amount(self):
+        return format(self.quantity.normalize(), "f")

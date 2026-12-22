@@ -1,0 +1,6 @@
+<td><details><summary class="icon plain" title="Change" aria-label="Change {{ name }}">{% include "_icon.html" with icon="edit" %}</summary>
+      <form method="post" action="{% url 'use_action' kind use.pk 'change' %}" class="decide">{% csrf_token %}
+        <label for="{{ change.quantity.id_for_label }}">Quantity</label>{{ change.quantity }}
+        <input type="text" name="reason" maxlength="300" required aria-label="Reason" placeholder="Reason">
+        <button class="quiet">Save</button><button class="danger bin" formaction="{% url 'use_action' kind use.pk 'remove' %}" title="Remove" aria-label="Remove {{ name }}">{% include "_bin.html" %}</button>
+      </form></details></td>

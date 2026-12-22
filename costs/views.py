@@ -121,7 +121,7 @@ def part_offer_new(request, kpn):
     return _offer_new(request, part, reverse("part_detail", args=[kpn]), Quote.Kind.EMS)
 
 
-def _cost_page(request, subject, revisions, back, more):
+def _cost_page(request, subject, revisions, back, more, parts=()):
     text = request.GET.get("units", "100")
     units = int(text) if text.isdecimal() and len(text) <= 7 else 0
     wrong = not 1 <= units <= MOST_UNITS
@@ -136,7 +136,7 @@ def _cost_page(request, subject, revisions, back, more):
         "most": MOST_UNITS,
         "sources": [(code, name, code in sources) for code, name in SOURCES.items()],
         "cost": calculate(
-            lines_of(revisions),
+            lines_of(revisions, parts),
             100 if wrong else units,
             sources=sources,
             other_units=USUAL_UNITS,
@@ -202,7 +202,9 @@ def product_cost(request, pk):
         boards, total = last_purchases(revisions)
         return {"boards": boards, "boards_total": total}
 
-    return _cost_page(request, product, revisions, reverse("product_detail", args=[pk]), paid)
+    back = reverse("product_detail", args=[pk])
+    parts = product.parts.select_related("part")
+    return _cost_page(request, product, revisions, back, paid, parts)
 
 
 @needs(Privilege.PRICE_MANAGE)

@@ -19,7 +19,7 @@ document.addEventListener("input", ({ target }) => {
 // Suggestions for a text field. The server sends the options as list items.
 for (const input of document.querySelectorAll("[data-suggest]")) {
   const list = document.getElementById(input.getAttribute("aria-controls"));
-  const chosen = input.form.elements[input.dataset.chosen];
+  const chosen = input.form.elements[input.dataset.chosen] ?? {}; // the text can be enough
   let request, timer, active = -1;
   const options = () => [...list.querySelectorAll("[data-id]")];
   const show = (open) => {

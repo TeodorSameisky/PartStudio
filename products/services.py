@@ -9,6 +9,7 @@ from accounts.services import require
 from audit.models import record
 from files.pictures import as_webp, key_of, opened
 from files.services import store
+from parts.models import Part
 from parts.services import Outdated
 from products.bom_file import BomProblems, read_bom
 from products.models import (
@@ -18,6 +19,7 @@ from products.models import (
     PcbPicture,
     PcbRevision,
     Product,
+    ProductPart,
     ProductPcb,
     ProductPicture,
     Tag,
@@ -148,11 +150,22 @@ def update_product(
     return product
 
 
-# --- PCBs of a product -----------------------------------------------------
+# --- What a product contains: PCBs, and parts that are not on a PCB ---------
 
 
 def _use_state(use):
-    return {"pcb": use.pcb.name, "quantity": use.quantity}
+    if isinstance(use, ProductPcb):
+        return {"pcb": use.pcb.name, "quantity": use.quantity}
+    return {"part": use.part.kpn, "quantity": use.amount}
+
+
+def _add_use(actor, use, reason):
+    use.full_clean()
+    use.save()
+    use.refresh_from_db()
+    kind = "pcb" if isinstance(use, ProductPcb) else "part"
+    record(actor, f"product.{kind}_added", use.product, after=_use_state(use), reason=reason)
+    return use
 
 
 @transaction.atomic
@@ -163,39 +176,54 @@ def add_pcb(actor, product, pcb, *, quantity=1, reason=""):
         raise ValidationError(f"{product} already uses {pcb}. Change its quantity there.")
     if not pcb.revisions.exists():
         raise ValidationError(f"{pcb} has no revision yet.")
-    use = ProductPcb(product=product, pcb=pcb, quantity=quantity)
-    use.full_clean()
-    use.save()
-    record(actor, "product.pcb_added", product, after=_use_state(use), reason=reason)
-    return use
+    return _add_use(actor, ProductPcb(product=product, pcb=pcb, quantity=quantity), reason)
 
 
 @transaction.atomic
-def change_pcb(actor, use, *, quantity, reason):
-    """Use another number of the same PCB."""
+def add_part(actor, product, kpn, *, quantity=1, reason=""):
+    """Put a part into the product itself, such as a heatsink or an enclosure."""
+    require(actor, Privilege.PRODUCT_EDIT)
+    product = Product.objects.select_for_update().get(pk=product.pk)
+    part = Part.objects.filter(kpn=kpn.strip()).first()
+    if part is None:
+        raise ValidationError(f"There is no part {kpn.strip()}. Create it on the Parts page first.")
+    if product.parts.filter(part=part).exists():
+        raise ValidationError(f"{product} already contains {part}. Change its quantity there.")
+    return _add_use(actor, ProductPart(product=product, part=part, quantity=quantity), reason)
+
+
+def _lock_use(use):
+    product = Product.objects.select_for_update().get(pk=use.product_id)
+    return product, type(use).objects.get(pk=use.pk)
+
+
+@transaction.atomic
+def change_use(actor, use, *, quantity, reason):
+    """Use another number of the same PCB or part."""
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
-    product = Product.objects.select_for_update().get(pk=use.product_id)
-    use = ProductPcb.objects.select_related("pcb").get(pk=use.pk)
+    product, use = _lock_use(use)
     before = _use_state(use)
     use.quantity = quantity
     use.full_clean()
     use.save()
     after = _use_state(use)
     if before != after:
-        # The PCB is named on both sides so the entry says which one changed.
-        label = f"{use.pcb.name}: {reason}"
-        record(actor, "product.pcb_changed", product, before=before, after=after, reason=label)
+        # The PCB or part is the same on both sides, so the entry says here which one changed.
+        kind = "pcb" if isinstance(use, ProductPcb) else "part"
+        label = f"{after[kind]}: {reason}"
+        action = f"product.{kind}_changed"
+        record(actor, action, product, before=before, after=after, reason=label)
     return use
 
 
 @transaction.atomic
-def remove_pcb(actor, use, *, reason):
+def remove_use(actor, use, *, reason):
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
-    product = Product.objects.select_for_update().get(pk=use.product_id)
-    use = ProductPcb.objects.select_related("pcb").get(pk=use.pk)
-    record(actor, "product.pcb_removed", product, before=_use_state(use), reason=reason)
+    product, use = _lock_use(use)
+    kind = "pcb" if isinstance(use, ProductPcb) else "part"
+    record(actor, f"product.{kind}_removed", product, before=_use_state(use), reason=reason)
     use.delete()
 
 

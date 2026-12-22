@@ -17,12 +17,7 @@
     <td><a href="{% url 'pcb_revision' use.revision.pk %}">{{ use.revision.name }}</a>{% if not use.revision.is_released %}<span class="sub">{{ use.revision.get_state_display }}</span>{% endif %}</td>
     <td>{{ use.quantity }}</td>
     <td>{% if use.pcb.repository_url %}<a class="icon" href="{{ use.pcb.repository_url }}" target="_blank" rel="noopener noreferrer" title="Open repository" aria-label="Repository of {{ use.pcb }}, opens in a new tab">{% include "_icon.html" with icon="open" %}</a>{% endif %}</td>
-    {% if change %}<td><details><summary class="icon plain" title="Change" aria-label="Change {{ use.pcb }}">{% include "_icon.html" with icon="edit" %}</summary>
-      <form method="post" action="{% url 'use_action' use.pk 'change' %}" class="decide">{% csrf_token %}
-        <label for="{{ change.quantity.id_for_label }}">Quantity</label>{{ change.quantity }}
-        <input type="text" name="reason" maxlength="300" required aria-label="Reason" placeholder="Reason">
-        <button class="quiet">Save</button><button class="danger bin" formaction="{% url 'use_action' use.pk 'remove' %}" title="Remove" aria-label="Remove {{ use.pcb }}">{% include "_bin.html" %}</button>
-      </form></details></td>{% endif %}</tr>
+    {% if change %}{% include "products/_use_change.html" with kind="pcbs" name=use.pcb %}{% endif %}</tr>
   {% empty %}<tr><td colspan="5">No PCB is linked to this product.</td></tr>
   {% endfor %}
   </tbody>
@@ -35,5 +30,31 @@
   <button>Add PCB</button>
 </form></details>
 {% elif "product.edit" in user.privileges and not rows %}<p class="muted">There is no PCB to add yet. <a href="{% url 'pcb_new' %}">Create a PCB</a></p>
+{% endif %}
+
+<h2>Other parts</h2>
+<div class="table"><table>
+  <thead><tr><th>Part number</th><th>Status</th><th>Quantity</th>{% if "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for use, change in parts %}
+  <tr><td>{% if "part.view" in user.privileges %}<a class="kpn" href="{% url 'part_detail' use.part.kpn %}">{{ use.part.kpn }}</a>{% else %}<span class="kpn">{{ use.part.kpn }}</span>{% endif %} <span class="sub">{{ use.part.shown_description }}</span></td>
+    <td><span class="state{% if use.part.current_id %} good{% endif %}">{% if use.part.current_id %}Approved{% else %}Not approved{% endif %}</span></td>
+    <td>{{ use.amount }}</td>
+    {% if change %}{% include "products/_use_change.html" with kind="parts" name=use.part.kpn %}{% endif %}</tr>
+  {% empty %}<tr><td colspan="4">Parts that are not on a PCB, such as a heatsink or an enclosure.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if may_add_part %}
+<details><summary class="icon plain" title="Add a part" aria-label="Add a part">{% include "_icon.html" with icon="add" %}</summary>
+<form method="post" action="{% url 'product_part_new' product.pk %}" class="decide">{% csrf_token %}
+  <div class="suggest">
+    <input type="text" name="kpn" required aria-label="Part" placeholder="Part number or description" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="part-suggestions" data-suggest="{% url 'part_suggestions' product.pk %}">
+    <ul id="part-suggestions" role="listbox" aria-label="Matching parts" hidden></ul>
+  </div>
+  <input type="number" name="quantity" aria-label="Quantity" title="Quantity" value="1" min="0.0001" step="0.0001" required>
+  <input type="text" name="reason" maxlength="300" aria-label="Reason" placeholder="Reason (optional)">
+  <button class="quiet">Add</button>
+</form></details>
 {% endif %}
 {% endblock %}

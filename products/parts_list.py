@@ -13,7 +13,7 @@ from django.db.models import prefetch_related_objects
 
 from costs.calculate import Choice, calculate, lines_of
 from parts.search import find_parts
-from products.models import ProductPcb
+from products.models import ProductPart, ProductPcb
 from products.usage import built_with
 from sources.models import ApprovedSource
 
@@ -55,7 +55,7 @@ class PartsList:
 
 
 def used_parts(products, *, categories=(), query="", units=100, prices=False):
-    """Uses the current revision of every PCB.
+    """Uses the current revision of every PCB, and parts that are not on a PCB.
 
     Prices are for building this many of every product, so shared parts are bought together.
     """
@@ -76,6 +76,10 @@ def used_parts(products, *, categories=(), query="", units=100, prices=False):
                 texts.setdefault(line.kpn, line.description)
             else:
                 loose[line].append(use.product)
+    others = ProductPart.objects.filter(product__in=products).select_related("product", "part")
+    for use in others:
+        with_lines.add(use.product)
+        needed[use.part.kpn][use.product] += use.quantity
 
     known = {part.kpn: part for part in find_parts().filter(kpn__in=list(needed))}
     unknown = [("", line.description, found) for line, found in loose.items()]
@@ -92,7 +96,7 @@ def used_parts(products, *, categories=(), query="", units=100, prices=False):
         products, units, rows, unknown, [p for p in products if p not in with_lines], drafts
     )
     if prices:
-        _add_prices(result, uses)
+        _add_prices(result, uses, others)
     return result
 
 
@@ -107,9 +111,9 @@ def _add_items(rows):
         row.items = items[row.part.pk]
 
 
-def _add_prices(result, uses):
+def _add_prices(result, uses, others):
     shown = {row.part.kpn: row for row in result.rows}
-    lines = lines_of([(use.revision, use.quantity) for use in uses])
+    lines = lines_of([(use.revision, use.quantity) for use in uses], others)
     cost = calculate([line for line in lines if line.kpn in shown], result.units)
     for line in cost.lines:
         shown[line.kpn].price = line.best

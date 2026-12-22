@@ -454,6 +454,7 @@ def drives(ada, make_user):
         product = products.create_product(ada, name=name, tags=["Drives"])
         products.add_pcb(ada, product, pcb, quantity=amount)
     products.create_product(ada, name="Empty", tags=["Drives"])
+    products.add_part(ada, product, "1102-001")  # MV 20, not on a PCB
 
 
 def test_all_connectors_in_all_products(client, ada, connect, drives):
@@ -509,6 +510,11 @@ def test_every_other_tool_answers(client, ada, connect, drives):
     assert "may not see prices" in answers["find_mpn"]["rows"][0]["offers"]
     assert answers["where_is_used"]["rows"][0]["products"] == {"MV 10": "2", "MV 20": "4"}
     assert answers["check_bom_health"]["total"] > 0
+    other = {"kpn": "1102-001", "description": "=Resistor", "quantity": "1"}
+    bom = use(client, token, "get_bom", product="MV 20")["structuredContent"]
+    assert bom["other_parts"] == [other]
+    used = use(client, token, "where_is_used", kpn="1102-001")["structuredContent"]
+    assert used["directly_in_products"] == {"MV 20": "1"}
 
 
 def test_the_page_and_the_file(client, ada, drives, make_user):
@@ -517,7 +523,7 @@ def test_the_page_and_the_file(client, ada, drives, make_user):
     assert "1301-001" in page and "Mystery plug" in page and "1102-001" not in page
     response = client.get(reverse("parts_list_csv"), {"q": "resistor"})
     text = response.content.decode("utf-8-sig")
-    assert "'=Resistor" in text and "5,10" in text
+    assert "'=Resistor" in text and "5,11" in text
     german = client.get(
         reverse("parts_list_csv"), {"category": "1301"}, headers={"Accept-Language": "de-DE,de"}
     )
@@ -531,5 +537,5 @@ def test_the_page_and_the_file(client, ada, drives, make_user):
 def test_the_number_of_queries_does_not_grow(ada, drives, django_assert_max_num_queries):
     from products.models import Product
 
-    with django_assert_max_num_queries(14):
+    with django_assert_max_num_queries(15):
         as_csv(used_parts(Product.objects.all(), prices=True))

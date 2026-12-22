@@ -183,7 +183,7 @@ h3:has(> .state) { margin: 1.75rem 0 .25rem; font-size: .9375rem; }
   .labelled td > * { grid-column: 2; justify-self: start; }
   .labelled td.actions-cell { display: block; padding-top: .5rem; }
   .labelled td summary { margin-left: 0; }
-  .labelled td:empty, .labelled td.actions-cell::before { display: none; }
+  .labelled td:empty, .labelled :is(td.actions-cell, td[colspan])::before { display: none; }
   .labelled td[colspan] { display: block; }
   .labelled.compare td { padding-left: .75rem; }
 }
@@ -281,7 +281,7 @@ button.bare { border-color: transparent; background: none; color: var(--muted); 
 .suggest li b { font-weight: 550; }
 .suggest li[data-id] { cursor: pointer; }
 .suggest li[data-id]:hover, .suggest li[aria-selected=true] { background: var(--hover); }
-.decide > input[type=number] { flex: 0 1 5rem; width: auto; }
+.decide > input[type=number] { flex: 0 1 5rem; width: 5rem; min-width: 0; }
 .decide > select { flex: 1 1 9rem; width: auto; }
 .decide > label { margin: 0; }
 .decide:has([name=mpn]) { max-width: 48rem; }

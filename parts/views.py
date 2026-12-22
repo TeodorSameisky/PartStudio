@@ -24,7 +24,7 @@ from parts.forms import (
 from parts.models import Category, NumberReservation, Parameter, Part, PartRevision
 from parts.search import find_parts, search, with_values
 from parts.units import COMMON
-from products.usage import where_used
+from products.usage import directly_in, where_used
 from reviews import services as reviews
 from reviews.services import KINDS, pending, with_comments
 from sources.models import ApprovedSource
@@ -114,9 +114,11 @@ def part_detail(request, kpn):
     shown = part.current or open_revision or revisions[0]
     sources = with_comments(part.sources.filter(state__in=ApprovedSource.OPEN))
     sources = sources.select_related("part", "manufacturer_part__manufacturer")
-    used = where_used(part.kpn) if Privilege.PRODUCT_VIEW in request.user.privileges else []
+    may_see_products = Privilege.PRODUCT_VIEW in request.user.privileges
+    used = where_used(part.kpn) if may_see_products else []
     context = {
         "used": [line for line in used if line.current],
+        "direct": directly_in(part.kpn) if may_see_products else [],
         "used_before": sum(not line.current for line in used),
         "shown": shown,
         "values": parameters.rows(shown),
