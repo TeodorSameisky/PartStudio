@@ -181,14 +181,6 @@ def test_link_can_be_removed_and_proposed_again(ada, ben, parts):
     assert parts[0].sources.count() == 2
 
 
-def test_several_parts_at_once_are_all_or_nothing(ada, parts):
-    item = mpn(ada)
-    with pytest.raises(ValidationError, match="1102-999"):
-        services.propose_for_parts(ada, item, ["1102-001", "1102-999"])
-    assert not ApprovedSource.objects.exists()
-    assert len(services.propose_for_parts(ada, item, ["1102-001", "1102-002", "1102-001"])) == 2
-
-
 def test_parts_without_an_active_mpn_come_first(ada, ben, parts):
     good, ending, waiting = mpn(ada, "GOOD"), mpn(ada, "ENDING"), mpn(ada, "WAITING")
     status(ada, good, Status.ACTIVE)
@@ -225,21 +217,22 @@ def test_database_keeps_history(ada, ben, parts, sql):
 def test_whole_path_through_the_pages(client, ada, ben, parts):
     client.force_login(ada)
     data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "rohs": "compliant"}
+    data |= {"status": "active", "source": "https://example.com/x"}
     doubtful = client.post(reverse("mpn_new"), data)
     assert "new manufacturer" in doubtful.content.decode()
-    page = client.post(reverse("mpn_new"), {**data, "confirm": "on"})["Location"]
-    checked = {"task": "status", "status": "active", "source": "https://example.com/x"}
-    assert client.post(page, checked).status_code == 302
-    client.post(page, {"task": "use", "kpns": "1102-001"})
+    client.post(reverse("mpn_new"), {**data, "confirm": "on"})
+    client.post("/parts/1102-001/mpns/", {"mpn": "CRCW0603"})
     assert not ApprovedSource.objects.exists()  # the MPN itself comes first
     item = ManufacturerPart.objects.get()
+    assert item.status == Status.ACTIVE and item.checked_at
     review = reverse("review", args=["mpn", item.pk])
     client.post(review, {"version": item.version, "answer": "send", "text": "Please check"})
     client.force_login(ben)
     assert "Please check" in client.get(review).content.decode()
     client.post(review, {"version": item.version + 1, "answer": "approve"})
     client.force_login(ada)
-    client.post(page, {"task": "use", "kpns": "1102-001, 1102-002"})
+    for kpn in ("1102-001", "1102-002"):
+        client.post(f"/parts/{kpn}/mpns/", {"mpn": "CRCW0603"})
     added = client.post("/parts/1102-003/mpns/", {"mpn": "crcw-0603"}, follow=True)
     assert "was added and waits for approval" in added.content.decode()
 
@@ -252,10 +245,6 @@ def test_whole_path_through_the_pages(client, ada, ben, parts):
 
 def test_bad_input_on_the_mpn_page(client, ada, parts):
     client.force_login(ada)
-    page = reverse("mpn_detail", args=[mpn(ada).pk])
-    late = client.post(page, {"task": "status", "status": "last_buy", "source": "x"})
-    assert "last order date" in late.content.decode()
-    assert "Not found" in client.post(page, {"task": "use", "kpns": "9999-001"}).content.decode()
     evil = client.post(
         reverse("mpn_new"),
         {"manufacturer": "Vishay", "mpn": "X1", "datasheet_url": "javascript:alert(1)"},
@@ -342,6 +331,35 @@ def test_edit_page_warns_about_outdated_input(client, ada):
     assert "Someone changed this" in client.post(url, {**data, "version": 1}).content.decode()
 
 
+def test_status_is_part_of_editing(client, ada):
+    item = mpn(ada)
+    client.force_login(ada)
+    url = reverse("mpn_edit", args=[item.pk])
+    same = {"manufacturer": "Vishay", "mpn": item.mpn, "rohs": "unknown", "version": 1}
+
+    def post(**changes):
+        answer = client.post(url, {**same, "status": item.status, **changes})
+        item.refresh_from_db()
+        return answer.content.decode() if answer.status_code == 200 else "saved"
+
+    assert "Say where you checked" in post(status="active")
+    assert "last order date" in post(status="last_buy", source="Website")
+    assert post(status="active", source="Website") == "saved"  # no reason needed
+    assert (item.status, item.version) == ("active", 1)
+    first = item.checked_at
+    assert post(source="Website again") == "saved"  # the same status was checked again
+    assert item.checked_at > first and item.status_history.count() == 2
+    assert "Say why" in post(description="Chip")
+    assert item.description == "" and item.status_history.count() == 2
+    assert post(description="Chip", reason="Was empty") == "saved"
+    assert item.description == "Chip" and item.status_history.count() == 2
+    same["description"] = "Chip"
+    day = {"status": "last_buy", "last_buy_date": "2027-05-01", "source": "Letter", "version": 2}
+    assert post(**day) == "saved" and str(item.last_buy_date) == "2027-05-01"
+    assert post(status="active", source="Website", last_buy_date="2027-05-01", version=2) == "saved"
+    assert item.last_buy_date is None
+
+
 def test_viewer_only_reads(client, make_user, ada, parts):
     item = mpn(ada)
     link = services.propose_source(ada, parts[0], item)
@@ -349,9 +367,8 @@ def test_viewer_only_reads(client, make_user, ada, parts):
     client.force_login(make_user("viewer", "part.view"))
     for url in (page, "/mpns/", "/sourcing/", "/manufacturers/", "/parts/1102-001/"):
         assert client.get(url).status_code == 200
-    status_check = {"task": "status", "status": "active", "source": "x"}
-    assert client.post(page, status_check).status_code == 403
-    assert client.post(page, {"task": "use", "kpns": "1102-002"}).status_code == 403
+    assert client.post(reverse("mpn_edit", args=[item.pk]), {"status": "active"}).status_code == 403
+    assert client.post("/parts/1102-002/mpns/", {"mpn": item.mpn}).status_code == 403
     assert client.post(reverse("source_remove", args=[link.pk])).status_code == 403
     approve_it = {"version": 1, "answer": "approve"}
     assert client.post(reverse("review", args=["use", link.pk]), approve_it).status_code == 403

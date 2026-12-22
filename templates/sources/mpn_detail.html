@@ -1,52 +1,31 @@
 {% extends "base.html" %}
 {% block title %}{{ item.mpn }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ item.mpn }}</h1><div class="tools">{% if "source.draft" in user.privileges and item.state != "waiting" %}{% url 'mpn_edit' item.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=item.mpn %}{% endif %}{% url 'mpn_history' item.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=item.mpn %}</div></div>
-<p class="lead muted">{{ item.manufacturer }}</p>
+<div class="head"><h1>{{ item.mpn }}</h1><div class="tools">{% include "sources/_datasheet.html" %}{% if "source.draft" in user.privileges and item.state != "waiting" %}{% url 'mpn_edit' item.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=item.mpn %}{% endif %}{% url 'mpn_history' item.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=item.mpn %}</div></div>
+<p class="lead muted">{{ item.manufacturer }}{% if item.description %} · {{ item.description }}{% endif %}</p>
 {% if not approved %}{% include "reviews/_banner.html" with kind="mpn" sending=may_send %}{% endif %}
 <dl>
-  <dt>Status</dt><dd>{% include "sources/_status.html" %}</dd>
-  <dt>Last checked</dt><dd>{{ item.checked_at|date:"Y-m-d"|default:"Never" }}</dd>
+  <dt>Status</dt><dd>{% include "sources/_status.html" %}&ensp;<span class="kpn muted">{% if item.checked_at %}Checked {{ item.checked_at|date:"Y-m-d" }}{% else %}Never checked{% endif %}</span></dd>
   <dt>RoHS</dt><dd>{% include "sources/_rohs.html" %}</dd>
-  <dt>Description</dt><dd>{{ item.description|default:"None" }}</dd>
-  <dt>Datasheet</dt><dd>{% include "sources/_datasheet.html" %}{% if not item.datasheet_url %}None{% endif %}</dd>
   {% if approved %}<dt>Approved</dt><dd>{{ item.decided_at|date:"Y-m-d" }} by {% person item.decided_by %} <a class="kpn" href="{% url 'review' 'mpn' item.pk %}">Show review</a></dd>{% endif %}
-  <dt>Notes</dt><dd>{{ item.notes|linebreaksbr|default:"None" }}</dd>
+  {% if item.notes %}<dt>Notes</dt><dd>{{ item.notes|linebreaksbr }}</dd>{% endif %}
 </dl>
 
 <h2>Used by</h2>
-{% if not approved %}<p class="muted">Parts can use this MPN once it is approved.</p>{% endif %}
+{% if uses %}
 <div class="table"><table>
-  <thead><tr><th>Part number</th><th>Description</th><th>Approval</th><th>Restriction</th><th></th></tr></thead>
+  <thead><tr><th>Part number</th><th>Description</th><th>Approval</th><th></th></tr></thead>
   <tbody>
   {% for link, revision in uses %}
-  <tr><td class="kpn"><span class="with-icon"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a></span></td><td>{{ link.part.current.description }}</td>
+  <tr><td class="kpn"><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a>{% if link.restriction %} <span class="sub">{{ link.restriction }}</span>{% endif %}</td><td>{{ link.part.current.description }}</td>
     <td>{% include "sources/_use_state.html" %}{% if link.decided_by %} <span class="sub">{{ link.decided_at|date:"Y-m-d" }} by {% person link.decided_by %}{% if link.decision_note %}: {{ link.decision_note }}{% endif %}</span>{% else %} <span class="sub">Proposed by {% person link.proposed_by %}{% if link.reason %}: {{ link.reason }}{% endif %}</span>{% endif %}</td>
-    <td>{{ link.restriction }}</td>
     <td>{% include "sources/_remove.html" with back="mpn" %}</td></tr>
-  {% empty %}<tr><td colspan="5">No part uses this MPN yet.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
+{% else %}<p class="muted">{% if approved %}No part uses this MPN yet. Add it on the page of a part.{% else %}Parts can use this MPN once it is approved.{% endif %}</p>{% endif %}
 
 {% include "costs/_offers.html" %}
 
 {% include "sources/_prices.html" %}
-
-{% if "source.draft" in user.privileges %}
-<div class="folds">
-<details class="fold"{% if status_form.errors %} open{% endif %}><summary>Record a status check</summary>
-<form method="post">{% csrf_token %}
-  {{ status_form.non_field_errors }}
-  {% for field in status_form %}{% include "parts/_field.html" %}{% endfor %}
-  <button name="task" value="status">Save status</button>
-</form></details>
-{% if approved %}<details class="fold"{% if use_form.errors %} open{% endif %}><summary>Use in parts</summary>
-<form method="post">{% csrf_token %}
-  {{ use_form.non_field_errors }}
-  {% for field in use_form %}{% include "parts/_field.html" %}{% endfor %}
-  <button name="task" value="use">Send for approval</button>
-</form></details>{% endif %}
-</div>
-{% endif %}
 {% endblock %}

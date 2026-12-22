@@ -239,12 +239,11 @@ def update_mpn(
     description,
     datasheet_url,
     notes,
-    reason,
+    reason="",
     rohs=None,
     confirmed=False,
 ):
     require(actor, Privilege.SOURCE_DRAFT)
-    _need_reason(reason)
     item = _lock_mpn(item)
     if item.version != version:
         raise Outdated()
@@ -259,6 +258,7 @@ def update_mpn(
     item.rohs = rohs or item.rohs
     after = _details(item)
     if before != after:
+        _need_reason(reason)
         item.version += 1
         item.full_clean()
         item.save()
@@ -385,22 +385,6 @@ def propose_source(actor, part, item, *, restriction="", reason=""):
     )
     waiting.update(version=F("version") + 1)
     return link
-
-
-@transaction.atomic
-def propose_for_parts(actor, item, kpns, *, restriction="", reason=""):
-    """Propose one MPN for several KPNs: all of them or none."""
-    kpns = list(dict.fromkeys(kpns))
-    if not kpns:
-        raise ValidationError("Enter at least one part number.")
-    parts = {part.kpn: part for part in Part.objects.filter(kpn__in=kpns)}
-    missing = [kpn for kpn in kpns if kpn not in parts]
-    if missing:
-        raise ValidationError(f"Not found: {', '.join(missing)}.")
-    return [
-        propose_source(actor, parts[kpn], item, restriction=restriction, reason=reason)
-        for kpn in kpns
-    ]
 
 
 def decided_with(link):

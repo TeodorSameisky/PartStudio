@@ -1,8 +1,6 @@
-import re
-
 from django import forms
 
-from sources.models import Manufacturer, ManufacturerPart, StatusRecord
+from sources.models import Manufacturer, ManufacturerPart, Status
 
 
 class MpnForm(forms.ModelForm):
@@ -12,7 +10,22 @@ class MpnForm(forms.ModelForm):
     datasheet_url = forms.URLField(
         label="Datasheet link", max_length=500, required=False, assume_scheme="https"
     )
-    field_order = ["manufacturer", "mpn", "description", "datasheet_url", "rohs", "notes"]
+    status = forms.ChoiceField(choices=Status.choices, required=False)
+    last_buy_date = forms.DateField(
+        label="Last order date",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+    source = forms.CharField(
+        label="Source of the status",
+        max_length=300,
+        required=False,
+        help_text="Where you checked it, for example the manufacturer's website.",
+    )
+    field_order = [
+        *("manufacturer", "mpn", "description", "datasheet_url", "rohs"),
+        *("status", "last_buy_date", "source", "notes"),
+    ]
 
     class Meta:
         model = ManufacturerPart
@@ -21,36 +34,36 @@ class MpnForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.initial.setdefault("status", self.instance.status)
+        self.initial.setdefault("last_buy_date", self.instance.last_buy_date)
         if not self.instance._state.adding:
-            self.fields["reason"] = forms.CharField(label="Reason for the change", max_length=300)
+            self.fields["source"].help_text += " Also fill it in if the status is still the same."
+            self.fields["reason"] = forms.CharField(
+                label="Reason for the change",
+                max_length=300,
+                required=False,
+                help_text="Not needed for the status.",
+            )
+
+    def clean(self):
+        """A change of the status needs its source, any other change a reason."""
+        data = super().clean()
+        data["status"] = data.get("status") or self.initial["status"]
+        if data["status"] != Status.LAST_BUY:
+            data["last_buy_date"] = None
+        elif not data.get("last_buy_date") and "last_buy_date" not in self.errors:
+            self.add_error("last_buy_date", "Enter the last order date.")
+        before = self.initial["status"], self.initial["last_buy_date"]
+        changed = before != (data["status"], data.get("last_buy_date"))
+        if changed and not data.get("source") and "source" not in self.errors:
+            self.add_error("source", "Say where you checked the status.")
+        details = set(self.changed_data) - {"status", "last_buy_date", "source", "reason"}
+        if "reason" in self.fields and details and not data.get("reason"):
+            self.add_error("reason", "Say why you change this.")
+        return data
 
     def validate_unique(self):
         pass  # the service checks this, with a clearer message
-
-
-class StatusForm(forms.ModelForm):
-    class Meta:
-        model = StatusRecord
-        fields = ["status", "last_buy_date", "source"]
-        labels = {"last_buy_date": "Last order date"}
-        help_texts = {"last_buy_date": "Only for last time buy."}
-        widgets = {"last_buy_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
-
-
-class UseForm(forms.Form):
-    kpns = forms.CharField(
-        label="Part numbers", help_text="One or more, for example 1102-001, 1102-002."
-    )
-    restriction = forms.CharField(
-        max_length=300, required=False, help_text="Optional, for example: not for medical devices."
-    )
-
-    reason = forms.CharField(
-        max_length=300, required=False, help_text="Optional. Why this MPN fits, for the approver."
-    )
-
-    def clean_kpns(self):
-        return [kpn for kpn in re.split(r"[\s,;]+", self.cleaned_data["kpns"]) if kpn]
 
 
 class ManufacturerForm(forms.Form):

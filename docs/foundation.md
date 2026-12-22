@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 23, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 24, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -198,7 +198,7 @@ The audit log shows the events of everything. Only real changes are shown: start
 
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
-- A reason is required to start a new revision, to return anything or withdraw a revision, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source. A reason is optional for a proposal or an approval.
+- A reason is required to start a new revision, to return anything or withdraw a revision, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source and no other reason. It is part of editing the MPN: entering a source records a check, even if the status stays the same. A reason is optional for a proposal or an approval.
 
 ### 4.8 Products, PCBs and where used
 

@@ -19,7 +19,7 @@ from reviews import services as reviews
 from reviews.services import KINDS, pending, with_comments
 from reviews.views import chosen_person
 from sources import services
-from sources.forms import ManufacturerForm, MergeForm, MpnForm, StatusForm, UseForm
+from sources.forms import ManufacturerForm, MergeForm, MpnForm
 from sources.history import mpn_history, part_history
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Rohs, Status, match_key
 from sources.names import looks_alike
@@ -79,14 +79,17 @@ def _save_mpn(request, form, action):
 
     @transaction.atomic
     def save(data):
+        check = {name: data.pop(name) for name in ("status", "last_buy_date", "source")}
         item = action({**data, "confirmed": request.POST.get("confirm") == "on"})
+        if check["source"]:
+            item = services.set_status(request.user, item, **check)
         if "send" in request.POST:
             item = reviews.send(request.user, item, item.version, to=chosen_person(request))
         return item
 
     def run(data):
         try:
-            return save(data)
+            return save(dict(data))
         except services.NeedsConfirmation as error:
             doubts.append({"texts": error.messages, "similar": error.similar})
             return None
@@ -100,7 +103,7 @@ def mpn_new(request):
     item, doubts = _save_mpn(request, form, lambda data: services.create_mpn(request.user, **data))
     if item:
         result = "sent for approval" if "send" in request.POST else "saved as a draft"
-        messages.success(request, f"{item} was {result}. Record its status next.")
+        messages.success(request, f"{item} was {result}.")
         return redirect("mpn_detail", pk=item.pk)
     context = {
         "form": form,
@@ -129,7 +132,7 @@ def mpn_edit(request, pk):
     )
     if saved:
         sent = "send" in request.POST
-        messages.success(request, "Sent for approval." if sent else "The details were saved.")
+        messages.success(request, "Sent for approval." if sent else "The MPN was saved.")
         return redirect("mpn_detail", pk=pk)
     context = {
         "form": form,
@@ -149,41 +152,19 @@ def mpn_edit(request, pk):
 def mpn_detail(request, pk):
     item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
     user = request.user
-    task = request.POST.get("task") if request.method == "POST" else None
-    status_form = StatusForm(
-        request.POST if task == "status" else None,
-        initial={"status": item.status, "last_buy_date": item.last_buy_date},
-    )
-    use_form = UseForm(request.POST if task == "use" else None)
-    if task == "status" and fill(
-        request, status_form, lambda data: services.set_status(user, item, **data)
-    ):
-        messages.success(request, "The status was saved.")
-        return redirect("mpn_detail", pk=pk)
-    if task == "use" and (
-        links := fill(
-            request,
-            use_form,
-            lambda data: services.propose_for_parts(user, item, data.pop("kpns"), **data),
-        )
-    ):
-        messages.success(request, f"Proposed for {', '.join(x.part.kpn for x in links)}.")
-        return redirect("mpn_detail", pk=pk)
     uses = with_comments(item.uses.all())
     uses = uses.select_related(
         "part__current", "manufacturer_part__manufacturer", "proposed_by", "decided_by"
     )
     context = {
         "item": item,
-        "status_form": status_form,
-        "use_form": use_form,
         "uses": [(link, services.decided_with(link)) for link in uses],
         "pending": pending(item),
         "may_send": Privilege.SOURCE_DRAFT in user.privileges,
         "approved": item.state == ManufacturerPart.State.APPROVED,
         "offers": offers_for(user, item),
         "add_url": reverse("mpn_offer_new", args=[pk]),
-        **_prices(user, item, "all" if task == "prices" else ""),
+        **_prices(user, item, "all" if request.POST.get("task") == "prices" else ""),
         "State": State,
     }
     return render(request, "sources/mpn_detail.html", context)
@@ -239,7 +220,7 @@ def part_add_source(request, kpn):
         found = exact if exact.count() == 1 else found
     if found.count() != 1:
         text = (
-            "Several MPNs match. Open the right one and add the part number there."
+            "Several MPNs match. Choose the right one from the suggestions."
             if found
             else "This MPN does not exist yet. Create it on the MPNs page first."
         )
