@@ -14,6 +14,7 @@ from parts.services import Outdated
 from products.bom_file import BomProblems, read_bom
 from products.models import (
     BomLine,
+    Lifecycle,
     Pcb,
     PcbFile,
     PcbPicture,
@@ -102,16 +103,19 @@ def _tags(names):
 def _product_state(product):
     return {
         "name": product.name,
+        "lifecycle": product.get_lifecycle_display(),
         "tags": sorted(tag.name for tag in product.tags.all()),
         "description": product.description,
     }
 
 
 @transaction.atomic
-def create_product(actor, *, name, tags=(), description="", picture=None):
+def create_product(
+    actor, *, name, lifecycle=Lifecycle.DEVELOPMENT, tags=(), description="", picture=None
+):
     require(actor, Privilege.PRODUCT_EDIT)
     sizes = _read_picture(picture)
-    product = Product(name=name.strip(), description=description)
+    product = Product(name=name.strip(), lifecycle=lifecycle, description=description)
     product.full_clean()
     product.save()
     product.tags.set(_tags(tags))
@@ -130,6 +134,7 @@ def update_product(
     tags,
     description,
     reason,
+    lifecycle=None,
     picture=None,
     remove_picture=False,
 ):
@@ -139,6 +144,7 @@ def update_product(
     product = _lock(product, version)
     before = _product_state(product)
     product.name, product.description = name.strip(), description
+    product.lifecycle = lifecycle or product.lifecycle
     product.version += 1
     product.full_clean()
     product.save()

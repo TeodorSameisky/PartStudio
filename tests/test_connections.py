@@ -514,7 +514,7 @@ def test_every_other_tool_answers(client, ada, connect, drives):
     bom = use(client, token, "get_bom", product="MV 20")["structuredContent"]
     assert bom["other_parts"] == [other]
     used = use(client, token, "where_is_used", kpn="1102-001")["structuredContent"]
-    assert used["directly_in_products"] == {"MV 20": "1"}
+    assert used["directly_in_products"] == {"MV 20": "1"} and used["discontinued"] == []
 
 
 def test_the_number_of_queries_does_not_grow(ada, drives, django_assert_max_num_queries):

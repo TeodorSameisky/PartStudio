@@ -38,9 +38,9 @@ class ProductForm(_WithPicture):
 
     class Meta:
         model = Product
-        fields = ["name", "description"]
+        fields = ["name", "lifecycle", "description"]
 
-    field_order = ["name", "tags", "description", "picture", "remove_picture"]
+    field_order = ["name", "lifecycle", "tags", "description", "picture", "remove_picture"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

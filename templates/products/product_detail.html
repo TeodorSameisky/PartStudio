@@ -3,6 +3,7 @@
 {% block content %}
 <div class="head"><h1>{{ product }}</h1><div class="tools">{% if "part.view" in user.privileges %}<a href="{% url 'product_health' product.pk %}">BOM health</a>{% endif %}{% if "cost.view" in user.privileges %}<a href="{% url 'product_cost' product.pk %}">BOM cost</a>{% endif %}{% if "product.edit" in user.privileges %}{% url 'product_edit' product.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=product %}{% endif %}{% url 'product_history' product.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=product %}</div></div>
 <div class="with-picture"><dl>
+  <dt>Lifecycle</dt><dd>{% include "products/_lifecycle.html" %}</dd>
   <dt>Tags</dt><dd>{% for tag in product.tags.all %}<a href="{% url 'product_list' %}?tag={{ tag.name|urlencode:"" }}">{{ tag }}</a>{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}</dd>
   <dt>Description</dt><dd>{{ product.description|default:"None" }}</dd>
 </dl>

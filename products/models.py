@@ -153,9 +153,20 @@ class PcbFile(models.Model):
         return self.name
 
 
+class Lifecycle(models.TextChoices):
+    DEVELOPMENT = "development", "In development"
+    ACTIVE = "active", "Active"
+    NRND = "nrnd", "Not recommended for new designs"
+    LAST_BUY = "last_buy", "Last time buy"
+    DISCONTINUED = "discontinued", "Discontinued"
+
+
 class Product(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=80)
+    lifecycle = models.CharField(
+        max_length=12, choices=Lifecycle.choices, default=Lifecycle.DEVELOPMENT
+    )
     tags = models.ManyToManyField(Tag, blank=True, related_name="products")
     description = models.CharField(max_length=300, blank=True)
     # Changes with the picture, so browsers can keep it. Empty: no picture.
@@ -168,6 +179,20 @@ class Product(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def is_discontinued(self):
+        return self.lifecycle == Lifecycle.DISCONTINUED
+
+    @property
+    def lifecycle_tone(self):
+        """The colour of the status dot."""
+        return {
+            Lifecycle.ACTIVE: "good",
+            Lifecycle.NRND: "wait",
+            Lifecycle.LAST_BUY: "wait",
+            Lifecycle.DISCONTINUED: "bad",
+        }.get(self.lifecycle, "")
 
 
 class ProductPicture(models.Model):

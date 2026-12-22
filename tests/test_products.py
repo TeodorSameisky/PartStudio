@@ -19,7 +19,7 @@ from products import health, services
 from products.bom_file import BomProblems, read_bom
 from products.models import BomLine, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
 from products.parts_list import used_parts
-from products.usage import built_with, directly_in, pcb_history, product_history, where_used
+from products.usage import built_with, directly_in, pcb_history, product_history, usage, where_used
 from sources import services as sources
 from tests.helpers import use
 
@@ -296,12 +296,48 @@ def test_where_used_on_the_pages(client, make_user, ada, make):
     assert client.get(reverse("where_used", args=[part.kpn])).status_code == 403
 
 
+def test_discontinued_products_can_be_hidden(client, make_user, ada, make, drive):
+    category = Category.objects.create(code="1102", name="Resistors")
+    kpn = parts.create_part(ada, category, description="10k").kpn
+    shared, old, free = (make(name, "A", {kpn: 1}) for name in ("Shared", "Old", "Free"))
+    gone = services.create_product(ada, name="Z-OLD", lifecycle="discontinued")
+    for product, revision in ((drive, shared), (gone, shared), (gone, old)):
+        services.add_pcb(ada, product, revision.pcb)
+    services.add_part(ada, gone, kpn)
+
+    found = usage(kpn)
+    assert found["discontinued"] == 1 and found["direct"] == [(gone, "1")]
+    assert [line.revision for line in found["used"]] == [free, old, shared]
+    found = usage(kpn, hide_discontinued=True)
+    assert found["discontinued"] == 1 and found["direct"] == []
+    assert [(line.revision, line.products) for line in found["used"]] == [
+        (free, []),
+        (shared, [(drive, "1")]),
+    ]
+
+    client.force_login(ada)
+    for name in ("part_detail", "where_used"):
+        url = reverse(name, args=[kpn])
+        shown = client.get(url).content.decode()
+        assert "Z-OLD" in shown and "?discontinued=hide#where-used" in shown
+        hidden = client.get(url, {"discontinued": "hide"}).content.decode()
+        assert "Z-OLD" not in hidden and "X-HV-20" in hidden and 'aria-current="true"' in hidden
+    data = {"name": "X-HV-20", "tags": "", "description": "", "lifecycle": "discontinued"}
+    client.post(reverse("product_edit", args=[drive.pk]), {**data, "version": 1, "reason": "EOL"})
+    event = product_history(drive)[0]
+    assert ("lifecycle", "In development", "Discontinued") in event.changes
+    listed = client.get(reverse("product_list"), {"lifecycle": "current"}).content.decode()
+    assert "No products match" in listed
+    assert "Z-OLD" in client.get(reverse("product_list")).content.decode()
+
+
 # --- Pages -----------------------------------------------------------------
 
 
 def test_whole_path_through_the_pages(client, ada, ben):
     client.force_login(ada)
     data = {"name": "X-MV-10", "tags": "MV, 10 A", "description": "Small"}
+    data["lifecycle"] = "active"
     product_page = client.post(reverse("product_new"), data)["Location"]
     product = Product.objects.get()
 
@@ -488,7 +524,12 @@ def test_product_picture_on_the_pages(client, make_user, ada, drive):
 
     def save(**extra):
         drive.refresh_from_db()
-        data = {"name": drive.name, "tags": "HV, 20 A", "reason": "Why"}
+        data = {
+            "lifecycle": drive.lifecycle,
+            "name": drive.name,
+            "tags": "HV, 20 A",
+            "reason": "Why",
+        }
         page = client.post(edit, {**data, "version": drive.version, **extra}, follow=True)
         drive.refresh_from_db()
         return page.content.decode()
@@ -519,7 +560,7 @@ def test_product_picture_on_the_pages(client, make_user, ada, drive):
 
 def test_a_product_is_not_created_with_a_bad_picture(client, ada, drive):
     client.force_login(ada)
-    data = {"name": "New"}
+    data = {"name": "New", "lifecycle": "development"}
     bad = SimpleUploadedFile("a.jpg", b"nothing")
     client.post(reverse("product_new"), {**data, "picture": bad})
     assert not Product.objects.filter(name="New").exists()

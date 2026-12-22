@@ -29,6 +29,7 @@ from products.forms import (
 )
 from products.health import CHECKS, bom_health
 from products.models import (
+    Lifecycle,
     Pcb,
     PcbFile,
     PcbPicture,
@@ -42,11 +43,10 @@ from products.models import (
 from products.search import name_has
 from products.usage import (
     built_with,
-    directly_in,
     newest_released,
     pcb_history,
     product_history,
-    where_used,
+    usage,
     with_parts,
 )
 from reviews.services import pending
@@ -77,6 +77,13 @@ def product_list(request):
     products = Product.objects.prefetch_related("tags", "pcbs__pcb")
     if query:
         products = products.filter(name_has(query))
+    lifecycle = request.GET.get("lifecycle", "")
+    if lifecycle in Lifecycle.values:
+        products = products.filter(lifecycle=lifecycle)
+    elif lifecycle == "current":
+        products = products.exclude(lifecycle=Lifecycle.DISCONTINUED)
+    else:
+        lifecycle = ""
     tags = list(_known_tags())
     picked = [tag for tag in tags if tag.name in request.GET.getlist("tag")]
     for tag in picked:  # a product needs all of them
@@ -84,10 +91,15 @@ def product_list(request):
     for tag in tags:  # a click adds the tag to the filter or takes it out
         others = [other.name for other in picked if other != tag]
         chosen = others if tag in picked else [*others, tag.name]
-        tag.address = "?" + urlencode({"q": query, "tag": chosen}, doseq=True)
+        address = {"q": query, "tag": chosen}
+        if lifecycle:
+            address["lifecycle"] = lifecycle
+        tag.address = "?" + urlencode(address, doseq=True)
     context = {
         "page": _page(request, products),
         "query": query,
+        "lifecycle": lifecycle,
+        "lifecycles": Lifecycle.choices,
         "tags": tags,
         "picked": picked,
     }
@@ -402,8 +414,8 @@ def file_remove(request, pk):
 @needs(Privilege.PRODUCT_VIEW)
 def where_used_page(request, kpn):
     part = get_object_or_404(Part, kpn=kpn)
-    page = _page(request, where_used(kpn))
-    context = {"part": part, "page": page, "direct": directly_in(kpn)}
+    found = usage(kpn, hide_discontinued=request.GET.get("discontinued") == "hide")
+    context = {**found, "part": part, "page": _page(request, found["used"])}
     return render(request, "products/where_used.html", context)
 
 

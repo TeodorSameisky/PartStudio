@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Where {{ part.kpn }} is used{% endblock %}
 {% block content %}
-<div class="head"><h1>Where {{ part.kpn }} is used</h1>{% if "part.view" in user.privileges %}<div class="tools"><a class="icon" href="{% url 'part_detail' part.kpn %}" title="Back" aria-label="Back">{% include "_icon.html" with icon="back" %}</a></div>{% endif %}</div>
+<div class="head" id="where-used"><h1>Where {{ part.kpn }} is used</h1>{% if "part.view" in user.privileges %}<div class="tools"><a class="icon" href="{% url 'part_detail' part.kpn %}" title="Back" aria-label="Back">{% include "_icon.html" with icon="back" %}</a></div>{% endif %}</div>
 <p class="muted">Every BOM with this part, including replaced revisions.</p>
+{% include "products/_hide_discontinued.html" %}
 {% include "products/_where_used.html" with used=page nothing="No BOM contains this part." %}
 {% include "accounts/_pages.html" %}
 {% endblock %}

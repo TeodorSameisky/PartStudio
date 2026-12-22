@@ -457,8 +457,8 @@ def find_mpn(user, mpn, limit, offset):
     offset=OFFSET,
 )
 def list_products(user, limit, offset, query=""):
-    """List products with tags, their PCBs in the current revision, and parts that are not
-    on a PCB, such as heatsinks and enclosures."""
+    """List products with lifecycle, tags, their PCBs in the current revision, and parts that
+    are not on a PCB, such as heatsinks and enclosures."""
     products = Product.objects.prefetch_related("tags")
     if query.strip():
         products = products.filter(name_has(query.strip()))
@@ -474,6 +474,7 @@ def list_products(user, limit, offset, query=""):
             {
                 "name": product.name,
                 "description": product.description,
+                "lifecycle": product.get_lifecycle_display(),
                 "tags": [tag.name for tag in product.tags.all()],
                 "pcbs": boards[product.pk],
                 "other_parts": others[product.pk],
@@ -589,7 +590,8 @@ def where_is_used(user, kpn, limit, offset):
     """The PCBs and products that use an internal part, current uses first.
 
     A draft names the same products as the release it will replace, so do not add them up.
-    "directly_in_products" counts pieces that are not on a PCB.
+    "directly_in_products" counts pieces that are not on a PCB. "discontinued" names the
+    products that are no longer made.
     """
 
     def show(rows):
@@ -605,10 +607,14 @@ def where_is_used(user, kpn, limit, offset):
         ]
 
     kpn = kpn.strip()
+    lines, direct = where_used(kpn), directly_in(kpn)
+    products = {product for product, _ in direct}
+    products |= {product for line in lines for product, _ in line.products}
     return {
         "kpn": kpn,
-        "directly_in_products": {product.name: amount for product, amount in directly_in(kpn)},
-        **page(where_used(kpn), limit, offset, show),
+        "directly_in_products": {product.name: amount for product, amount in direct},
+        "discontinued": sorted(product.name for product in products if product.is_discontinued),
+        **page(lines, limit, offset, show),
     }
 
 

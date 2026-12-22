@@ -72,6 +72,37 @@ def where_used(kpn):
     return sorted(rows, key=lambda line: not line.current)
 
 
+def usage(kpn, *, hide_discontinued=False):
+    """Where a part is used, for a page. Discontinued products can be left out.
+
+    A PCB is left out with them if only discontinued products have it.
+    """
+    lines, direct = where_used(kpn), directly_in(kpn)
+    products = {use.product for line in lines for use in line.revision.pcb.uses.all()}
+    products |= {product for product, _ in direct}
+    if hide_discontinued:
+        lines = [line for line in lines if _still_made(line.revision.pcb)]
+        for line in lines:
+            line.products = _without_discontinued(line.products)
+        direct = _without_discontinued(direct)
+    return {
+        "used": lines,
+        "direct": direct,
+        "discontinued": sum(product.is_discontinued for product in products),
+        "hiding": hide_discontinued,
+    }
+
+
+def _still_made(pcb):
+    """Also true for a PCB that no product has yet."""
+    uses = pcb.uses.all()
+    return not uses or any(not use.product.is_discontinued for use in uses)
+
+
+def _without_discontinued(rows):
+    return [(product, amount) for product, amount in rows if not product.is_discontinued]
+
+
 def product_history(product):
     return AuditEvent.objects.filter(about([product])).order_by("-at")
 

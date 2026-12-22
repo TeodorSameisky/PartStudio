@@ -1,0 +1,2 @@
+{# Leaves out products that are no longer made. Only shown if there are any. #}
+{% if discontinued or hiding %}<nav class="chips flush" aria-label="Filter products"><a href="{% if hiding %}{% querystring discontinued=None page=None %}{% else %}{% querystring discontinued="hide" page=None %}{% endif %}#where-used"{% if hiding %} aria-current="true"{% endif %}>Hide discontinued</a></nav>{% endif %}
