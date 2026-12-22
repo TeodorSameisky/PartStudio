@@ -15,7 +15,7 @@ def about(objects):
     return Q(entity_type=kind, entity_id__in=[str(item.pk) for item in objects])
 
 
-def history_page(request, events, title, back):
+def history_page(request, events, title, back, template="audit/history.html", **more):
     page = Paginator(events, 50).get_page(request.GET.get("page"))
     context = {"page": page, "events": present(page, request.user), "title": title, "back": back}
-    return render(request, "audit/history.html", context)
+    return render(request, template, context | more)

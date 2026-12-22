@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 29, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 30, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -198,6 +198,7 @@ KPNs, MPNs, products and PCBs have a history, opened with the clock icon at the 
 
 The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by user, area and date, and searched for words in the item, action, change and reason.
 
+- The page of a KPN shows its current revision only. All revisions, with their conversations, are on its history page.
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
 - A reason is required to start a new revision, to return anything or withdraw a revision, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source and no other reason. It is part of editing the MPN: entering a source records a check, even if the status stays the same. A reason is optional for a proposal or an approval.

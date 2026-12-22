@@ -8,7 +8,7 @@
 </dl>
 {% if pcb.picture_key %}{% url 'pcb_picture' pcb.pk pcb.picture_key as picture %}<a href="{{ picture }}"><img src="{{ picture }}" alt="Picture of {{ pcb }}, open in full size"></a>{% endif %}</div>
 
-<h2>Revisions</h2>
+<div class="head"><h2>Revisions</h2>{% if "product.edit" in user.privileges %}{% url 'pcb_revision_new' pcb.pk as new_url %}{% include "_add_link.html" with url=new_url name="Start a new revision" %}{% endif %}</div>
 <div class="table"><table>
   <thead><tr><th>Revision</th><th>Status</th><th>What is new</th><th>Tag or commit</th><th>Released</th></tr></thead>
   <tbody>
@@ -19,7 +19,6 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% if "product.edit" in user.privileges %}<p>{% url 'pcb_revision_new' pcb.pk as new_url %}{% include "_add_link.html" with url=new_url name="Start a new revision" %}</p>{% endif %}
 
 <h2>Used in products</h2>
 <div class="table"><table>

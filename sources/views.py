@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -12,7 +14,7 @@ from accounts.privileges import Privilege
 from accounts.views import needs
 from audit.history import history_page
 from costs.services import offers_for, price_lists
-from parts.models import Part
+from parts.models import Part, PartRevision
 from parts.views import fill, read_version, send_choices
 from prices.services import forget, get_prices, turned_off
 from reviews import services as reviews
@@ -103,7 +105,7 @@ def _save_mpn(request, form, action):
 
 @needs(Privilege.SOURCE_DRAFT)
 def mpn_new(request):
-    form = MpnForm(_mpn_data(request))
+    form = MpnForm(_mpn_data(request), initial={"mpn": request.GET.get("mpn", "")[:100]})
     item, doubts = _save_mpn(request, form, lambda data: services.create_mpn(request.user, **data))
     if item:
         result = "sent for approval" if "send" in request.POST else "saved as a draft"
@@ -197,15 +199,30 @@ def mpn_history_page(request, pk):
 @needs(Privilege.PART_VIEW)
 def part_history_page(request, kpn):
     part = get_object_or_404(Part, kpn=kpn)
-    return history_page(request, part_history(part), part, reverse("part_detail", args=[kpn]))
+    revisions = with_comments(part.revisions.select_related("decided_by"))
+    return history_page(
+        request,
+        part_history(part),
+        part,
+        reverse("part_detail", args=[kpn]),
+        template="parts/part_history.html",
+        part=part,
+        revisions=revisions,
+        State=PartRevision.State,
+    )
 
 
 @needs(Privilege.SOURCE_DRAFT)
 def mpn_suggestions(request, kpn):
     """List items for the MPN field on the page of a KPN."""
     part = get_object_or_404(Part, kpn=kpn)
-    items = services.suggest_mpns(part, request.GET.get("q", ""))
-    return render(request, "sources/_suggestions.html", {"items": items})
+    query = request.GET.get("q", "").strip()
+    items = services.suggest_mpns(part, query)
+    known = None
+    if key := match_key(query):
+        known = ManufacturerPart.objects.filter(key=key).select_related("manufacturer").first()
+    context = {"items": items, "query": query, "known": known, "may_create": bool(key)}
+    return render(request, "sources/_suggestions.html", context)
 
 
 @require_POST
@@ -222,13 +239,12 @@ def part_add_source(request, kpn):
         found = ManufacturerPart.objects.filter(key=match_key(request.POST.get("mpn", "")))
         exact = found.filter(mpn=request.POST.get("mpn", "").strip())
         found = exact if exact.count() == 1 else found
+    if not found:
+        mpn = request.POST.get("mpn", "").strip()
+        messages.error(request, f"{mpn} does not exist yet. Create it here, then add it to {kpn}.")
+        return redirect(f"{reverse('mpn_new')}?{urlencode({'mpn': mpn})}")
     if found.count() != 1:
-        text = (
-            "Several MPNs match. Choose the right one from the suggestions."
-            if found
-            else "This MPN does not exist yet. Create it on the MPNs page first."
-        )
-        messages.error(request, text)
+        messages.error(request, "Several MPNs match. Choose the right one from the suggestions.")
         return redirect("part_detail", kpn=kpn)
     try:
         link = services.propose_source(

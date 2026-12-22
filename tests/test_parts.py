@@ -165,7 +165,12 @@ def test_whole_path_through_the_pages(client, people, make_user):
     waiting = client.get(reverse("part_list"), {"status": "in_review"}).content.decode()
     assert "1201-101" in waiting and "1201-007" not in waiting
     act(client, latest(part), "approve", text="Fine")
-    assert "<h2>Revision 1</h2>" in client.get("/parts/1201-101/").content.decode()
+    page = client.get("/parts/1201-101/").content.decode()
+    assert "1, approved" in page and "Show review" in page and "<h2>Revisions" not in page
+    history = client.get(reverse("part_history", args=["1201-101"])).content.decode()
+    assert "<h2>Revisions</h2>" in history and "by" in history.split("<h2>Changes")[0]
+    draft = client.get("/parts/1201-007/").content.decode().split("<main")[1]
+    assert "100n" in draft and draft.count("Draft") == 1 and "Not approved" not in draft
 
 
 def test_errors_are_shown_and_input_is_kept(client, people, part):

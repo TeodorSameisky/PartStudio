@@ -1,3 +1,4 @@
+{% if used or direct %}
 <div class="table"><table>
   <thead><tr><th>PCB</th><th>Revision</th><th>Per PCB</th><th>References</th><th>Products</th></tr></thead>
   <tbody>
@@ -8,7 +9,8 @@
     <td><a href="{% url 'pcb_revision' revision.pk %}">{{ revision.name }}</a><span class="sub">{% if line.current %}{{ revision.get_state_display }}{% else %}Replaced{% endif %}</span></td>
     <td>{{ line.amount }}</td><td>{{ line.designators }}</td>
     <td>{% for product, amount in line.products %}<div><a href="{% url 'product_detail' product.pk %}">{{ product }}</a> <span class="sub">{{ amount }} per product{% if product.lifecycle != "active" %}, {{ product.get_lifecycle_display|lower }}{% endif %}</span></div>{% endfor %}</td></tr>
-  {% endwith %}{% empty %}{% if not direct %}<tr><td colspan="5">{% if hiding and discontinued %}Only discontinued products use this part.{% else %}{{ nothing }}{% endif %}</td></tr>{% endif %}
+  {% endwith %}
   {% endfor %}
   </tbody>
 </table></div>
+{% else %}<p class="muted">{% if hiding and discontinued %}Only discontinued products use this part.{% else %}{{ nothing }}{% endif %}</p>{% endif %}

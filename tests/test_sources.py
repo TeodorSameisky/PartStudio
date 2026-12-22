@@ -305,7 +305,15 @@ def test_mpn_suggestions(client, make_user, ada, parts):
     url = reverse("mpn_suggestions", args=["1102-001"])
     page = client.get(url, {"q": "rc0603"}).content.decode()
     assert "&lt;b&gt;RC0603" in page and "<b><b>" not in page
-    assert "No other approved MPN matches" in client.get(url, {"q": "zzz"}).content.decode()
+    unknown = client.get(url, {"q": "ZZ 1&2"}).content.decode()
+    assert "No other approved MPN matches" in unknown and "/mpns/new/?mpn=ZZ%201%262" in unknown
+    assert "is already listed" in client.get(url, {"q": "rc0603-used"}).content.decode()
+    draft = services.create_mpn(ada, manufacturer="Vishay", mpn="DRAFT-1", confirmed=True)
+    page = client.get(url, {"q": "draft1"}).content.decode()
+    assert "not approved yet" in page and reverse("mpn_detail", args=[draft.pk]) in page
+    assert "Create MPN" not in page
+    sent = client.post("/parts/1102-001/mpns/", {"mpn": "ZZ-9"}, follow=True).content.decode()
+    assert "ZZ-9 does not exist yet" in sent and 'value="ZZ-9"' in sent
     client.force_login(make_user("viewer", "part.view"))
     assert client.get(url).status_code == 403
 

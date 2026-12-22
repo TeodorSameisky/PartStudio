@@ -45,6 +45,21 @@ document.addEventListener("input", ({ target }) => {
   if (was) was.hidden = target.value === was.dataset.was;
 });
 
+// Panels below an icon take the focus when they open, and close on a click elsewhere or Escape.
+for (const panel of document.querySelectorAll("details.drop")) {
+  panel.addEventListener("toggle", () => {
+    if (panel.open) panel.querySelector("input:not([type=hidden]), select, textarea")?.focus();
+  });
+  document.addEventListener("click", ({ target }) => {
+    if (!panel.contains(target)) panel.open = false;
+  });
+  panel.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    panel.open = false;
+    panel.querySelector("summary").focus();
+  });
+}
+
 // Suggestions for a text field. The server sends the options as list items.
 for (const input of document.querySelectorAll("[data-suggest]")) {
   const list = document.getElementById(input.getAttribute("aria-controls"));
@@ -71,6 +86,7 @@ for (const input of document.querySelectorAll("[data-suggest]")) {
   };
   const choose = (option) => {
     stop();
+    if (option.dataset.href) return location.assign(option.dataset.href);
     input.value = option.dataset.value;
     chosen.value = option.dataset.id;
     show(false);

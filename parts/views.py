@@ -120,8 +120,7 @@ def part_new(request):
 @needs(Privilege.PART_VIEW)
 def part_detail(request, kpn):
     part = get_object_or_404(Part.objects.select_related("category", "current"), kpn=kpn)
-    revisions = part.revisions.select_related("decided_by").prefetch_related("editors")
-    revisions = list(with_comments(revisions))
+    revisions = list(part.revisions.select_related("decided_by"))
     open_revision = next((r for r in revisions if r.is_open), None)
     shown = part.current or open_revision or revisions[0]
     sources = with_comments(part.sources.filter(state__in=ApprovedSource.OPEN))
@@ -138,7 +137,6 @@ def part_detail(request, kpn):
         "shown": shown,
         "values": parameters.rows(shown),
         "part": part,
-        "revisions": revisions,
         "open": open_revision,
         "pending": pending(open_revision) if open_revision else [],
         "open_name": f"Revision {open_revision.revision}" if open_revision else "",
