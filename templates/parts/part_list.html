@@ -3,7 +3,6 @@
 {% block content %}
 <div class="head"><h1>Parts</h1>
   <div class="tools">
-  {% if "product.view" in user.privileges %}<a href="{% url 'parts_list' %}">Parts in products</a>{% endif %}
   {% if "part.draft" in user.privileges %}{% url 'part_new' as new_url %}{% if category %}{% include "_add_link.html" with url=new_url|add:"?category="|add:category.code name="Create part" %}{% else %}{% include "_add_link.html" with url=new_url name="Create part" %}{% endif %}{% endif %}
   </div>
 </div>

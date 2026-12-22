@@ -3,8 +3,6 @@
 Answers questions such as "all connectors in our products".
 """
 
-import csv
-import io
 from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -28,14 +26,6 @@ class UsedPart:
     quantities: dict  # product: pieces in one of it
     items: list = field(default_factory=list)  # approved MPNs
     price: Choice | None = None
-
-    @property
-    def total(self):
-        return sum(self.quantities.values(), Decimal(0))
-
-    @property
-    def shown_total(self):
-        return plain(self.total)
 
     @property
     def in_products(self):
@@ -118,43 +108,3 @@ def _add_prices(result, uses, others):
     for line in cost.lines:
         shown[line.kpn].price = line.best
     result.currency, result.no_rate = cost.currency, cost.no_rate
-
-
-def _safe(text):
-    """A spreadsheet must not run a cell as a formula."""
-    text = str(text)
-    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
-
-
-def as_csv(found, german=False):
-    """One row per part and one column per product."""
-
-    def number(value):
-        return value.replace(".", ",") if german else value
-
-    products = [p for p in found.products if any(p in row.quantities for row in found.rows)]
-    heading = ["KPN", "Category", "Description", "MPN", "Datasheet", "All products"]
-    heading += [_safe(product) for product in products]
-    if found.currency:
-        heading += [f"Price for one ({found.currency})", "Supplier", "Price expired"]
-    out = io.StringIO()
-    writer = csv.writer(out, delimiter=";" if german else ",")
-    writer.writerow(heading)
-    for row in found.rows:
-        cells = [
-            row.part.kpn,
-            _safe(row.part.category.name),
-            _safe(row.part.shown_description),
-            _safe(", ".join(map(str, row.items))),
-            " ".join(item.datasheet_url for item in row.items if item.datasheet_url),
-            number(row.shown_total),
-        ]
-        cells += [number(plain(row.quantities.get(p, Decimal(0)))) for p in products]
-        if found.currency and row.price:
-            price = f"{row.price.price:.6f}".rstrip("0").rstrip(".")
-            expired = "yes" if row.price.offer.expired else ""
-            cells += [number(price), _safe(row.price.offer.supplier), expired]
-        elif found.currency:
-            cells += ["", "", ""]
-        writer.writerow(cells)
-    return "\ufeff" + out.getvalue()

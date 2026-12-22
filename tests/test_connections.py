@@ -20,7 +20,7 @@ from costs import services as costs
 from parts.models import Category
 from parts.services import create_part
 from products import services as products
-from products.parts_list import as_csv, used_parts
+from products.parts_list import used_parts
 from sources import services as sources
 from tests import helpers
 
@@ -517,25 +517,9 @@ def test_every_other_tool_answers(client, ada, connect, drives):
     assert used["directly_in_products"] == {"MV 20": "1"}
 
 
-def test_the_page_and_the_file(client, ada, drives, make_user):
-    client.force_login(ada)
-    page = client.get(reverse("parts_list"), {"category": "1301"}).content.decode()
-    assert "1301-001" in page and "Mystery plug" in page and "1102-001" not in page
-    response = client.get(reverse("parts_list_csv"), {"q": "resistor"})
-    text = response.content.decode("utf-8-sig")
-    assert "'=Resistor" in text and "5,11" in text
-    german = client.get(
-        reverse("parts_list_csv"), {"category": "1301"}, headers={"Accept-Language": "de-DE,de"}
-    )
-    assert ";1,5;Molex" in german.content.decode()
-    client.force_login(make_user("eve", *READ))
-    page = client.get(reverse("parts_list"), {"category": "1301"}).content.decode()
-    assert "Molex" in page and "EUR" not in page and "Download" not in page
-    assert client.get(reverse("parts_list_csv"), {"category": "1301"}).status_code == 403
-
-
 def test_the_number_of_queries_does_not_grow(ada, drives, django_assert_max_num_queries):
     from products.models import Product
 
     with django_assert_max_num_queries(15):
-        as_csv(used_parts(Product.objects.all(), prices=True))
+        found = used_parts(Product.objects.all(), prices=True)
+        assert [str(item) for row in found.rows for item in row.items]

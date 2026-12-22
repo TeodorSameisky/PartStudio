@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 26, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 27, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -366,7 +366,7 @@ allowed = the user's current privileges
 - Users can see, limit and revoke their connections. Administrators can revoke any of them.
 - Tools have typed inputs and size limits. There is no free SQL or file-system access.
 
-The main tool, `parts_in_products`, answers questions such as "all connectors in our products, with quantities, prices and datasheets" in one table. It adds up all PCBs of each product, and it says what it cannot know: BOM lines without a known part number, products without a BOM, and boards that are not released. The page *Parts list* under Products shows the same table and exports it as CSV. Other tools list categories and products, search parts, read a part, an MPN or a BOM, show where a part is used, and return BOM cost and health.
+The main tool, `parts_in_products`, answers questions such as "all connectors in our products, with quantities, prices and datasheets" in one table. It adds up all PCBs of each product, and it says what it cannot know: BOM lines without a known part number, products without a BOM, and boards that are not released. Other tools list categories and products, search parts, read a part, an MPN or a BOM, show where a part is used, and return BOM cost and health.
 
 **Technically:** PartStudio is its own OAuth server for MCP. The user signs in through Authentik or Entra ID, then PartStudio shows the privilege selection and issues a token valid only for its MCP endpoint. Authentik and Entra tokens are not accepted there. The privilege selection then works the same with either provider, and it does not depend on how each one supports MCP clients.
 
