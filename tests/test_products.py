@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
 from django.urls import reverse
+from openpyxl import load_workbook
 from PIL import Image
 
 from accounts.models import Role
@@ -21,6 +22,7 @@ from products.models import BomLine, Pcb, PcbFile, PcbRevision, Product, Product
 from products.parts_list import used_parts
 from products.usage import built_with, directly_in, pcb_history, product_history, usage, where_used
 from sources import services as sources
+from sources.models import ApprovedSource
 from tests.helpers import use
 
 BOM = "Reference,Qty,KPN,Value\n"
@@ -424,6 +426,66 @@ def test_viewers_only_look(client, make_user, make, drive):
 def test_starting_roles_can_use_products(db):
     names = {r.name for r in Role.objects.filter(granted__privilege="product.view")}
     assert names == {"Viewer", "Engineer", "Librarian", "Approver", "Administrator"}
+
+
+# --- Enhanced BOM
+
+
+def sheet_rows(answer):
+    sheet = load_workbook(io.BytesIO(b"".join(answer.streaming_content))).active
+    return [[cell.value for cell in row] for row in sheet.iter_rows()], sheet
+
+
+def test_the_bom_is_enhanced_with_approved_mpns(
+    client, make_user, make, approved_part, approve_mpn
+):
+    approve_mpn(approved_part, "OLD-1", status="obsolete")
+    approve_mpn(approved_part, "=NEW+1", maker="Yageo")
+    waiting = sources.create_mpn(
+        make_user("eve", "source.draft"), manufacturer="Bourns", mpn="WAIT-1", confirmed=True
+    )
+    ApprovedSource.objects.create(
+        part=approved_part, manufacturer_part=waiting, proposed_by=waiting.created_by
+    )
+    ApprovedSource.objects.filter(manufacturer_part__mpn="OLD-1").update(restriction="Not for HV")
+    revision = make("Control", "A", {approved_part.kpn: 2, "9999-001": 1})
+    client.force_login(make_user("viewer", "part.view", "product.view", "product.download"))
+
+    page = client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
+    assert page.index("=NEW+1") < page.index("OLD-1")
+    assert "WAIT-1" not in page and "Unknown number" in page
+
+    answer = client.get(reverse("bom_with_mpns", args=[revision.pk]))
+    assert "Control A BOM" in answer["Content-Disposition"]
+    content, sheet = sheet_rows(answer)
+    assert content[1][0].startswith("Released")
+    assert content[4][-4:] == ["Manufacturer 1", "MPN 1", "Manufacturer 2", "MPN 2"]
+    assert content[5] == [
+        1, approved_part.kpn, "Resistor", 2, None, "OLD-1: obsolete\nOLD-1: Not for HV",
+        "Yageo", "=NEW+1", "Vishay", "OLD-1",
+    ]  # fmt: skip
+    assert content[6][1:6] == ["9999-001", None, 1, None, "Unknown number"]
+    assert sheet["H6"].data_type == "s"  # not a formula
+
+
+def test_parts_without_an_approved_mpn_are_marked(client, make_user, make, approved_part):
+    revision = make("Control", "A", {approved_part.kpn: 2}, released=False)
+    client.force_login(make_user("viewer", "part.view", "product.view", "product.download"))
+    page = client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
+    assert "1 part without an approved MPN" in page
+    content, _ = sheet_rows(client.get(reverse("bom_with_mpns", args=[revision.pk])))
+    assert content[1][0] == "DRAFT, NOT RELEASED" and content[5][5] == "No approved MPN"
+
+
+@pytest.mark.parametrize("missing", ["part.view", "product.download"])
+def test_the_enhanced_bom_needs_both_privileges(client, make_user, make, missing):
+    revision = make("Control", "A", {"1102-001": 1})
+    client.force_login(
+        make_user("viewer", "product.view", *({"part.view", "product.download"} - {missing}))
+    )
+    url = reverse("bom_with_mpns", args=[revision.pk])
+    assert url not in client.get(reverse("pcb_revision", args=[revision.pk])).content.decode()
+    assert client.get(url).status_code == 403
 
 
 # --- Health

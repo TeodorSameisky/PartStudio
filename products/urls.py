@@ -38,6 +38,7 @@ urlpatterns = [
     path("pcb-revisions/<uuid:pk>/", views.pcb_revision, name="pcb_revision"),
     path("pcb-revisions/<uuid:pk>/edit/", views.pcb_revision_edit, name="pcb_revision_edit"),
     path("pcb-revisions/<uuid:pk>/bom/", views.bom_download, name="bom_download"),
+    path("pcb-revisions/<uuid:pk>/bom-with-mpns/", views.bom_with_mpns, name="bom_with_mpns"),
     path("pcb-revisions/<uuid:pk>/health/", views.pcb_health, name="pcb_health"),
     path("products/<uuid:pk>/health/", views.product_health, name="product_health"),
     path("pcb-files/<uuid:pk>/", views.file_download, name="file_download"),

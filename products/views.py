@@ -1,3 +1,4 @@
+import io
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -18,6 +19,8 @@ from parts.models import Part
 from parts.search import find_parts
 from parts.views import fill, read_version
 from products import services
+from products.avl import with_approved_mpns
+from products.bom_sheet import bom_sheet
 from products.forms import (
     BomForm,
     FileForm,
@@ -353,15 +356,13 @@ def pcb_revision(request, pk):
     ):
         messages.success(request, "The file was added.")
         return redirect("pcb_revision", pk=pk)
-    lines = list(revision.lines.all())
-    parts = {p.kpn: p for p in find_parts().filter(kpn__in=[line.kpn for line in lines])}
-    for line in lines:
-        line.part = parts.get(line.kpn)
+    lines = with_approved_mpns(revision.lines.all())
     context = {
         "revision": revision,
         "lines": lines,
         "unknown": sum(line.part is None for line in lines),
         "not_approved": sum(bool(line.part and not line.part.current_id) for line in lines),
+        "without_mpn": sum(bool(line.part and not line.uses) for line in lines),
         "files": revision.files.select_related("file"),
         "uses": revision.pcb.uses.select_related("product").order_by("product__name"),
         "bom_form": bom_form,
@@ -388,6 +389,17 @@ def bom_download(request, pk):
         PcbRevision.objects.select_related("bom_file"), pk=pk, bom_file__isnull=False
     )
     return send_file(revision.bom_file, revision.bom_name)
+
+
+@needs(Privilege.PRODUCT_DOWNLOAD)
+@needs(Privilege.PART_VIEW)
+def bom_with_mpns(request, pk):
+    revision = get_object_or_404(
+        PcbRevision.objects.select_related("pcb"), pk=pk, bom_file__isnull=False
+    )
+    name, content = bom_sheet(revision)
+    kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return FileResponse(io.BytesIO(content), as_attachment=True, filename=name, content_type=kind)
 
 
 @needs(Privilege.PRODUCT_DOWNLOAD)

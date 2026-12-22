@@ -29,10 +29,11 @@
 </form></details>
 {% endif %}
 
-<h2>BOM</h2>
+<div class="head"><h2>BOM</h2>{% if lines and "product.download" in user.privileges and "part.view" in user.privileges %}<a class="icon" href="{% url 'bom_with_mpns' revision.pk %}" title="Download with approved MPNs (Excel)" aria-label="Download the BOM with approved MPNs as an Excel file">{% include "_icon.html" with icon="download" %}</a>{% endif %}</div>
 {% if revision.bom_file_id %}<p class="muted">{{ lines|length }} line{{ lines|length|pluralize }} from {% if "product.download" in user.privileges %}<a href="{% url 'bom_download' revision.pk %}">{{ revision.bom_name }}</a>{% else %}{{ revision.bom_name }}{% endif %}{% if revision.not_fitted %}. {{ revision.not_fitted }} not fitted row{{ revision.not_fitted|pluralize }} left out{% endif %}</p>{% endif %}
 {% if unknown %}<p><span class="state wait">{{ unknown }} line{{ unknown|pluralize }} without a known part number</span></p>{% endif %}
 {% if not_approved %}<p><span class="state wait">{{ not_approved }} part{{ not_approved|pluralize }} not approved</span></p>{% endif %}
+{% if without_mpn %}<p><span class="state wait">{{ without_mpn }} part{{ without_mpn|pluralize }} without an approved MPN</span></p>{% endif %}
 {% if revision.is_draft and "product.edit" in user.privileges %}
 <details{% if bom_form.errors %} open{% endif %}><summary>{% if lines %}Replace the BOM{% else %}Upload the BOM{% endif %}</summary>
 <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="form" value="bom">
@@ -42,12 +43,13 @@
 </form></details>
 {% endif %}
 <div class="table"><table>
-  <thead><tr><th>Part number</th><th>Description</th><th>Quantity</th><th>References</th><th>Status</th></tr></thead>
+  <thead><tr><th>Part number</th><th>Description</th><th>Quantity</th><th>References</th>{% if "part.view" in user.privileges %}<th>Approved MPNs</th>{% endif %}<th>Status</th></tr></thead>
   <tbody>
   {% for line in lines %}
-  <tr><td class="kpn">{% if line.part and "part.view" in user.privileges %}<a href="{% url 'part_detail' line.kpn %}">{{ line.kpn }}</a>{% else %}{{ line.kpn|default:"None" }}{% endif %}</td><td>{% if line.part %}{{ line.part.shown_description }}{% else %}{{ line.description }}{% endif %}</td><td>{{ line.amount }}</td><td>{{ line.designators }}</td>
-    <td><span class="state {% if not line.part %}wait{% elif line.part.current_id %}good{% else %}wait{% endif %}">{% if not line.part %}{% if line.kpn %}Unknown number{% else %}No part number{% endif %}{% elif line.part.current_id %}Approved{% else %}Not approved{% endif %}</span></td></tr>
-  {% empty %}<tr><td colspan="5">No BOM has been uploaded.</td></tr>
+  <tr><td class="kpn">{% if line.part and "part.view" in user.privileges %}<a href="{% url 'part_detail' line.kpn %}">{{ line.kpn }}</a>{% else %}{{ line.kpn|default:"None" }}{% endif %}</td><td>{{ line.text }}</td><td>{{ line.amount }}</td><td>{{ line.designators }}</td>{% if "part.view" in user.privileges %}
+    <td>{% for use in line.uses %}{% with item=use.manufacturer_part %}<div><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span> <span class="sub">{{ item.manufacturer }}{% if item.status == "obsolete" %}, obsolete{% endif %}{% if use.restriction %}. {{ use.restriction }}{% endif %}</span></div>{% endwith %}{% endfor %}</td>{% endif %}
+    <td><span class="state {% if line.problem %}wait{% else %}good{% endif %}">{{ line.problem|default:"Approved" }}</span></td></tr>
+  {% empty %}<tr><td colspan="6">No BOM has been uploaded.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

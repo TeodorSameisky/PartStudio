@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 33, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 34, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -211,6 +211,8 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 - A product can also contain **parts that are not on a PCB**, such as a heatsink or an enclosure. They are normal parts with a KPN, MPNs, offers and approval, and need no CAD data. They count in the cost, health, parts list and where used of the product.
 - A BOM is a CSV file with KPN, quantity and references. Rows marked as not fitted are left out. A file with problems is refused with a list of rows.
 - BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
+- The EDA tool only knows the **KPN**, so symbols and exported BOMs need no MPN. PartStudio adds the **approved MPNs** (the AVL) to every line. The PCB revision page shows them, and marks parts without one.
+- The **enhanced BOM** is an Excel file, for example for the EMS. Each BOM line is one row with its MPNs side by side, so no quantity appears twice. Restrictions and obsolete MPNs are named in the note, obsolete ones come last, and the order says nothing else. The approved MPNs are those at the time of the download, which the file names; the uploaded BOM itself never changes. It needs `product.download` and `part.view`.
 - **Where used** on a KPN searches every BOM. It shows drafts and the newest release of each PCB, with every product that has this PCB and the quantity per product. Replaced revisions are on a second page. Discontinued products can be hidden, together with PCBs that only they have.
 
 ### 4.9 Approval
