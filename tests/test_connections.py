@@ -1,7 +1,7 @@
 import base64
 import hashlib
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -19,9 +19,14 @@ from connections.models import AllowedPrivilege, Connection
 from costs import services as costs
 from parts.models import Category
 from parts.services import create_part
+from prices.models import CachedPrice, Provider
+from prices.providers import CONNECTIONS
 from products import services as products
+from products.models import Pcb, PcbRevision, Product
 from products.parts_list import used_parts
+from reviews import services as reviews
 from sources import services as sources
+from sources.models import ManufacturerPart
 from tests import helpers
 
 HERE = "http://testserver"
@@ -338,9 +343,18 @@ def test_the_administrator_sets_the_limit(client, ada, manager):
         services.connect(ada, Application(), "x", [])
 
 
+def test_reviews_need_a_view_privilege(client, ada, connect):
+    AllowedPrivilege.objects.create(privilege="cost.view")
+    token = connect(ada, ["cost.view"])["access_token"]
+    assert ask(client, token, "tools/list").json()["result"]["tools"] == []
+    refused = use(client, token, "my_reviews")
+    assert refused["isError"] and "“View parts” or" in refused["content"][0]["text"]
+
+
 def test_every_tool_only_reads():
     for tool in tools.TOOLS.values():
-        assert set(tool.needs) <= set(services.POSSIBLE)
+        assert tool.needs or tool.either
+        assert {*tool.needs, *tool.either} <= set(services.POSSIBLE)
 
 
 # --- The protocol
@@ -414,6 +428,10 @@ def test_bad_requests(client, ada, connect):
         ("search_parts", {"values": {"Pins": "4"}}, "Give the category"),
         ("get_part", {}, "Missing arguments: kpn"),
         ("get_part", {"kpn": "9-9"}, "There is no part"),
+        ("where_is_used", {"kpn": "9-9"}, "no BOM contains it"),
+        ("search_mpns", {"status": "old"}, "status must be one of: unknown"),
+        ("search_mpns", {"custom_made": "yes"}, "must be true or false"),
+        ("search_mpns", [], "must be an object"),
         ("get_bom", {}, "Give either product or pcb"),
         ("parts_in_products", {"categories": ["x"]}, "There is no category"),
         ("parts_in_products", {"products": ["x"]}, "There is no product"),
@@ -421,7 +439,8 @@ def test_bad_requests(client, ada, connect):
     ],
 )
 def test_wrong_arguments_are_explained(client, ada, connect, name, arguments, says):
-    result = use(client, connect(ada)["access_token"], name, **arguments)
+    params = {"name": name, "arguments": arguments}
+    result = ask(client, connect(ada)["access_token"], "tools/call", params).json()["result"]
     assert result["isError"] and says in result["content"][0]["text"]
 
 
@@ -493,7 +512,10 @@ def test_every_other_tool_answers(client, ada, connect, drives):
         ("list_categories", {}),
         ("search_parts", {"query": "header", "category": "1301"}),
         ("get_part", {"kpn": "1301-001"}),
-        ("find_mpn", {"mpn": "43045"}),
+        ("search_mpns", {"query": "molex"}),
+        ("parts_at_risk", {}),
+        ("list_pcbs", {"query": "control"}),
+        ("my_reviews", {}),
         ("list_products", {"query": "drives", "limit": 2}),
         ("get_bom", {"product": "mv 20"}),
         ("get_bom", {"pcb": "control", "revision": "a"}),
@@ -506,8 +528,13 @@ def test_every_other_tool_answers(client, ada, connect, drives):
         assert not result["isError"], result
         answers[name] = result["structuredContent"]
     assert answers["list_products"]["next_offset"] == 2
-    assert answers["find_mpn"]["rows"][0]["approved_for"] == ["1301-001"]
-    assert "may not see prices" in answers["find_mpn"]["rows"][0]["offers"]
+    assert {name for name, _ in calls} | {"parts_in_products", "bom_cost"} == set(tools.TOOLS) - {
+        "compare_pcb_revisions"
+    }
+    assert answers["search_mpns"]["rows"][0]["approved_for"] == ["1301-001"]
+    assert "may not see prices" in answers["search_mpns"]["rows"][0]["offers"]
+    assert "distributor_prices" not in answers["search_mpns"]["rows"][0]
+    assert answers["list_pcbs"]["rows"][0]["in_products"] == {"MV 10": 1, "MV 20": 2}
     assert answers["where_is_used"]["rows"][0]["products"] == {"MV 10": "2", "MV 20": "4"}
     assert answers["check_bom_health"]["total"] > 0
     other = {"kpn": "1102-001", "description": "=Resistor", "quantity": "1"}
@@ -518,8 +545,149 @@ def test_every_other_tool_answers(client, ada, connect, drives):
 
 
 def test_the_number_of_queries_does_not_grow(ada, drives, django_assert_max_num_queries):
-    from products.models import Product
-
     with django_assert_max_num_queries(15):
         found = used_parts(Product.objects.all(), prices=True)
         assert [str(item) for row in found.rows for item in row.items]
+
+
+def test_unreadable_requests_get_an_answer(client, ada, connect):
+    headers = {"Authorization": f"Bearer {connect(ada)['access_token']}"}
+    broken = '{"jsonrpc":"2.0","id":1,"method":"ping","params":{"a":"\\ud800"}}'
+    for body, status in ((broken, 400), ("[" * 100_000, 400), ("x" * 3_000_000, 413)):
+        response = client.post("/mcp", body, "application/json", headers=headers)
+        assert response.status_code == status and response.json()["error"]["message"]
+
+
+def test_discontinued_products_are_left_out_and_named(client, ada, connect, drives):
+    Product.objects.filter(name="MV 20").update(lifecycle="discontinued")
+    token = connect(ada)["access_token"]
+
+    def parts(**arguments):
+        result = use(client, token, "parts_in_products", categories=["1301"], **arguments)
+        answer = result["structuredContent"]
+        return list(answer["rows"][0]["quantity_in_one"]), answer["discontinued_left_out"]
+
+    assert parts() == (["MV 10"], ["MV 20"])
+    assert parts(include_discontinued=True) == (["MV 10", "MV 20"], [])
+    assert parts(products=["MV 20"]) == (["MV 20"], [])  # asked for by name
+
+
+def test_searching_mpns(client, ada, connect, drives):
+    token = connect(ada)["access_token"]
+    sources.create_mpn(
+        ada,
+        manufacturer="Vishay",
+        mpn="ZZ-0603",
+        description="Coil",
+        custom_made=True,
+        confirmed=True,
+    )
+    coil = ManufacturerPart.objects.filter(mpn="ZZ-0603")
+    coil.update(status="obsolete", rohs="not_compliant")
+
+    def found(**arguments):
+        rows = use(client, token, "search_mpns", **arguments)["structuredContent"]["rows"]
+        return [row["mpn"] for row in rows]
+
+    assert found() == ["43045-0400", "ZZ-0603"]
+    for wanted in ("0603", "vishay", "coil"):
+        assert found(query=wanted) == ["ZZ-0603"]
+    assert found(status="obsolete") == found(rohs="not_compliant") == ["ZZ-0603"]
+    assert found(custom_made=True) == ["ZZ-0603"] and found(custom_made=False) == ["43045-0400"]
+
+
+def test_an_mpn_has_its_offers_and_kept_distributor_prices(
+    client, ada, connect, drives, monkeypatch
+):
+    monkeypatch.setitem(CONNECTIONS, "digikey", None)  # connected, but never asked
+    AllowedPrivilege.objects.create(privilege="cost.view")
+    item = ManufacturerPart.objects.get()
+    provider, _ = Provider.objects.update_or_create(
+        code="digikey", defaults={"name": "DigiKey", "enabled": True, "cache_hours": 24}
+    )
+    offer = {"sku": "WM-1", "stock": 5, "currency": "USD", "breaks": [[1, "2.10"]]}
+    CachedPrice.objects.create(
+        provider=provider, manufacturer_part=item, offers=[offer], fetched_at=timezone.now()
+    )
+    token = connect(ada, [*READ, "cost.view"])["access_token"]
+    row = use(client, token, "search_mpns", query="43045")["structuredContent"]["rows"][0]
+    assert row["offers"][0]["price_from_quantity"] == {"1": "2", "100": "1.5"}
+    assert row["distributor_prices"][0]["price_from_quantity"] == {"1": "2.10"}
+    part = use(client, token, "get_part", kpn="1301-001")["structuredContent"]["mpns"][0]
+    assert part["offers"] == row["offers"]
+    assert part["distributor_prices"] == row["distributor_prices"]
+
+
+def test_parts_at_risk_name_their_products(client, ada, connect, drives):
+    token = connect(ada)["access_token"]
+    assert use(client, token, "parts_at_risk")["structuredContent"]["total"] == 0
+    ManufacturerPart.objects.update(status="last_buy")
+    Product.objects.filter(name="MV 20").update(lifecycle="discontinued")
+    row = use(client, token, "parts_at_risk")["structuredContent"]["rows"][0]
+    assert (row["kpn"], row["active_mpns_left"], row["mpns"][0]["ending"]) == ("1301-001", 0, True)
+    assert row["products"] == {"MV 10": "2"} and row["discontinued_products"] == ["MV 20"]
+
+
+def test_comparing_pcb_revisions(client, ada, connect, drives):
+    token = connect(ada)["access_token"]
+    pcb = Pcb.objects.get()
+    alone = use(client, token, "compare_pcb_revisions", pcb="control")
+    assert alone["isError"] and "no release before" in alone["content"][0]["text"]
+    PcbRevision.objects.update(state="released", released_at=timezone.now())
+    second = products.start_pcb_revision(ada, pcb, name="B", notes="More pins")
+    bom = "KPN,Qty,References\n1301-001,3,X1 X2 X3\n1102-009,1,R1\n"
+    products.upload_bom(ada, second, SimpleUploadedFile("bom.csv", bom.encode()))
+    asked = {"pcb": "Control", "revision": "b", "compare_with": "a"}
+    answer = use(client, token, "compare_pcb_revisions", **asked)["structuredContent"]
+    assert (answer["from_revision"], answer["to_revision"]) == ("A", "B")
+    assert answer["what_is_new"] == "More pins"
+    changes = [(row["change"], row["kpn"]) for row in answer["rows"]]
+    assert ("added", "1102-009") in changes and ("deleted", "1102-001") in changes
+    changed = next(row for row in answer["rows"] if row["change"] == "changed")
+    assert (changed["quantity_before"], changed["quantity_after"]) == ("2", "3")
+    same = use(client, token, "compare_pcb_revisions", pcb="Control", compare_with="A")
+    assert same["isError"] and "two different" in same["content"][0]["text"]
+
+
+def test_what_was_last_paid(client, ada, connect, drives):
+    AllowedPrivilege.objects.create(privilege="cost.view")
+    PcbRevision.objects.update(state="released", released_at=timezone.now())
+    bought = {"supplier": "EMS One", "quantity": 50, "currency": "EUR"}
+    first = PcbRevision.objects.get()
+    costs.add_purchase(ada, first, price="41.5", ordered_on=date(2026, 1, 5), **bought)
+    costs.add_purchase(ada, first, price="39", ordered_on=date(2026, 6, 5), **bought)
+    second = products.start_pcb_revision(ada, first.pcb, name="B")
+    PcbRevision.objects.filter(pk=second.pk).update(state="released", released_at=timezone.now())
+    token = connect(ada, [*READ, "cost.view"])["access_token"]
+    paid = use(client, token, "bom_cost", product="MV 20")["structuredContent"]["last_paid"]
+    assert [(row["revision"], row["price_for_one_board"]) for row in paid] == [("A", "39")]
+    newer = use(client, token, "bom_cost", pcb="Control", revision="B")["structuredContent"]
+    assert newer["last_paid"] == []
+
+
+def test_reviews_show_only_what_the_connection_may_see(client, connect, drives, make_user):
+    eve = make_user("eve", "part.view", "product.view", "source.approve", "product.release")
+    cleo = make_user("cleo", "source.draft", "part.view", "product.edit", "product.view")
+    item = sources.create_mpn(cleo, manufacturer="Vishay", mpn="NEW-1", confirmed=True)
+    reviews.send(cleo, item, item.version)
+    board = PcbRevision.objects.get()
+    reviews.send(cleo, board, board.version)
+
+    def waiting(user, privileges):
+        token = connect(user, privileges)["access_token"]
+        return use(client, token, "my_reviews")["structuredContent"]
+
+    both = [row["what"] for row in waiting(eve, READ)["waiting_for_me"]]
+    assert both == ["Vishay NEW-1", "Control revision A"]
+    parts_only = waiting(eve, ["part.view"])
+    assert [row["what"] for row in parts_only["waiting_for_me"]] == ["Vishay NEW-1"]
+    assert parts_only["waiting_for_me"][0]["review"].startswith(f"{HERE}/reviews/mpn/")
+    own = waiting(cleo, READ)
+    assert own["waiting_for_me"] == [] and own["my_open_work"][0]["what"] == "Vishay NEW-1"
+
+
+def test_more_mpns_need_no_more_queries(ada, drives, django_assert_max_num_queries):
+    for number in range(12):
+        sources.create_mpn(ada, manufacturer="Vishay", mpn=f"MANY{number}00", confirmed=True)
+    with django_assert_max_num_queries(12):
+        assert tools.call(ada, "search_mpns", {"query": "many"})["total"] == 12

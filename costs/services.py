@@ -141,18 +141,28 @@ def remove_quote(actor, quote, *, reason):
 
 def offers_for(user, target):
     """All offers for an MPN or KPN, newest first, for its page. None without the privilege."""
+    found = offers_by(user, [target])
+    return None if found is None else found.get(target.pk, [])
+
+
+def offers_by(user, targets):
+    """The same for several MPNs, or several KPNs: {id: offers}."""
     if Privilege.COST_VIEW not in user.privileges:
         return None
-    prices = target.quoted.filter(quote__removed_at=None).select_related("quote__created_by")
+    field = "part" if targets and isinstance(targets[0], Part) else "manufacturer_part"
+    prices = QuotePrice.objects.filter(quote__removed_at=None, **{f"{field}__in": targets})
     quotes = {}
-    for price in prices.order_by("-quote__quoted_on", "-quote__created_at", "quantity"):
-        quotes.setdefault(price.quote, []).append(price)
-    seen, rows = set(), []
-    for quote, breaks in quotes.items():
-        source = (quote.kind, quote.supplier_key)
-        rows.append({"quote": quote, "breaks": breaks, "replaced": source in seen})
+    for price in prices.select_related("quote__created_by").order_by(
+        "-quote__quoted_on", "-quote__created_at", "quantity"
+    ):
+        quotes.setdefault((getattr(price, f"{field}_id"), price.quote), []).append(price)
+    seen, found = set(), {}
+    for (target, quote), breaks in quotes.items():
+        source = (target, quote.kind, quote.supplier_key)
+        row = {"quote": quote, "breaks": breaks, "replaced": source in seen}
+        found.setdefault(target, []).append(row)
         seen.add(source)
-    return rows
+    return found
 
 
 def price_lists(user):

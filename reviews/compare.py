@@ -96,14 +96,12 @@ def compare_part(revision):
     return Comparison(base.revision, [Group("Value", rows)])
 
 
-def compare_pcb(revision):
-    """Only the differences, because a BOM can have hundreds of lines."""
-    released = PcbRevision.objects.filter(
-        pcb=revision.pcb_id, state=PcbRevision.State.RELEASED
-    ).exclude(pk=revision.pk)
-    if revision.is_released:
-        released = released.filter(released_at__lt=revision.released_at)
-    base = released.order_by("-released_at").first()
+def compare_pcb(revision, base=None):
+    """Only the differences, because a BOM can have hundreds of lines.
+
+    Without a base it compares with the release before this revision.
+    """
+    base = base or _release_before(revision)
     if base is None:
         return None
     details = [
@@ -119,6 +117,15 @@ def compare_pcb(revision):
         _differences("Manufacturing files", _file_rows(base, revision)),
     ]
     return Comparison(base.name, groups, _compare_boms(base, revision))
+
+
+def _release_before(revision):
+    released = PcbRevision.objects.filter(
+        pcb=revision.pcb_id, state=PcbRevision.State.RELEASED
+    ).exclude(pk=revision.pk)
+    if revision.is_released:
+        released = released.filter(released_at__lt=revision.released_at)
+    return released.order_by("-released_at").first()
 
 
 def _differences(title, rows):

@@ -25,6 +25,7 @@ from sources.forms import ManufacturerForm, MergeForm, MpnForm
 from sources.history import mpn_history, part_history
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Rohs, Status, match_key
 from sources.names import looks_alike
+from sources.search import find_mpns
 
 State = ApprovedSource.State
 
@@ -33,33 +34,23 @@ State = ApprovedSource.State
 def mpn_list(request):
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
-    items = ManufacturerPart.objects.select_related("manufacturer").annotate(
-        used=Count("uses", filter=Q(uses__state=State.APPROVED))
-    )
-    if query:
-        found = Q(description__icontains=query) | Q(manufacturer__names__name__icontains=query)
-        if key := match_key(query):
-            found |= Q(key__contains=key)
-        items = items.filter(pk__in=ManufacturerPart.objects.filter(found).values("pk"))
+    rohs = request.GET.get("rohs", "")
+    made = request.GET.get("made", "")
+    items = find_mpns(
+        query=query,
+        status=status if status in Status.values else "",
+        rohs=rohs if rohs in Rohs.values else "",
+        custom_made={"custom": True, "standard": False}.get(made),
+    ).annotate(used=Count("uses", filter=Q(uses__state=State.APPROVED)))
     if status == "due":
         items = services.check_due(items)
     elif status == "open":
         items = items.exclude(state=ManufacturerPart.State.APPROVED)
-    elif status in Status.values:
-        items = items.filter(status=status)
-    rohs = request.GET.get("rohs", "")
-    if rohs in Rohs.values:
-        items = items.filter(rohs=rohs)
-    made = request.GET.get("made", "")
-    if made in ("custom", "standard"):
-        items = items.filter(custom_made=made == "custom")
     context = {
         "rohs": rohs,
         "made": made,
         "rohs_choices": Rohs.choices,
-        "page": Paginator(items.order_by("mpn", "manufacturer__name"), 50).get_page(
-            request.GET.get("page")
-        ),
+        "page": Paginator(items, 50).get_page(request.GET.get("page")),
         "query": query,
         "status": status,
         "statuses": Status.choices,

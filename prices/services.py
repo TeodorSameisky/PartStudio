@@ -84,6 +84,19 @@ def get_prices(actor, item, *, ask=""):
     return [answers.get(provider.pk) or Answer(provider) for provider in providers]
 
 
+def kept_prices(actor, items):
+    """The kept answers for several MPNs: {id: answers}. This never asks a distributor."""
+    require(actor, Privilege.PART_VIEW)
+    delete_expired()
+    found = {}
+    for price in CachedPrice.objects.filter(
+        manufacturer_part__in=items, manufacturer_part__custom_made=False, provider__in=connected()
+    ).select_related("provider"):
+        answer = Answer(price.provider, price.offers, price.fetched_at)
+        found.setdefault(price.manufacturer_part_id, []).append(answer)
+    return found
+
+
 def forget(manufacturer):
     """Delete the kept prices of its MPNs, because its known names changed."""
     CachedPrice.objects.filter(manufacturer_part__manufacturer=manufacturer).delete()
