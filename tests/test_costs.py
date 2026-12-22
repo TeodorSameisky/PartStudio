@@ -1,7 +1,10 @@
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+import requests
+from django.core.cache import cache as django_cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
@@ -10,9 +13,9 @@ from django.utils import timezone
 
 from accounts.models import Role
 from audit.models import AuditEvent
-from costs import services
+from costs import rates, services
 from costs.calculate import DISTRIBUTOR, calculate, lines_of, money
-from costs.models import Purchase, Quote, QuotePrice
+from costs.models import ExchangeRate, Purchase, Quote, QuotePrice
 from costs.paid import compare_purchases
 from costs.price_file import NotAPrice, read_breaks, read_price
 from parts.models import Category
@@ -159,7 +162,7 @@ def test_privileges(ada, ben, items, board):
     with pytest.raises(PermissionDenied):
         price_list(ben, "KPN,Price\n1102-001,1\n")
     with pytest.raises(PermissionDenied):
-        services.set_rate(ben, "USD", Decimal(1))
+        rates.refresh(ben)
     assert services.offers_for(ben, items[0]) is None
     granted = Role.objects.filter(granted__privilege="cost.view").values_list("name", flat=True)
     assert "Viewer" not in granted and "Engineer" in granted
@@ -266,13 +269,71 @@ def test_newer_offer_replaces_and_expired_is_the_last_resort(ada, items, board):
     assert first.best.price == Decimal("0.01")
 
 
+@pytest.fixture
+def bank(settings, monkeypatch):
+    """Stands in for the Frankfurter API. `bank.rows` is its answer, or an error."""
+    settings.EXCHANGE_RATES_URL = "https://rates.example"
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    django_cache.clear()
+
+    class Bank:
+        rows = [{"date": "2026-12-21", "base": "EUR", "quote": "USD", "rate": 1.1}]
+        asked = []
+
+        def get(self, url, *, params, **options):
+            self.asked = [*self.asked, (url, params)]
+            answer = requests.Response()
+            answer.status_code = 200 if self.rows is not None else 503
+            answer._content = json.dumps(self.rows).encode()
+            return answer
+
+    found = Bank()
+    monkeypatch.setattr(rates.requests, "get", found.get)
+    return found
+
+
 def test_exchange_rates(ada, items, board):
     offer(ada, items[0], "1: 1.10", currency="USD")
     found = cost(board, 1)
     assert found.total.missing == 2 and found.no_rate == ["USD"]
-    services.set_rate(ada, "USD", Decimal("1.1"))
+    ExchangeRate.objects.create(
+        currency="USD", rate=Decimal("1.1"), published_on=date(2026, 12, 21)
+    )
     found = cost(board, 1)
     assert found.total.total == 2 and not found.no_rate
+
+
+def test_exchange_rates_are_fetched_once(ada, items, board, bank):
+    offer(ada, items[0], "1: 1.10", currency="USD")
+    assert cost(board, 1).total.total == 2
+    assert cost(board, 1).total.total == 2
+    [(url, sent)] = bank.asked
+    assert url == "https://rates.example/v2/rates"
+    assert sent == {"providers": "ecb", "base": "EUR", "quotes": "USD,GBP,CHF,CNY,JPY"}
+    assert ExchangeRate.objects.get().published_on == date(2026, 12, 21)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        None,
+        [],
+        {"message": "not found"},
+        [{"date": "2026-12-22", "base": "USD", "quote": "USD", "rate": 1}],
+        [{"date": "2026-12-22", "base": "EUR", "quote": "USD", "rate": 0}],
+        [{"date": "2026-12-22", "base": "EUR", "quote": "USD", "rate": float("nan")}],
+        [{"date": "soon", "base": "EUR", "quote": "USD", "rate": 1}],
+    ],
+)
+def test_a_bad_answer_keeps_the_last_rates(ada, bank, rows):
+    rates.refresh(ada)
+    bank.rows = rows
+    django_cache.clear()
+    assert rates.exchange_rates()["USD"] == Decimal("1.1")
+    rates.exchange_rates()
+    assert len(bank.asked) == 2  # does not ask again right after an error
+    with pytest.raises(rates.RatesError):
+        rates.refresh(ada)
 
 
 def test_product_buys_shared_parts_together(ada, items, board):
@@ -383,13 +444,17 @@ def test_newest_offers_are_listed_first(client, ada, items):
     assert shown.index("Newest") < shown.index("Middle") < shown.index("Oldest")
 
 
-def test_rates_page(client, ada):
+def test_rates_page(client, ada, ben, bank):
     client.force_login(ada)
     url = reverse("rates")
-    client.post(url, {"currency": "USD", "rate": "1.1"})
-    assert 'value="1.1"' in client.get(url).content.decode()
-    assert client.post(url, {"currency": "USD", "rate": "0"}).status_code == 200
-    assert client.post(url, {"currency": "EUR", "rate": "1"}).status_code == 404
+    shown = client.get(url).content.decode()
+    assert "1.1" in shown and "2026-12-21" in shown and "No rate" in shown
+    bank.rows = None
+    assert "cannot be reached" in client.post(url, follow=True).content.decode()
+    ExchangeRate.objects.update(published_on=date(2026, 1, 1))
+    assert "Not updated for over a week" in client.get(url).content.decode()
+    client.force_login(ben)
+    assert client.post(url).status_code == 403
 
 
 def test_prices_are_hidden_without_the_privilege(client, ben, ada, items, board):

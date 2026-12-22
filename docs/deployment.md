@@ -76,7 +76,7 @@ Set `MCP_ENABLED` to `true` to let users connect AI clients through MCP. Everyth
 1. Under *Administration > AI clients*, choose what clients may see at most. Prices are off at the start.
 2. Each user opens *Your account > Connect an AI client* and adds the address shown there to their client.
 
-A client on the user's computer, such as Claude Code, must be able to open PartStudio from there. Clients that run in the cloud, such as connectors on claude.ai, need an address that is reachable from the internet. PartStudio itself needs outgoing `https` to read the public description of a client.
+A client on the user's computer, such as Claude Code, must be able to open PartStudio from there. Clients that run in the cloud, such as connectors on claude.ai, need an address that is reachable from the internet. PartStudio itself needs outgoing `https` to read the public description of a client. It also needs it for exchange rates from `api.frankfurter.dev`; set `EXCHANGE_RATES_URL` to your own copy of that service, or to `off`.
 
 ### Expired prices
 

@@ -1,20 +1,23 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.privileges import Privilege
 from accounts.views import needs
 from costs import services
 from costs.calculate import SOURCES, calculate, lines_of
-from costs.forms import OfferForm, PriceListForm, PurchaseForm, RateForm
-from costs.models import Currency, ExchangeRate, Purchase, Quote
+from costs.forms import OfferForm, PriceListForm, PurchaseForm
+from costs.models import ExchangeRate, Purchase, Quote
 from costs.paid import compare_purchases, last_purchases
+from costs.rates import RatesError, exchange_rates, refresh, wanted
 from parts.models import Part
 from parts.views import fill
 from products.models import PcbRevision, Product
@@ -209,22 +212,18 @@ def product_cost(request, pk):
 
 @needs(Privilege.PRICE_MANAGE)
 def rates(request):
-    base = settings.COST_CURRENCY
-    others = [code for code in Currency.values if code != base]
-    changed = request.POST.get("currency") if request.method == "POST" else None
-    if request.method == "POST" and changed not in others:
-        raise Http404
+    if request.method == "POST":
+        try:
+            refresh(request.user)
+            messages.success(request, "The exchange rates are up to date.")
+        except RatesError as error:
+            messages.error(request, str(error))
+        return redirect("rates")
+    exchange_rates()  # updates them if it is time
     known = ExchangeRate.objects.in_bulk()
+    week_ago = timezone.localdate() - timedelta(days=7)
     rows = []
-    for code in others:
+    for code in wanted():
         rate = known.get(code)
-        initial = {"rate": rate.rate.normalize() if rate else None}
-        data = request.POST if code == changed else None
-        form = RateForm(data, initial=initial, auto_id=f"{code}_%s")
-        if data and fill(
-            request, form, lambda data, code=code: services.set_rate(request.user, code, **data)
-        ):
-            messages.success(request, f"The rate for {code} was saved.")
-            return redirect("rates")
-        rows.append((code, rate, form))
-    return render(request, "costs/rates.html", {"rows": rows, "base": base})
+        rows.append((code, rate, rate is not None and rate.published_on < week_ago))
+    return render(request, "costs/rates.html", {"rows": rows, "base": settings.COST_CURRENCY})

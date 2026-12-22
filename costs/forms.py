@@ -59,7 +59,3 @@ class PurchaseForm(forms.ModelForm):
             "supplier": forms.TextInput(attrs={"list": "suppliers"}),
             "ordered_on": forms.DateInput(**DATE),
         }
-
-
-class RateForm(forms.Form):
-    rate = forms.DecimalField(min_value=0.000001, max_digits=14, decimal_places=6)

@@ -7,7 +7,7 @@ from django.utils import timezone
 from accounts.privileges import Privilege
 from accounts.services import require
 from audit.models import record
-from costs.models import ExchangeRate, Purchase, Quote, QuotePrice
+from costs.models import Purchase, Quote, QuotePrice
 from costs.price_file import NotAPrice, read_breaks, read_price_list
 from files.services import store
 from parts.models import Part
@@ -135,21 +135,6 @@ def remove_quote(actor, quote, *, reason):
         quote.removed_at = timezone.now()
         quote.save(update_fields=["removed_at"])
         record(actor, "quote.removed", quote, before=_state(quote), reason=reason)
-
-
-@transaction.atomic
-def set_rate(actor, currency, rate):
-    require(actor, Privilege.PRICE_MANAGE)
-    known = ExchangeRate.objects.select_for_update().filter(pk=currency).first()
-    before = {"rate": str(known.rate.normalize())} if known else None
-    entry = known or ExchangeRate(currency=currency)
-    entry.rate = rate
-    entry.full_clean()
-    entry.save()
-    after = {"rate": str(rate.normalize())}
-    if before != after:
-        record(actor, "rate.changed", entry, before=before, after=after)
-    return entry
 
 
 def offers_for(user, target):

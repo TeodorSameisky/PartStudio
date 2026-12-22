@@ -113,13 +113,17 @@ class ExchangeRate(models.Model):
     rate = models.DecimalField(
         max_digits=14, decimal_places=6, validators=[MinValueValidator(Decimal("0.000001"))]
     )
-    set_on = models.DateField(auto_now=True)
+    published_on = models.DateField()
 
     class Meta:
         ordering = ["currency"]
 
     def __str__(self):
         return self.currency
+
+    @property
+    def shown(self):
+        return format(self.rate.normalize(), "f")
 
 
 class Purchase(models.Model):

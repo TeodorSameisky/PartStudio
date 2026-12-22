@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 19, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 20, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -131,7 +131,7 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
 | `approved_source` | KPN to MPN, approval, restriction |
-| `quote`, `quote_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; rates set by an administrator |
+| `quote`, `quote_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; exchange rates of the European Central Bank |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
 | `product`, `tag` | product name, any number of tags |
 | `pcb` | name, repository address; can be used by several products |
@@ -238,6 +238,7 @@ Prices come from three places, and each is kept where it belongs:
 - The price really paid to the EMS for assembled boards is stored per released PCB revision, with order date and quantity. The cost page shows it beside the calculated parts cost. The difference covers the bare PCB, assembly, testing and margin.
 - The same part on several PCBs of a product is bought together.
 - The cost is calculated each time and not stored, because distributor prices may not be.
+- **Exchange rates** come from the European Central Bank through the [Frankfurter API](https://frankfurter.dev/), so nobody enters them. PartStudio asks at most every six hours, when a cost is calculated, and sends only currency codes. If the service cannot be reached, the last rates stay in use with their date shown. `EXCHANGE_RATES_URL` can point to your own copy or turn this off.
 - Prices are confidential: `cost.view` shows them, `cost.edit` enters them. The audit log names an offer but not its prices.
 
 ### 4.11 BOM health

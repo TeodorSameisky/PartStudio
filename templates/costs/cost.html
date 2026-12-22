@@ -17,7 +17,7 @@
 </table></div>
 {% if cost.total.missing %}<p><span class="state wait">The real cost is higher, because {{ cost.total.missing }} line{{ cost.total.missing|pluralize:" has,s have" }} no price.</span></p>{% endif %}
 {% if cost.expired %}<p><span class="state wait">{{ cost.expired }} line{{ cost.expired|pluralize:" uses,s use" }} an expired offer.</span></p>{% endif %}
-{% if cost.no_rate %}<p><span class="state wait">Prices in {{ cost.no_rate|join:", " }} are left out, because there is no exchange rate.{% if "price.manage" in user.privileges %} <a href="{% url 'rates' %}">Set it</a>{% endif %}</span></p>{% endif %}
+{% if cost.no_rate %}<p><span class="state wait">Prices in {{ cost.no_rate|join:", " }} are left out, because there is no exchange rate.{% if "price.manage" in user.privileges %} <a href="{% url 'rates' %}">Exchange rates</a>{% endif %}</span></p>{% endif %}
 <p class="muted">Only parts. Bare PCBs, assembly and testing are not included. If a supplier's minimum or next price step is cheaper overall, the larger quantity counts.</p>
 
 {% if boards %}{% include "costs/_paid_product.html" %}{% elif boards is None %}{% include "costs/_paid.html" %}{% endif %}

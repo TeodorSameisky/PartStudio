@@ -10,7 +10,8 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.db.models import Q
 
-from costs.models import ExchangeRate, Quote, QuotePrice
+from costs.models import Quote, QuotePrice
+from costs.rates import exchange_rates
 from parts.models import Part
 from parts.search import find_parts
 from prices.models import CachedPrice
@@ -177,12 +178,6 @@ def calculate(lines, units, *, sources=tuple(SOURCES), other_units=()):
     # Lines without a price first, then the most expensive.
     lines = sorted(lines, key=lambda line: (bool(line.best), -line.best.total if line.best else 0))
     return Cost(units, lines, totals, settings.COST_CURRENCY, sorted(no_rate), sources)
-
-
-def exchange_rates():
-    rates = {rate.currency: rate.rate for rate in ExchangeRate.objects.all()}
-    rates[settings.COST_CURRENCY] = Decimal(1)
-    return rates
 
 
 def _add_offers(lines):

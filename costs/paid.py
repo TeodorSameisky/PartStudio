@@ -2,7 +2,8 @@
 
 from decimal import Decimal
 
-from costs.calculate import exchange_rates, money
+from costs.calculate import money
+from costs.rates import exchange_rates
 
 
 def compare_purchases(revision, cost):

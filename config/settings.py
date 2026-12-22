@@ -218,6 +218,11 @@ ALLOW_SELF_APPROVAL = env.flag("ALLOW_SELF_APPROVAL")
 # BOM costs are shown in this currency.
 COST_CURRENCY = env.text("COST_CURRENCY", "EUR")
 
+# The public Frankfurter service or your own copy of it. "off" never asks for rates.
+EXCHANGE_RATES_URL = env.text("EXCHANGE_RATES_URL", "https://api.frankfurter.dev")
+if EXCHANGE_RATES_URL == "off":
+    EXCHANGE_RATES_URL = ""
+
 # --- Files ----------------------------------------------------------------
 
 STORAGE_BACKEND = env.text("STORAGE_BACKEND", "s3")

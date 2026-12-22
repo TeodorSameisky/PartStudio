@@ -66,6 +66,7 @@ LABELS = {
     "quote.removed": "Offer removed",
     "purchase.added": "PCBA purchase stored",
     "purchase.removed": "PCBA purchase removed",
+    # Rates were set by hand before they came from a service.
     "rate.changed": "Exchange rate changed",
     "connection.created": "AI client connected",
     "connection.changed": "AI client connection changed",

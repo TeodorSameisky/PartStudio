@@ -7,6 +7,7 @@ os.environ.update(
     STORAGE_BACKEND="folder",
     OIDC_ISSUER_URL="",
     MCP_ENABLED="true",
+    EXCHANGE_RATES_URL="off",
 )
 os.environ.setdefault("DATABASE_URL", "postgres://postgres:test@localhost:55432/postgres")
 
