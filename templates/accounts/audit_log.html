@@ -2,13 +2,18 @@
 {% block title %}Audit log{% endblock %}
 {% block content %}
 <h1>Audit log</h1>
+<form class="search">
+  <input type="search" name="q" value="{{ query }}" aria-label="Search the audit log" placeholder="Item, action, change or reason">
+  <select name="user" aria-label="User"><option value="">All users</option>{% for value, name in people %}<option value="{{ value }}"{% if value == user_filter %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  <button class="quiet">Search</button>
+</form>
 <div class="table"><table>
   <thead><tr><th>Time (UTC)</th><th>By</th><th>Action</th><th>Item</th><th>Change</th><th>Reason</th></tr></thead>
   <tbody>
   {% for event in page %}
-  <tr><td class="kpn">{{ event.at|date:"Y-m-d H:i:s" }}</td><td>{{ event.actor_label }}</td><td>{{ event.label }}</td><td>{{ event.entity_label }}</td>
+  <tr><td class="kpn">{{ event.at|date:"Y-m-d H:i:s" }}</td><td class="by">{{ event.actor_label }}</td><td>{{ event.label }}</td><td>{{ event.entity_label }}</td>
     <td>{% for name, before, after in event.changes %}<p class="changes"><span class="muted">{{ name }}</span> {% if before %}<del>{{ before }}</del> {% endif %}{% if after %}<ins>{{ after }}</ins>{% endif %}</p>{% endfor %}</td><td>{{ event.reason }}</td></tr>
-  {% empty %}<tr><td colspan="6">Nothing has been recorded yet.</td></tr>
+  {% empty %}<tr><td colspan="6">{% if query or user_filter %}No entries match.{% else %}Nothing has been recorded yet.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

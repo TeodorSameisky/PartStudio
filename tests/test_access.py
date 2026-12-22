@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from accounts import services
 from accounts.models import Role, User
-from audit.models import AuditEvent
+from audit.models import AuditEvent, record
 
 PAGES = ["user_list", "role_list", "role_new", "group_mappings", "audit_log"]
 
@@ -117,6 +117,30 @@ def test_not_ready_while_migrations_are_pending(client, db, monkeypatch):
     plan = "django.db.migrations.executor.MigrationExecutor.migration_plan"
     monkeypatch.setattr(plan, lambda *args: ["pending"])
     assert client.get("/readyz").status_code == 503
+
+
+def test_audit_log_filters(client, make_user):
+    ada, ben = make_user("ada", "audit.view"), make_user("ben")
+    record(ada, "role.changed", ada, before={"color": "red", "size": "M"}, after={"size": "XXL"})
+    record(ben, "user.changed", ben, before={"kept": "same"}, after={"kept": "same"}, reason="50%")
+    record(None, "user.groups_synced", ben, after={"unit_name": "kΩ"})
+    client.force_login(ada)
+
+    def found(**query):
+        page = client.get(reverse("audit_log"), query)
+        return [event.action for event in page.context["page"]]
+
+    assert found() == ["user.groups_synced", "user.changed", "role.changed"]
+    assert found(user=str(ben.pk)) == ["user.changed"]
+    assert found(user="system") == ["user.groups_synced"]
+    assert len(found(user="nonsense")) == 3
+    # Words may stand in different places: the action, the change and the reason.
+    assert found(q="ROLE xxl") == ["role.changed"]
+    assert found(q="unit kω") == ["user.groups_synced"]
+    assert found(q="50%") == ["user.changed"]
+    assert found(q="red", user=str(ben.pk)) == []
+    assert found(q="same") == []  # it did not change, so the page does not show it
+    assert "No entries match" in client.get(reverse("audit_log"), {"q": "zz"}).content.decode()
 
 
 def test_audit_log_shows_only_what_changed(client, make_user):

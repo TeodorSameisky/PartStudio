@@ -96,6 +96,7 @@ th, td { text-align: left; vertical-align: baseline; padding: .6rem 1.25rem .6re
 th:last-child, td:last-child { padding-right: 0; }
 th { font-weight: 400; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 td { overflow-wrap: anywhere; }
+td.by { overflow-wrap: break-word; }
 td:first-child { font-weight: 550; }
 td.mpn { min-width: 11rem; }
 td:first-child .sub, td[colspan] { font-weight: 400; }

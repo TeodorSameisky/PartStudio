@@ -15,7 +15,7 @@ from accounts import services
 from accounts.forms import GroupMappingForm, RoleForm, UserForm
 from accounts.models import GroupMapping, Role, User, UserRole
 from accounts.privileges import Privilege, by_area
-from audit.models import AuditEvent
+from audit.search import find_events, people
 
 logger = logging.getLogger(__name__)
 
@@ -149,5 +149,11 @@ def group_mapping_delete(request, pk):
 
 @needs(Privilege.AUDIT_VIEW)
 def audit_log(request):
-    page = Paginator(AuditEvent.objects.all(), 50).get_page(request.GET.get("page"))
-    return render(request, "accounts/audit_log.html", {"page": page})
+    names = people()
+    query = request.GET.get("q", "").strip()
+    user = request.GET.get("user", "")
+    if user not in dict(names):
+        user = ""
+    page = Paginator(find_events(query=query, user=user), 50).get_page(request.GET.get("page"))
+    context = {"page": page, "query": query, "user_filter": user, "people": names}
+    return render(request, "accounts/audit_log.html", context)
