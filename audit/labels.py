@@ -26,6 +26,7 @@ LABELS = {
     "mpn.status": "MPN status checked",
     "manufacturer.created": "Manufacturer created",
     "manufacturer.changed": "Manufacturer changed",
+    "manufacturer.merged": "Manufacturers merged",
     "category.created": "Category created",
     "category.changed": "Category changed",
     "parameter.created": "Parameter created",

@@ -21,6 +21,8 @@ def part_history(part):
 
 def mpn_history(item):
     """The MPN, its use for parts, and changes to its manufacturer since it exists."""
-    maker = about([item.manufacturer]) & Q(action="manufacturer.changed", at__gte=item.created_at)
+    maker = about([item.manufacturer]) & Q(
+        action__in=["manufacturer.changed", "manufacturer.merged"], at__gte=item.created_at
+    )
     wanted = about([item]) | about(list(item.uses.all())) | maker
     return AuditEvent.objects.filter(wanted).order_by("-at")

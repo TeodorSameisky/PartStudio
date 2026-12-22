@@ -24,6 +24,7 @@ from sources.models import (
     StatusRecord,
     match_key,
 )
+from sources.names import looks_alike, maker_key
 
 State = ApprovedSource.State
 Approval = ManufacturerPart.State
@@ -31,7 +32,9 @@ CHECK_AFTER = timedelta(days=365)
 
 
 class NeedsConfirmation(ValidationError):
-    """Probably a mistake, but the user may insist."""
+    """Probably a mistake, but the user may insist. `similar` are manufacturers to use instead."""
+
+    similar = ()
 
 
 def _need_reason(reason):
@@ -43,12 +46,21 @@ def _need_reason(reason):
 
 
 def find_manufacturer(name):
-    found = ManufacturerName.objects.filter(key=match_key(name)).select_related("manufacturer")
+    found = ManufacturerName.objects.filter(key=maker_key(name)).select_related("manufacturer")
     return found[0].manufacturer if found else None
 
 
+def similar_manufacturers(name, *, besides=None):
+    """Manufacturers that probably are the same company, for a person to decide."""
+    names = ManufacturerName.objects.select_related("manufacturer")
+    if besides:
+        names = names.exclude(manufacturer=besides)
+    found = {n.manufacturer.pk: n.manufacturer for n in names if looks_alike(n.name, name)}
+    return sorted(found.values(), key=lambda maker: maker.name.casefold())
+
+
 def _add_name(manufacturer, name):
-    key = match_key(name)
+    key = maker_key(name)
     if not key:
         raise ValidationError("A manufacturer's name needs letters or digits.")
     known = ManufacturerName.objects.filter(key=key).select_related("manufacturer").first()
@@ -70,8 +82,8 @@ def _create_manufacturer(actor, name):
 
 
 @transaction.atomic
-def update_manufacturer(actor, manufacturer, *, name, reason, other_name=""):
-    """Rename it or add another spelling. Earlier names keep working."""
+def update_manufacturer(actor, manufacturer, *, name, reason, other_name="", remove=None):
+    """Rename it, or add or remove a spelling. Earlier names keep working."""
     require(actor, Privilege.SOURCE_DRAFT)
     _need_reason(reason)
     manufacturer = Manufacturer.objects.select_for_update().get(pk=manufacturer.pk)
@@ -80,6 +92,12 @@ def update_manufacturer(actor, manufacturer, *, name, reason, other_name=""):
     _add_name(manufacturer, name)
     if other_name:
         _add_name(manufacturer, other_name)
+    if remove:
+        spelling = manufacturer.names.filter(pk=remove).first()
+        if spelling and spelling.key == maker_key(name):
+            raise ValidationError("The name of the manufacturer cannot be removed.")
+        if spelling:
+            spelling.delete()
     manufacturer.full_clean()
     manufacturer.save()
     after = _names(manufacturer)
@@ -92,6 +110,45 @@ def update_manufacturer(actor, manufacturer, *, name, reason, other_name=""):
             after=after,
             reason=reason,
         )
+    return manufacturer
+
+
+@transaction.atomic
+def merge_manufacturers(actor, manufacturer, other, *, reason):
+    """Move all MPNs and spellings of `other` to this manufacturer. `other` disappears."""
+    require(actor, Privilege.SOURCE_APPROVE)  # approved MPNs change their manufacturer
+    _need_reason(reason)
+    if manufacturer.pk == other.pk:
+        raise ValidationError("Choose another manufacturer.")
+    locked = Manufacturer.objects.select_for_update().order_by("pk")
+    both = locked.in_bulk([manufacturer.pk, other.pk])
+    if len(both) != 2:
+        raise ValidationError("One of the manufacturers no longer exists.")
+    manufacturer, other = both[manufacturer.pk], both[other.pk]
+    ours = set(manufacturer.parts.values_list("key", flat=True))
+    twice = sorted(mpn for mpn, key in other.parts.values_list("mpn", "key") if key in ours)
+    if twice:
+        raise ValidationError(f"Both have the MPN {', '.join(twice[:5])}. Correct that first.")
+    before = _names(manufacturer)
+    moved = list(other.parts.values_list("mpn", flat=True))
+    ManufacturerPart.objects.filter(manufacturer=other).update(manufacturer=manufacturer)
+    other.names.update(manufacturer=manufacturer)
+    name = other.name
+    other.delete()
+    # A name that was stored before company forms were ignored gets its new key now.
+    for entry in manufacturer.names.all():
+        key = maker_key(entry.name)
+        if entry.key != key and not ManufacturerName.objects.filter(key=key).exists():
+            entry.key = key
+            entry.save(update_fields=["key"])
+    record(
+        actor,
+        "manufacturer.merged",
+        manufacturer,
+        before={**before, "merged": ""},
+        after={**_names(manufacturer), "merged": f"{name}: {', '.join(moved) or 'no MPNs'}"},
+        reason=reason,
+    )
     return manufacturer
 
 
@@ -121,16 +178,24 @@ def _identify(actor, item, manufacturer_name, mpn, confirmed):
     if not key:
         raise ValidationError("The MPN needs letters or digits.")
     manufacturer = find_manufacturer(manufacturer_name)
-    doubts = []
+    doubts, similar = [], []
     if manufacturer is None:
-        doubts.append(f"“{manufacturer_name}” is a new manufacturer. Check the spelling.")
+        similar = similar_manufacturers(manufacturer_name)
+        hint = (
+            f"It looks like {', '.join(str(maker) for maker in similar)}."
+            if similar
+            else "Check the spelling."
+        )
+        doubts.append(f"“{manufacturer_name}” is a new manufacturer. {hint}")
     same = ManufacturerPart.objects.filter(key=key).exclude(pk=item.pk)
     for other in same.select_related("manufacturer"):
         if other.manufacturer == manufacturer and other.mpn == mpn:
             raise ValidationError(f"{other} already exists.")
         doubts.append(f"{other} already exists and looks similar.")
     if doubts and not confirmed:
-        raise NeedsConfirmation(doubts)
+        error = NeedsConfirmation(doubts)
+        error.similar = similar
+        raise error
     item.manufacturer = manufacturer or _create_manufacturer(actor, manufacturer_name.strip())
     item.mpn, item.key = mpn, key
 
@@ -489,7 +554,9 @@ def suggest_mpns(part, text):
     for word in words:
         wanted = Q(description__icontains=word)
         if key := match_key(word):
-            makers = ManufacturerName.objects.filter(key__contains=key).values("manufacturer")
+            makers = ManufacturerName.objects.filter(key__contains=maker_key(word)).values(
+                "manufacturer"
+            )
             wanted |= Q(key__contains=key) | Q(manufacturer__in=makers)
         found = found.filter(wanted)
     first = Case(When(key__startswith=match_key(text), then=0), default=1)

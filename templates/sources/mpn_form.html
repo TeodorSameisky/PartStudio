@@ -8,8 +8,9 @@
   {{ form.non_field_errors }}
   {% if doubts %}
   <div class="message error" role="alert">
-    {% for doubt in doubts %}<p class="flush">{{ doubt }}</p>{% endfor %}
-    <label class="check"><input type="checkbox" name="confirm"> This is correct, save it anyway</label>
+    {% for doubt in doubts %}{% for text in doubt.texts %}<p class="flush">{{ text }}</p>{% endfor %}
+    {% for maker in doubt.similar %}<label class="check"><input type="radio" name="confirm" value="use:{{ maker.name }}"> Use {{ maker }}</label>{% endfor %}
+    <label class="check"><input type="{% if doubt.similar %}radio{% else %}checkbox{% endif %}" name="confirm" value="on"> {% if doubt.similar %}Create “{{ form.manufacturer.value }}” as a new manufacturer{% else %}This is correct, save it anyway{% endif %}</label>{% endfor %}
   </div>
   {% endif %}
   {% for field in form %}{% include "parts/_field.html" %}{% endfor %}

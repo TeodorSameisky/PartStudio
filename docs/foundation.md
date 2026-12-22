@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 22, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 23, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -160,6 +160,9 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 
 - Status values: unknown, preliminary, active, not recommended for new designs, last time buy, obsolete. People set them by hand, with a source. A change counts at once and creates no part revision.
 - An MPN is approved on its own first. Then it can be proposed for a KPN, which someone else approves (section 4.9).
+- Each manufacturer exists once, with every spelling that means it. Capitals, accents, punctuation and company forms such as Inc. or GmbH make no difference. If a new name only looks similar, for example Vishay Dale or TI, PartStudio offers the known manufacturer and a person decides.
+- Duplicates can be merged by someone who approves MPNs, with a reason. Their MPNs and spellings move. If both have the same MPN, the merge is refused.
+- A distributor's other name for a manufacturer can be saved as a spelling from the MPN page.
 - The Sourcing page lists parts with a discontinued MPN. Parts with no active approved MPN left come first.
 - A status check is due after a year.
 - RoHS is one of: unknown, compliant, compliant with exemption, not compliant. People set it by hand, with a reason, and it shows on every KPN using the MPN.

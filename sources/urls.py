@@ -7,6 +7,7 @@ urlpatterns = [
     path("mpns/new/", views.mpn_new, name="mpn_new"),
     path("mpns/<uuid:pk>/", views.mpn_detail, name="mpn_detail"),
     path("mpns/<uuid:pk>/edit/", views.mpn_edit, name="mpn_edit"),
+    path("mpns/<uuid:pk>/same-manufacturer/", views.manufacturer_same, name="manufacturer_same"),
     path("mpns/<uuid:pk>/prices/", views.mpn_prices, name="mpn_prices"),
     path("mpns/<uuid:pk>/history/", views.mpn_history_page, name="mpn_history"),
     path("parts/<str:kpn>/history/", views.part_history_page, name="part_history"),

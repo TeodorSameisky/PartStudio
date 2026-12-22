@@ -2,10 +2,25 @@
 {% block title %}{{ item }}{% endblock %}
 {% block content %}
 <h1>{{ item }}</h1>
-<p>Known spellings: {{ item.names.all|join:", " }}</p>
+{% if similar %}<p><span class="state wait">Looks like {{ similar|join:", " }}. {% if "source.approve" in user.privileges %}Merge them below if it is the same company.{% else %}Someone who approves MPNs can merge them.{% endif %}</span></p>{% endif %}
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% for field in form %}{% include "parts/_field.html" %}{% endfor %}
   <div class="actions"><button>Save manufacturer</button><a href="{% url 'manufacturer_list' %}">Cancel</a></div>
+  <h2>Known spellings</h2>
+  <p class="muted">Capitals, accents and company forms such as Inc. or GmbH make no difference. To remove a spelling, enter a reason above first.</p>
+  <div class="table"><table>
+    <thead><tr><th>Spelling</th><th></th></tr></thead>
+    <tbody>{% for spelling in item.names.all %}<tr><td>{{ spelling }}</td><td>{% if spelling.name != item.name %}<button class="icon bare" name="remove" value="{{ spelling.name }}" title="Remove {{ spelling }}" aria-label="Remove {{ spelling }}">{% include "_bin.html" %}</button>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
 </form>
+{% if others and "source.approve" in user.privileges %}
+<h2>Merge a duplicate</h2>
+<p class="muted">Its MPNs and spellings move to {{ item }}. This cannot be undone.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="task" value="merge">
+  {{ merge_form.non_field_errors }}
+  {% for field in merge_form %}{% include "parts/_field.html" %}{% endfor %}
+  <div class="actions"><button>Merge into {{ item }}</button></div>
+</form>
+{% endif %}
 {% endblock %}

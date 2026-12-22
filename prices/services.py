@@ -82,6 +82,11 @@ def get_prices(actor, item, *, ask=""):
     return [answers.get(provider.pk) or Answer(provider) for provider in providers]
 
 
+def forget(manufacturer):
+    """Delete the kept prices of its MPNs, because its known names changed."""
+    CachedPrice.objects.filter(manufacturer_part__manufacturer=manufacturer).delete()
+
+
 def check(actor, provider):
     """Ask for a very common part. Returns an error message, empty if the provider answers."""
     require(actor, Privilege.PRICE_MANAGE)

@@ -13,6 +13,7 @@ from files.services import store
 from parts.models import Part
 from products.bom_file import BomProblems
 from sources.models import ManufacturerName, ManufacturerPart, match_key
+from sources.names import maker_key
 
 LARGEST_LIST = 10 * 1024 * 1024
 KEPT_SKIPPED = 500
@@ -102,7 +103,7 @@ def _match(rows):
         if row.mpn:
             found = items.get(match_key(row.mpn), [])
             if row.manufacturer:
-                maker = makers.get(match_key(row.manufacturer))
+                maker = makers.get(maker_key(row.manufacturer))
                 found = [item for item in found if item.manufacturer_id == maker]
             exact = [item for item in found if item.mpn == row.mpn]
             found = exact or found

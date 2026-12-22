@@ -22,6 +22,7 @@ import requests
 from django.conf import settings
 
 from sources.models import match_key
+from sources.names import maker_key
 
 TIMEOUT = 10
 
@@ -194,15 +195,15 @@ def _same_part(item, products, mpn, maker):
     """
     found = [(product, maker(product) or "") for product in products if mpn(product)]
     found = [pair for pair in found if match_key(mpn(pair[0])) == match_key(item.mpn)]
-    names = {match_key(name) for name in item.names}
+    names = {maker_key(name) for name in item.names}
     ours = [
         (product, "")
         for product, name in found
-        if any(_same_maker(match_key(name), known) for known in names)
+        if any(_same_maker(maker_key(name), known) for known in names)
     ]
     if ours:
         return ours
-    others = {match_key(name): name for _, name in found}
+    others = {maker_key(name): name for _, name in found}
     if len(others) > 1:
         raise PriceError(
             f"Several manufacturers use this number: {', '.join(sorted(others.values()))}. "

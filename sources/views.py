@@ -14,14 +14,15 @@ from audit.history import history_page
 from costs.services import offers_for
 from parts.models import Part
 from parts.views import fill, read_version, send_choices
-from prices.services import get_prices, turned_off
+from prices.services import forget, get_prices, turned_off
 from reviews import services as reviews
 from reviews.services import KINDS, pending, with_comments
 from reviews.views import chosen_person
 from sources import services
-from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
+from sources.forms import ManufacturerForm, MergeForm, MpnForm, StatusForm, UseForm
 from sources.history import mpn_history, part_history
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Rohs, Status, match_key
+from sources.names import looks_alike
 
 State = ApprovedSource.State
 
@@ -60,13 +61,25 @@ def mpn_list(request):
     return render(request, "sources/mpn_list.html", context)
 
 
+def _mpn_data(request):
+    """What was sent. The user can take a known manufacturer instead of the typed name."""
+    if request.method != "POST":
+        return None
+    chosen = request.POST.get("confirm", "")
+    if not chosen.startswith("use:"):
+        return request.POST
+    data = request.POST.copy()
+    data["manufacturer"] = chosen.removeprefix("use:")
+    return data
+
+
 def _save_mpn(request, form, action):
     """Save, or return the doubts the user has to confirm."""
     doubts = []
 
     @transaction.atomic
     def save(data):
-        item = action({**data, "confirmed": "confirm" in request.POST})
+        item = action({**data, "confirmed": request.POST.get("confirm") == "on"})
         if "send" in request.POST:
             item = reviews.send(request.user, item, item.version, to=chosen_person(request))
         return item
@@ -75,7 +88,7 @@ def _save_mpn(request, form, action):
         try:
             return save(data)
         except services.NeedsConfirmation as error:
-            doubts.extend(error.messages)
+            doubts.append({"texts": error.messages, "similar": error.similar})
             return None
 
     return fill(request, form, run), doubts
@@ -83,7 +96,7 @@ def _save_mpn(request, form, action):
 
 @needs(Privilege.SOURCE_DRAFT)
 def mpn_new(request):
-    form = MpnForm(request.POST or None)
+    form = MpnForm(_mpn_data(request))
     item, doubts = _save_mpn(request, form, lambda data: services.create_mpn(request.user, **data))
     if item:
         result = "sent for approval" if "send" in request.POST else "saved as a draft"
@@ -109,7 +122,7 @@ def mpn_edit(request, pk):
     label = str(item)
     version = read_version(request) if request.method == "POST" else item.version
     form = MpnForm(
-        request.POST or None, instance=item, initial={"manufacturer": item.manufacturer.name}
+        _mpn_data(request), instance=item, initial={"manufacturer": item.manufacturer.name}
     )
     saved, doubts = _save_mpn(
         request, form, lambda data: services.update_mpn(request.user, item, version, **data)
@@ -286,14 +299,73 @@ def manufacturer_list(request):
         .order_by("name")
     )
     page = Paginator(items, 50).get_page(request.GET.get("page"))
+    names = [(maker, name.name) for maker in items for name in maker.names.all()]
+    for item in page:
+        item.similar = sorted(
+            {
+                maker.name
+                for maker, name in names
+                if maker != item and any(looks_alike(name, own.name) for own in item.names.all())
+            }
+        )
     return render(request, "sources/manufacturer_list.html", {"page": page})
 
 
 @needs(Privilege.SOURCE_DRAFT)
 def manufacturer_edit(request, pk):
     item = get_object_or_404(Manufacturer, pk=pk)
-    form = ManufacturerForm(request.POST or None, initial={"name": item.name})
-    if fill(request, form, lambda data: services.update_manufacturer(request.user, item, **data)):
-        messages.success(request, "The manufacturer was saved.")
+    similar = services.similar_manufacturers(item.name, besides=item)
+    merging = request.method == "POST" and request.POST.get("task") == "merge"
+    form = ManufacturerForm(
+        request.POST if request.method == "POST" and not merging else None,
+        initial={"name": item.name},
+    )
+    merge_form = MergeForm(
+        request.POST if merging else None, manufacturer=item, similar=similar, prefix="merge"
+    )
+
+    def save(data):
+        remove = item.names.filter(name=request.POST.get("remove", "")).first()
+        return services.update_manufacturer(request.user, item, remove=remove and remove.pk, **data)
+
+    def merge(data):
+        return services.merge_manufacturers(
+            request.user, item, data["other"], reason=data["reason"]
+        )
+
+    if fill(request, *((merge_form, merge) if merging else (form, save))):
+        forget(item)
+        text = "The manufacturers were merged." if merging else "The manufacturer was saved."
+        messages.success(request, text)
+        if merging or "remove" in request.POST:
+            return redirect("manufacturer_edit", pk=pk)
         return redirect("manufacturer_list")
-    return render(request, "sources/manufacturer_edit.html", {"form": form, "item": item})
+    context = {
+        "form": form,
+        "merge_form": merge_form,
+        "item": item,
+        "similar": similar,
+        "others": Manufacturer.objects.exclude(pk=pk).exists(),
+    }
+    return render(request, "sources/manufacturer_edit.html", context)
+
+
+@require_POST
+@needs(Privilege.SOURCE_DRAFT)
+def manufacturer_same(request, pk):
+    """A distributor's name for the manufacturer of this MPN becomes a known spelling."""
+    item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
+    maker, name = item.manufacturer, request.POST.get("name", "")
+    try:
+        services.update_manufacturer(
+            request.user,
+            maker,
+            name=maker.name,
+            other_name=name,
+            reason=f"Name used by a distributor for {item.mpn}",
+        )
+        forget(maker)
+        messages.success(request, f"“{name}” now means {maker}.")
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return redirect("mpn_detail", pk=pk)

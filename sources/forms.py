@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from sources.models import ManufacturerPart, StatusRecord
+from sources.models import Manufacturer, ManufacturerPart, StatusRecord
 
 
 class MpnForm(forms.ModelForm):
@@ -62,3 +62,17 @@ class ManufacturerForm(forms.Form):
         help_text="For example an old company name. It then finds this manufacturer.",
     )
     reason = forms.CharField(label="Reason for the change", max_length=300)
+
+
+class MergeForm(forms.Form):
+    other = forms.ModelChoiceField(Manufacturer.objects.none(), label="Duplicate")
+    reason = forms.CharField(max_length=300)
+
+    def __init__(self, *args, manufacturer, similar, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields["other"]
+        field.queryset = Manufacturer.objects.exclude(pk=manufacturer.pk)
+        alike = [(maker.pk, maker.name) for maker in similar]
+        rest = [(m.pk, m.name) for m in field.queryset if m not in similar]
+        groups = [("Similar names", alike), ("All others", rest)]
+        field.choices = [("", "Choose"), *[group for group in groups if group[1]]]
