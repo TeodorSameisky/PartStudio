@@ -152,7 +152,8 @@ def test_whole_path_through_the_pages(client, people, make_user):
     assert "1201-101" in client.get(page).content.decode()
 
     data = {"kpn": "1201-007", "description": "100n", "notes": ""}
-    assert client.post(reverse("part_existing"), data)["Location"] == "/parts/1201-007/"
+    new = reverse("part_new") + "?category=1201"
+    assert client.post(new, data)["Location"] == "/parts/1201-007/"
     data = {"description": "1u", "notes": ""}
     assert (
         client.post(reverse("part_new") + "?category=1201", data)["Location"] == "/parts/1201-101/"

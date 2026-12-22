@@ -1,11 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Create part{% endblock %}
 {% block content %}
-<h1>Create part in {{ category }}</h1>
-<p class="muted">PartStudio assigns the next free number in the category. The number and category cannot be changed later. <a href="{% url 'part_new' %}">Choose another category</a></p>
-<form method="post" class="edit">{% csrf_token %}
+<h1>Create part</h1>
+{% if categories %}
+<form method="post" action="{% url 'part_new' %}" class="edit">{% csrf_token %}
   {{ form.non_field_errors }}
+  <div class="field"><label for="category">Category</label>
+    <select id="category" name="category" required data-choose{% if choosing or not category %} autofocus{% endif %}>
+      {% if not category %}<option value="">Choose a category</option>{% endif %}
+      {% for item in categories %}<option value="{{ item.code }}"{% if item == category %} selected{% endif %}>{{ item }}</option>{% endfor %}
+    </select></div>
+  {% if form %}
+  {% if form.kpn %}{% include "parts/_field.html" with field=form.kpn %}{% endif %}
+  <p class="muted">{% if not form.kpn %}PartStudio assigns the next free number.{% endif %} The number and category cannot be changed later.{% if may_reserve %} For parts that already have a number, <a href="{% url 'category_detail' category.code %}">reserve their range</a> first.{% endif %}</p>
   {% include "parts/_content.html" %}
-  <div class="actions"><button>Create draft</button><a href="{% url 'part_list' %}">Cancel</a></div>
+  {% endif %}
+  <div class="actions">{% if form %}<button>Create draft</button>{% endif %}<a href="{% url 'part_list' %}">Cancel</a>
+    <button name="choose" value="1" class="quiet" formnovalidate>{% if form %}Change category{% else %}Continue{% endif %}</button></div>
 </form>
+{% else %}
+<p>There are no categories for new parts yet. <a href="{% url 'category_list' %}">Go to categories</a></p>
+{% endif %}
 {% endblock %}

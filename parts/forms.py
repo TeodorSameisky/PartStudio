@@ -81,12 +81,33 @@ class ContentForm(forms.ModelForm):
         return data
 
 
-class ExistingPartForm(ContentForm):
-    kpn = forms.CharField(label="Part number", max_length=20, help_text="For example 1102-001.")
+class NewPartForm(ContentForm):
+    """The content of a new part. With reserved ranges it can keep an existing number."""
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.order_fields(["kpn", "description", "notes"])
+    def __init__(self, *args, category, ranges=(), ask_number=False, **kwargs):
+        super().__init__(*args, category=category, **kwargs)
+        self.category = category
+        if ask_number:
+            reserved = f"Reserved: {', '.join(str(item) for item in ranges)}. " if ranges else ""
+            rest = (
+                "Leave it empty to get the next free number."
+                if category.active
+                else "This category only accepts parts that already have a number."
+            )
+            self.fields["kpn"] = forms.CharField(
+                label="Existing number",
+                max_length=20,
+                required=not category.active,  # it only accepts parts that have a number
+                help_text=reserved + rest,
+            )
+
+    def clean_kpn(self):
+        kpn = self.cleaned_data["kpn"]
+        if kpn and not kpn.startswith(f"{self.category.code}-"):
+            raise forms.ValidationError(
+                f"Numbers in this category start with {self.category.code}-."
+            )
+        return kpn
 
 
 class ParameterForm(forms.Form):

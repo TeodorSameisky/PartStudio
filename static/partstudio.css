@@ -318,3 +318,5 @@ summary.plain::-webkit-details-marker { display: none; }
 
 /* The last order date only matters for a last time buy. */
 form:has(#id_status):not(:has(#id_status option[value="last_buy"]:checked)) .field:has(> #id_last_buy_date) { display: none; }
+
+button[hidden] { display: none; }

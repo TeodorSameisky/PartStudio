@@ -31,6 +31,14 @@ for (const section of document.querySelectorAll("[data-load]")) {
     });
 }
 
+// Choosing a category shows its fields at once, so its button is only needed without scripts.
+const chooser = document.querySelector("select[data-choose]");
+if (chooser) {
+  const button = chooser.form.elements.choose;
+  button.hidden = true;
+  chooser.addEventListener("change", () => chooser.value && button.click());
+}
+
 // The edit page shows the approved value beside every field that differs from it.
 document.addEventListener("input", ({ target }) => {
   const was = target.closest(".field")?.querySelector("[data-was]");

@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,7 +17,7 @@ from parts import parameters, services
 from parts.forms import (
     CategoryForm,
     ContentForm,
-    ExistingPartForm,
+    NewPartForm,
     ParameterForm,
     ReservationForm,
 )
@@ -75,34 +75,46 @@ def fill(request, form, action):
 
 @needs(Privilege.PART_DRAFT)
 def part_new(request):
-    """Choose a category first, because it decides which parameters there are."""
-    categories = Category.objects.filter(active=True)
-    category = categories.filter(code=request.GET.get("category", "")).first()
+    """One form for new parts and for parts that already have a number.
+
+    The category decides which parameters there are, so choosing one shows the form again
+    with everything entered so far.
+    """
+    may_enter = Privilege.IMPORT_RUN in request.user.privileges
+    offered = Q(active=True)
+    if may_enter:
+        offered |= Q(reservations__in=NumberReservation.objects.filter(closed_at=None))
+    categories = Category.objects.filter(offered).distinct()
+    code = request.POST.get("category") or request.GET.get("category", "")
+    category = categories.filter(code=code).first()
+    if category is None and len(categories) == 1:
+        category = categories[0]
+    choosing = "choose" in request.POST
+    context = {"categories": categories, "category": category, "choosing": choosing}
     if category is None:
-        return render(request, "parts/part_new_category.html", {"categories": categories})
-    form = ContentForm(request.POST or None, category=category)
-    part = fill(request, form, lambda data: services.create_part(request.user, category, **data))
+        return render(request, "parts/part_new.html", context)
+    ranges = list(category.reservations.filter(closed_at=None)) if may_enter else []
+    sent = None if choosing else request.POST or None
+    form = NewPartForm(
+        sent,
+        category=category,
+        ranges=ranges,
+        # A number that was sent is never ignored, because the part would get another one.
+        ask_number=bool(ranges or (sent and sent.get("kpn", "").strip())),
+        initial=request.POST.dict() if choosing else None,
+    )
+
+    def create(data):
+        if kpn := data.pop("kpn", ""):
+            return services.create_existing_part(request.user, kpn, **data)
+        return services.create_part(request.user, category, **data)
+
+    part = fill(request, form, create) if sent else None
     if part:
         messages.success(request, f"{part.kpn} was created as a draft.")
         return redirect("part_detail", kpn=part.kpn)
-    return render(request, "parts/part_new.html", {"form": form, "category": category})
-
-
-@needs(Privilege.IMPORT_RUN)
-def part_existing(request):
-    form = ExistingPartForm(request.POST or None)
-    part = fill(
-        request,
-        form,
-        lambda data: services.create_existing_part(request.user, data.pop("kpn"), **data),
-    )
-    if part:
-        messages.success(request, f"{part.kpn} was entered as a draft.")
-        if part.category.parameters.filter(active=True).exists():
-            return redirect("part_edit", kpn=part.kpn)
-        return redirect("part_detail", kpn=part.kpn)
-    ranges = NumberReservation.objects.filter(closed_at=None).select_related("category")
-    return render(request, "parts/part_existing.html", {"form": form, "ranges": ranges})
+    context |= {"form": form, "may_reserve": may_enter and not ranges}
+    return render(request, "parts/part_new.html", context)
 
 
 @needs(Privilege.PART_VIEW)

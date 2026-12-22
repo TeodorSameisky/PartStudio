@@ -5,7 +5,6 @@ from parts import views
 urlpatterns = [
     path("parts/", views.part_list, name="part_list"),
     path("parts/new/", views.part_new, name="part_new"),
-    path("parts/existing/", views.part_existing, name="part_existing"),
     path("parts/<str:kpn>/", views.part_detail, name="part_detail"),
     path("parts/<str:kpn>/edit/", views.part_edit, name="part_edit"),
     path("revisions/<uuid:pk>/withdraw/", views.revision_withdraw, name="revision_withdraw"),

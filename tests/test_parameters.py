@@ -243,6 +243,8 @@ def test_whole_path_through_the_pages(client, ada, category):
     assert client.get(reverse("parameter_edit", args=[size.pk])).status_code == 200
     assert "Package" in client.get(reverse("category_detail", args=["1102"])).content.decode()
 
+    assert "Resistance (Ω)" in client.get(reverse("part_new")).content.decode()  # the only one
+    Category.objects.create(code="1201", name="Capacitors")
     assert "Choose a category" in client.get(reverse("part_new")).content.decode()
     new = reverse("part_new") + "?category=1102"
     assert "Resistance (Ω)" in client.get(new).content.decode()
@@ -268,6 +270,45 @@ def test_whole_path_through_the_pages(client, ada, category):
     assert client.get(reverse("part_list"), {"category": "9999"}).status_code == 200
     assert client.post(reverse("parameter_delete", args=[ohm.pk])).status_code == 302
     assert category.parameters.count() == 2
+
+
+def test_one_form_for_new_and_existing_parts(client, make_user, category, params):
+    rights = "part.view part.draft import.run category.manage kpn.manage".split()
+    admin = make_user("admin", *rights)
+    url, ohm = reverse("part_new"), params["ohm"].field_name
+    other = services.create_category(admin, code="1201", name="Capacitors")
+    services.reserve_numbers(admin, category, first=1, last=50, reason="Old library")
+
+    client.force_login(make_user("engineer", "part.view", "part.draft"))
+    assert "Existing number" not in client.get(url, {"category": "1102"}).content.decode()
+    sent = {"category": "1102", "kpn": "1102-007", "description": "Old", ohm: "4k7"}
+    assert client.post(url, sent).status_code == 403  # not created under another number
+    assert not category.parts.exists()
+
+    client.force_login(admin)
+    assert "Existing number" not in client.get(url, {"category": "1201"}).content.decode()
+    switched = {"category": "1102", "choose": "1", "description": "Half written"}
+    page = client.post(url, switched).content.decode()
+    assert "1102-001 to 1102-050" in page and "Resistance" in page
+    assert 'value="Half written"' in page and "errorlist" not in page
+    assert not category.parts.exists()
+    wrong = client.post(url, {**sent, "kpn": "1201-001"}).content.decode()
+    assert "start with 1102-" in wrong and 'value="Old"' in wrong
+    assert client.post(url, sent)["Location"] == "/parts/1102-007/"  # with its parameters
+    assert parameters.shown_values(category.parts.get().revisions.get())["Resistance"] == "4.7 kΩ"
+    assert client.post(url, {**sent, "kpn": ""})["Location"] == "/parts/1102-051/"
+
+    # The range closes while the form is open.
+    services.close_reservation(admin, category.reservations.get())
+    late = client.post(url, {**sent, "kpn": "1102-008"}).content.decode()
+    assert "is closed" in late and category.parts.count() == 2
+
+    # A category without new parts still takes the existing ones.
+    services.reserve_numbers(admin, other, first=1, last=9, reason="Old library")
+    services.update_category(admin, other, name="Capacitors", description="", active=False)
+    sent = {"category": "1201", "description": "100n"}
+    assert "This field is required" in client.post(url, sent).content.decode()
+    assert client.post(url, {**sent, "kpn": "1201-003"})["Location"] == "/parts/1201-003/"
 
 
 def test_only_category_managers_change_parameters(client, ben, params):

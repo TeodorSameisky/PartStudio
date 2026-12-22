@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 25, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 26, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -149,6 +149,7 @@ The KPN holds the *requirement* (at least 50 V); the manufacturer part holds the
 A KPN is the category code and a running number: `1102-001`. After 999 the number grows to four digits: `1102-1000`. PartStudio issues all new numbers.
 
 - An administrator can reserve ranges per category for the existing library. Automatic numbering skips them.
+- New parts and parts that already have a number are created with the same form. The field for an existing number shows only when the category has an open reserved range.
 - An existing number can only be entered if it lies in an open reserved range.
 - After the migration the range is closed. Its unused numbers stay blocked.
 - A range cannot be reserved if a number in it is already in use, so reserve ranges **before** creating new parts.
