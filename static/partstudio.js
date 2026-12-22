@@ -10,6 +10,12 @@ for (const table of document.querySelectorAll(".table > table")) {
   table.classList.add("labelled");
 }
 
+// The edit page shows the approved value beside every field that differs from it.
+document.addEventListener("input", ({ target }) => {
+  const was = target.closest(".field")?.querySelector("[data-was]");
+  if (was) was.hidden = target.value === was.dataset.was;
+});
+
 // Suggestions for a text field. The server sends the options as list items.
 for (const input of document.querySelectorAll("[data-suggest]")) {
   const list = document.getElementById(input.getAttribute("aria-controls"));

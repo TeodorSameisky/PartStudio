@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -96,7 +98,7 @@ def part_existing(request):
     if part:
         messages.success(request, f"{part.kpn} was entered as a draft.")
         if part.category.parameters.filter(active=True).exists():
-            return redirect("draft_edit", pk=part.revisions.get().pk)
+            return redirect("part_edit", kpn=part.kpn)
         return redirect("part_detail", kpn=part.kpn)
     ranges = NumberReservation.objects.filter(closed_at=None).select_related("category")
     return render(request, "parts/part_existing.html", {"form": form, "ranges": ranges})
@@ -131,23 +133,53 @@ def part_detail(request, kpn):
 
 
 @needs(Privilege.PART_DRAFT)
-def draft_edit(request, pk):
-    revision = get_object_or_404(PartRevision.objects.select_related("part__category"), pk=pk)
-    if revision.state != State.DRAFT:
-        messages.error(request, "Only a draft can be edited.")
-        return redirect("part_detail", kpn=revision.part.kpn)
-    version = read_version(request) if request.method == "POST" else revision.version
-    form = ContentForm(request.POST or None, instance=revision, category=revision.part.category)
+def part_edit(request, kpn):
+    """Edits the open draft. Without one, saving starts a new revision."""
+    part = get_object_or_404(Part.objects.select_related("category", "current"), kpn=kpn)
+    source = services.editable(part)
+    if source.state == State.IN_REVIEW:
+        messages.error(request, "This part is waiting for approval. Return or withdraw it first.")
+        return redirect("part_detail", kpn=kpn)
+    is_draft = source.state == State.DRAFT
+    source_id, version, send = source.pk, source.version, False
+    if request.method == "POST":
+        source_id, version = request.POST.get("source", ""), read_version(request)
+        send = "send" in request.POST
+    reason = source.change_reason if is_draft else ""
+    form = ContentForm(
+        request.POST or None,
+        instance=source,
+        category=part.category,
+        approved=part.current,
+        ask_reason=not is_draft or bool(reason),
+        initial={"change_reason": reason},
+    )
     saved = fill(
         request,
         form,
-        lambda data: services.edit_draft(request.user, revision, version, **data),
+        lambda data: services.change_part(
+            request.user, part, _uuid(source_id), version, send=send, **data
+        ),
     )
     if saved:
-        messages.success(request, "The draft was saved.")
-        return redirect("part_detail", kpn=revision.part.kpn)
-    context = {"form": form, "part": revision.part, "version": version}
-    return render(request, "parts/draft_edit.html", context)
+        result = "sent for approval" if send else "saved as a draft"
+        messages.success(request, f"Revision {saved.revision} was {result}.")
+        return redirect("part_detail", kpn=kpn)
+    context = {
+        "form": form,
+        "part": part,
+        "source": source_id,
+        "version": version,
+        "draft": source if is_draft else None,
+    }
+    return render(request, "parts/part_edit.html", context)
+
+
+def _uuid(text):
+    try:
+        return uuid.UUID(str(text))
+    except ValueError as error:
+        raise Http404 from error
 
 
 def read_version(request):
@@ -186,19 +218,6 @@ def revision_action(request, pk, action):
     else:
         messages.success(request, f"Revision {revision.revision} was {result}.")
     return redirect("part_detail", kpn=revision.part.kpn)
-
-
-@require_POST
-@needs(Privilege.PART_DRAFT)
-def revision_start(request, kpn):
-    part = get_object_or_404(Part, kpn=kpn)
-    try:
-        reason = request.POST.get("change_reason", "")
-        revision = services.start_revision(request.user, part, change_reason=reason)
-    except ValidationError as error:
-        messages.error(request, error.messages[0])
-        return redirect("part_detail", kpn=kpn)
-    return redirect("draft_edit", pk=revision.pk)
 
 
 @needs(Privilege.PART_VIEW)

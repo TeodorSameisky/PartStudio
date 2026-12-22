@@ -226,11 +226,15 @@ def start_revision(actor, part, *, change_reason):
 
 
 @transaction.atomic
-def edit_draft(actor, revision, version, *, description, notes, values=None):
+def edit_draft(actor, revision, version, *, description, notes, values=None, change_reason=None):
     require(actor, Privilege.PART_DRAFT)
     revision = _lock_revision(revision, version, State.DRAFT)
     before = _content(revision)
     revision.description, revision.notes = description, notes
+    if change_reason is not None:
+        if not change_reason.strip():
+            raise ValidationError("Say why the part needs a new revision.")
+        revision.change_reason = change_reason
     _save_revision(actor, revision)
     parameters.set_values(revision, values or {})
     record(
@@ -242,6 +246,34 @@ def edit_draft(actor, revision, version, *, description, notes, values=None):
         reason=revision.change_reason,
     )
     return revision
+
+
+@transaction.atomic
+def change_part(actor, part, source, version, *, send=False, **content):
+    """Save the edit page. An approved part gets its new revision only here.
+
+    The source is the revision that the page showed: the draft, or the approved content.
+    """
+    require(actor, Privilege.PART_DRAFT)
+    part = Part.objects.select_for_update().get(pk=part.pk)
+    shown = editable(part)
+    if shown.pk != source or shown.version != version:
+        raise Outdated()
+    if shown.state == State.DRAFT:
+        revision = edit_draft(actor, shown, version, **content)
+    else:
+        reason = content.get("change_reason") or ""
+        revision = start_revision(actor, part, change_reason=reason)
+        revision = edit_draft(actor, revision, revision.version, **content)
+        if _content(revision) | {"revision": 0} == _content(shown) | {"revision": 0}:
+            raise ValidationError("Nothing was changed.")
+    return submit(actor, revision, revision.version) if send else revision
+
+
+def editable(part):
+    """What the edit page starts from: the draft, else the approved or the latest content."""
+    draft = part.revisions.filter(state__in=PartRevision.OPEN).first()
+    return draft or part.current or part.revisions.first()
 
 
 @transaction.atomic

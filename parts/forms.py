@@ -24,14 +24,17 @@ class ReservationForm(forms.ModelForm):
 
 
 class ContentForm(forms.ModelForm):
-    """The content of a revision, with a field for each parameter of the category."""
+    """The content of a revision, with a field for each parameter of the category.
+
+    With an approved revision, each field knows the approved value.
+    """
 
     class Meta:
         model = PartRevision
         fields = ["description", "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
 
-    def __init__(self, *args, category=None, **kwargs):
+    def __init__(self, *args, category=None, approved=None, ask_reason=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.parameters = list(category.parameters.filter(active=True)) if category else []
         saved = {}
@@ -42,6 +45,20 @@ class ContentForm(forms.ModelForm):
             field.initial = saved.get(parameter.pk, "")
             self.fields[parameter.field_name] = field
         self.order_fields(["description", *(p.field_name for p in self.parameters), "notes"])
+        if approved:
+            values = dict(approved.values.values_list("parameter", "text"))
+            self.fields["description"].was = approved.description
+            self.fields["notes"].was = approved.notes
+            for parameter in self.parameters:
+                self.fields[parameter.field_name].was = values.get(parameter.pk, "")
+        if ask_reason:
+            self.fields["change_reason"] = forms.CharField(
+                label="Reason for the change", max_length=300
+            )
+
+    @property
+    def parameter_fields(self):
+        return [self[parameter.field_name] for parameter in self.parameters]
 
     @staticmethod
     def _field(parameter):

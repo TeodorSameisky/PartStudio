@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ item.mpn }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ item.mpn }}</h1><div class="tools">{% if "source.draft" in user.privileges %}<a href="{% url 'mpn_edit' item.pk %}">Edit details</a>{% endif %}{% url 'mpn_history' item.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=item.mpn %}</div></div>
+<div class="head"><h1>{{ item.mpn }}</h1><div class="tools">{% if "source.draft" in user.privileges %}{% url 'mpn_edit' item.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=item.mpn %}{% endif %}{% url 'mpn_history' item.pk as history_url %}{% include "audit/_history_link.html" with url=history_url name=item.mpn %}</div></div>
 <p class="lead muted">{{ item.manufacturer }}</p>
 <dl>
   <dt>Status</dt><dd>{% include "sources/_status.html" %}</dd>

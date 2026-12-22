@@ -3,9 +3,9 @@
 {% block content %}
 <h1>Create part in {{ category }}</h1>
 <p class="muted">PartStudio assigns the next free number in the category. The number and category cannot be changed later. <a href="{% url 'part_new' %}">Choose another category</a></p>
-<form method="post">{% csrf_token %}
+<form method="post" class="edit">{% csrf_token %}
   {{ form.non_field_errors }}
-  {% for field in form %}{% include "parts/_field.html" %}{% endfor %}
+  {% include "parts/_content.html" %}
   <div class="actions"><button>Create draft</button><a href="{% url 'part_list' %}">Cancel</a></div>
 </form>
 {% endblock %}

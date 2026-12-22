@@ -172,6 +172,7 @@ Each category defines its own parameters, for example resistance, tolerance and 
 
 - Numbers accept the usual spellings: `4k7`, `4.7 kΩ` and `4700` are the same value. Unclear input such as `1,000` is refused.
 - The prefixes p to T work with Ω, F, H, V, A, W, Hz, s and J. Other units such as % and mm take plain numbers.
+- The pencil on a part page opens one edit page with the approved content. A new revision starts only when the change is saved, with its reason, as a draft or sent for approval directly. Each changed field shows the approved value. A part waiting for approval cannot be edited.
 - A required parameter must be filled in before a part can be sent for approval. A draft may be incomplete.
 - Once a part has a value, the parameter's kind and unit are fixed. A parameter in use cannot be deleted, only taken out of use.
 - Choosing a category on the Parts page shows a filter and a sortable column for each parameter. Number filters take a value (`4k7`), a range (`1k..10k`) or a limit (`<=1`).

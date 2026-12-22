@@ -253,9 +253,9 @@ def test_whole_path_through_the_pages(client, ada, category):
     assert "4.7 kΩ" in client.get("/parts/1102-001/").content.decode()
 
     draft = category.parts.get().revisions.get()
-    edit = reverse("draft_edit", args=[draft.pk])
+    edit = reverse("part_edit", args=["1102-001"])
     assert 'value="4k7"' in client.get(edit).content.decode()
-    client.post(edit, data | {"version": 1, ohm.field_name: "5k6"})
+    client.post(edit, data | {"source": str(draft.pk), "version": 1, ohm.field_name: "5k6"})
     assert parameters.shown_values(draft)["Resistance"] == "5.6 kΩ"
 
     def listed(**query):

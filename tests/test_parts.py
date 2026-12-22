@@ -168,8 +168,11 @@ def test_whole_path_through_the_pages(client, people, make_user):
 
 def test_errors_are_shown_and_input_is_kept(client, people, part):
     client.force_login(people["ada"])
-    url = reverse("draft_edit", args=[latest(part).pk])
-    page = client.post(url, {"version": 99, "description": "my text", "notes": ""})
+    url = reverse("part_edit", args=[part.kpn])
+    source = str(latest(part).pk)
+    page = client.post(
+        url, {"source": source, "version": 99, "description": "my text", "notes": ""}
+    )
     assert "Someone changed this" in page.content.decode()
     assert "my text" in page.content.decode()
     refused = act(client, latest(part), "approve")
@@ -201,3 +204,45 @@ def test_search(client, people, part):
     client.force_login(people["ada"])
     for query, found in (("0603", True), ("1102-0", True), ("capacitor", False)):
         assert ("1102-001" in client.get("/parts/", {"q": query}).content.decode()) is found
+
+
+def test_editing_an_approved_part(client, people, part):
+    """Nothing is stored until the change is saved, and one page does everything."""
+    approved(people, part)
+    client.force_login(people["ada"])
+    url = reverse("part_edit", args=[part.kpn])
+    assert url in client.get(f"/parts/{part.kpn}/").content.decode()
+    client.get(url)
+    assert part.revisions.count() == 1
+
+    first = latest(part)
+    data = {"source": str(first.pk), "version": first.version, "notes": first.notes}
+    same = data | {"description": first.description, "change_reason": "Why not"}
+    assert "Nothing was changed" in client.post(url, same).content.decode()
+    changed = data | {"description": "Better text"}
+    assert "This field is required" in client.post(url, changed).content.decode()
+    assert part.revisions.count() == 1
+
+    changed["change_reason"] = "Clearer"
+    assert client.post(url, changed).status_code == 302
+    draft = latest(part)
+    assert (draft.revision, draft.state, draft.change_reason) == (2, State.DRAFT, "Clearer")
+    page = client.get(url).content.decode()
+    assert 'value="Clearer"' in page and f"Approved: {first.description}" in page
+    # The first page is still open somewhere.
+    assert "Someone changed this" in client.post(url, changed).content.decode()
+
+    data = {"source": str(draft.pk), "version": draft.version, "notes": "", "send": "1"}
+    client.post(url, data | {"description": "Best text", "change_reason": "Clearer still"})
+    sent = latest(part)
+    assert (sent.revision, sent.state, sent.description) == (2, State.IN_REVIEW, "Best text")
+    assert sent.change_reason == "Clearer still"
+    assert client.get(url).status_code == 302  # not while it waits for approval
+    assert url not in client.get(f"/parts/{part.kpn}/").content.decode()
+
+
+def test_viewers_cannot_edit(client, make_user, part):
+    client.force_login(make_user("viewer", "part.view"))
+    url = reverse("part_edit", args=[part.kpn])
+    assert client.get(url).status_code == 403
+    assert url not in client.get(f"/parts/{part.kpn}/").content.decode()
