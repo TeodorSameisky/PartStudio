@@ -3,31 +3,14 @@
 {% block content %}
 <h1>Reviews</h1>
 <h2>Waiting for you</h2>
-<div class="table"><table>
-  <thead><tr><th>What</th><th>Status</th><th>Asked by</th><th>Since</th></tr></thead>
-  <tbody>
-  {% for row in due %}
-  <tr><td><a href="{{ row.url }}">{{ row.subject }}</a></td><td>{% include "reviews/_state.html" %}</td><td>{% person row.reviewer.assigned_by %}</td><td class="kpn">{{ row.reviewer.assigned_at|date:"Y-m-d" }}</td></tr>
-  {% empty %}<tr><td colspan="4">Nothing is waiting for you.</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div>
-{% if unassigned %}
-<h2>Nobody asked yet</h2>
-<div class="table"><table>
-  <thead><tr><th>What</th><th>Status</th></tr></thead>
-  <tbody>{% for row in unassigned %}
-  <tr><td><a href="{{ row.url }}">{{ row.subject }}</a></td><td>{% include "reviews/_state.html" %}</td></tr>{% endfor %}
-  </tbody>
-</table></div>
+{% include "reviews/_rows.html" with rows=waiting by="Sent by" %}
+{% if others %}
+<h2>Sent to someone else</h2>
+<p class="muted">You could decide these too.</p>
+{% include "reviews/_rows.html" with rows=others by="Sent by" %}
 {% endif %}
-{% if started %}
+{% if own %}
 <h2>Your own work</h2>
-<div class="table"><table>
-  <thead><tr><th>What</th><th>Status</th><th>Comments</th></tr></thead>
-  <tbody>{% for row in started %}
-  <tr><td><a href="{{ row.url }}">{{ row.subject }}</a></td><td>{% if row.subject.state == "draft" %}<span class="state bad">Returned to you</span>{% else %}{% include "reviews/_state.html" %}{% endif %}</td><td>{{ row.subject.comment_count }}</td></tr>{% endfor %}
-  </tbody>
-</table></div>
+{% include "reviews/_rows.html" with rows=own by="Last step by" %}
 {% endif %}
 {% endblock %}

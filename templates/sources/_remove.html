@@ -1,0 +1,9 @@
+{# A proposal can be withdrawn, an MPN in use can be removed. #}
+{% if link.state == "proposed" and "source.draft" in user.privileges or link.state == "approved" and "source.approve" in user.privileges %}
+<details><summary class="icon" title="Remove" aria-label="Remove {{ link }}">{% include "_bin.html" %}</summary>
+<form method="post" action="{% url 'source_remove' link.pk %}" class="decide">{% csrf_token %}
+  <input type="hidden" name="back" value="{{ back }}">
+  <input type="text" name="note" maxlength="300"{% if link.state == "approved" %} required{% endif %} aria-label="Reason" placeholder="Reason">
+  <button class="danger bin" title="Remove" aria-label="Remove {{ link }}">{% include "_bin.html" %}</button>
+</form></details>
+{% endif %}

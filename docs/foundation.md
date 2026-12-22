@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 14, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 15, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -158,7 +158,7 @@ A KPN is the category code and a running number: `1102-001`. After 999 the numbe
 Two questions stay separate. The **MPN status** (can we still buy it?) exists once and shows on every KPN using the MPN. The **approval** (may we use it for this part?) belongs to one KPN.
 
 - Status values: unknown, preliminary, active, not recommended for new designs, last time buy, obsolete. People set them by hand, with a source. A change counts at once and creates no part revision.
-- An MPN is proposed for a KPN and approved by someone else.
+- An MPN is approved on its own first. Then it can be proposed for a KPN, which someone else approves (section 4.9).
 - The Sourcing page lists parts with a discontinued MPN. Parts with no active approved MPN left come first.
 - A status check is due after a year.
 - RoHS is one of: unknown, compliant, compliant with exemption, not compliant. People set it by hand, with a reason, and it shows on every KPN using the MPN.
@@ -172,7 +172,7 @@ Each category defines its own parameters, for example resistance, tolerance and 
 
 - Numbers accept the usual spellings: `4k7`, `4.7 kΩ` and `4700` are the same value. Unclear input such as `1,000` is refused.
 - The prefixes p to T work with Ω, F, H, V, A, W, Hz, s and J. Other units such as % and mm take plain numbers.
-- The pencil on a part page opens one edit page with the approved content. A new revision starts only when the change is saved, with its reason, as a draft or sent for approval directly. Each changed field shows the approved value. A part waiting for approval cannot be edited.
+- The pencil on a part page opens one edit page with the approved content. A new revision starts only when the change is saved, with its reason, as a draft or sent for approval directly. Each changed field shows the approved value. A part waiting for approval cannot be edited until it is taken back.
 - A required parameter must be filled in before a part can be sent for approval. A draft may be incomplete.
 - Once a part has a value, the parameter's kind and unit are fixed. A parameter in use cannot be deleted, only taken out of use.
 - Choosing a category on the Parts page shows a filter and a sortable column for each parameter. Number filters take a value (`4k7`), a range (`1k..10k`) or a limit (`<=1`).
@@ -186,7 +186,7 @@ The audit log shows the events of everything. Only real changes are shown: start
 
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
-- A reason is required to start a new revision, return or withdraw one, change MPN or manufacturer details, and reject or remove an MPN. A status check requires its source. A reason is optional for a proposal or an approval.
+- A reason is required to start a new revision, to return anything or withdraw a revision, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source. A reason is optional for a proposal or an approval.
 
 ### 4.8 Products, PCBs and where used
 
@@ -200,17 +200,25 @@ A product belongs to one family, such as a range of servo drives, and carries ta
 - BOM lines keep the KPN as text. A line whose KPN is not in PartStudio yet is marked, and connects by itself once that part is entered.
 - **Where used** on a KPN searches every BOM. It shows drafts, the newest release of each PCB, and any revision a product still uses, with the quantity per product. Other replaced revisions are on a second page.
 
-### 4.9 Reviews and comments
+### 4.9 Approval
 
-Part revisions, MPN proposals and PCB drafts share one review panel. Whoever drafts or approves them can ask one or more people to review.
+Part revisions, MPNs, the use of an MPN in a part, and PCB revisions share one process with three states: **draft**, **waiting for approval** and **approved** (*released* for PCBs).
 
-- People who may not approve can be asked too. They comment and mark it as reviewed.
-- The authors of a part revision and the proposer of an MPN cannot be asked, unless approving one's own work is allowed.
-- The review starts with a comparison. A part revision is compared with the approved one before it, a PCB revision with the last release (BOM lines grouped into added, changed and deleted, then files and repository tag), and a proposed MPN with the MPNs already approved for the part.
-- A change after the review makes it due again.
-- Being asked is a request, not a lock: anyone with the approval privilege can still decide.
-- The conversation shows comments together with the recorded steps, such as "Sent for approval" or "Returned for changes". Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
-- The **Reviews** page lists what waits for the user, what nobody was asked to review, and the user's own open work. There are no e-mails yet.
+- **Sending** is one step. The author may name a person and add a message. Otherwise it waits for everyone who can approve it.
+- **One review page** shows the changes, the conversation and one text box with *Approve* (or *Release*), *Return* and *Comment*. Unchanged values are folded away. A part revision is compared with the approved one before it, and a PCB revision with the last release (BOM lines grouped into added, changed and deleted).
+- **An answer completes the request.** For a person without the right to approve, that is a comment. After a return, a new version asks the same people again.
+- While something waits it cannot be edited. The author can take it back to draft.
+- Being asked is a request, not a lock: anyone with the right can still decide.
+- Nobody approves their own work unless a setting allows it. This covers everyone who edited a part revision or an unapproved MPN, and who proposed an MPN for a part. It does not cover PCB revisions, which have no recorded editors.
+- Returning needs a reason. Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
+- The **Reviews** page lists what the user should decide, requests to them first, then what was sent to someone else but they could decide too, and their own open work. There are no e-mails yet.
+
+**MPNs are approved twice, for different questions.**
+
+1. *Is this MPN correct and acceptable?* The MPN itself is approved on its own, from its own page. Then its manufacturer and MPN are fixed. Its status, RoHS value and other details can still be updated without an approval, with a reason in the history.
+2. *May this part use it?* Only approved MPNs can be added to a part. A new part, or a revision in review, is approved together with its new MPNs, which needs the right to approve both. An MPN added to an approved part without a revision in review is decided separately, so the part needs no new revision.
+
+Adding or withdrawing an MPN during a review changes the version, so nobody approves a list they did not see.
 
 ### 4.10 Offers and BOM cost
 

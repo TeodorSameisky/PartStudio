@@ -135,8 +135,9 @@ def test_history_is_audited(people, part):
 
 
 def act(client, revision, action, **data):
-    url = reverse("revision_action", args=[revision.pk, action])
-    return client.post(url, {"version": revision.version, **data}, follow=True)
+    url = reverse("review", args=["part", revision.pk])
+    data = {"version": revision.version, "answer": action, **data}
+    return client.post(url, data, follow=True)
 
 
 def test_whole_path_through_the_pages(client, people, make_user):
@@ -158,12 +159,12 @@ def test_whole_path_through_the_pages(client, people, make_user):
     )
 
     part = Part.objects.get(kpn="1201-101")
-    act(client, latest(part), "submit")
+    act(client, latest(part), "send")
     client.force_login(people["cleo"])
     waiting = client.get(reverse("part_list"), {"status": "in_review"}).content.decode()
     assert "1201-101" in waiting and "1201-007" not in waiting
-    act(client, latest(part), "approve", note="Fine")
-    assert "Approved: revision 1" in client.get("/parts/1201-101/").content.decode()
+    act(client, latest(part), "approve", text="Fine")
+    assert "<h2>Revision 1</h2>" in client.get("/parts/1201-101/").content.decode()
 
 
 def test_errors_are_shown_and_input_is_kept(client, people, part):

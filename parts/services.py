@@ -244,7 +244,7 @@ def edit_draft(actor, revision, version, *, description, notes, values=None, cha
 
 
 @transaction.atomic
-def change_part(actor, part, source, version, *, send=False, **content):
+def change_part(actor, part, source, version, **content):
     """Save the edit page. An approved part gets its new revision only here.
 
     The source is the revision that the page showed: the draft, or the approved content.
@@ -262,7 +262,7 @@ def change_part(actor, part, source, version, *, send=False, **content):
         revision = edit_draft(actor, revision, revision.version, **content)
         if _content(revision) | {"revision": 0} == _content(shown) | {"revision": 0}:
             raise ValidationError("Nothing was changed.")
-    return submit(actor, revision, revision.version) if send else revision
+    return revision
 
 
 def editable(part):
@@ -284,7 +284,12 @@ def submit(actor, revision, version):
 
 @transaction.atomic
 def withdraw(actor, revision, version, *, note):
-    """Give up an open revision. The part keeps its number and approved content."""
+    """Give up an open revision. The part keeps its number and approved content.
+
+    MPNs that were waiting for a part's first approval are given up too.
+    """
+    from sources.services import withdraw_with  # it imports this module
+
     require(actor, Privilege.PART_DRAFT)
     if not note.strip():
         raise ValidationError("Say why it is withdrawn.")
@@ -292,19 +297,56 @@ def withdraw(actor, revision, version, *, note):
     revision.state, revision.decision_note = State.WITHDRAWN, note
     revision.save()
     record(actor, "revision.withdrawn", revision, reason=note)
+    if revision.part.current is None:
+        withdraw_with(actor, revision, note)
     return revision
 
 
-def may_decide(actor, revision):
+@transaction.atomic
+def take_back(actor, revision, version):
+    """Continue working on something that was already sent."""
+    require(actor, Privilege.PART_DRAFT)
+    revision = _lock_revision(revision, version, State.IN_REVIEW)
+    revision.state = State.DRAFT
+    revision.save()
+    record(actor, "revision.taken_back", revision)
+    return revision
+
+
+def new_mpns(part):
+    """MPNs whose use is approved together with the revision that is in review."""
+    return part.sources.filter(state="proposed")
+
+
+def _own_work(actor, revision):
+    return not settings.ALLOW_SELF_APPROVAL and revision.editors.filter(pk=actor.pk).exists()
+
+
+def may_return(actor, revision):
+    return Privilege.PART_APPROVE in actor.privileges and not _own_work(actor, revision)
+
+
+def why_not(actor, revision):
+    """The reason why this person may not approve the revision, or nothing."""
     if Privilege.PART_APPROVE not in actor.privileges:
-        return False
-    return settings.ALLOW_SELF_APPROVAL or not revision.editors.filter(pk=actor.pk).exists()
+        return "You may not approve parts."
+    if _own_work(actor, revision):
+        return "You worked on this revision, so someone else must approve it."
+    mpns = new_mpns(revision.part)
+    if mpns.exists() and Privilege.SOURCE_APPROVE not in actor.privileges:
+        return "It uses new MPNs, which you may not approve."
+    # Only possible for proposals from before MPNs were approved on their own.
+    if early := mpns.exclude(manufacturer_part__state="approved").first():
+        return f"{early.manufacturer_part} is not approved yet. Approve the MPN itself first."
+    if not settings.ALLOW_SELF_APPROVAL and mpns.filter(proposed_by=actor).exists():
+        return "You proposed one of its MPNs, so someone else must approve it."
+    return ""
 
 
 def _decide(actor, revision, version, note):
     require(actor, Privilege.PART_APPROVE)
     revision = _lock_revision(revision, version, State.IN_REVIEW)
-    if not may_decide(actor, revision):
+    if not may_return(actor, revision):
         raise PermissionDenied("You worked on this revision. Someone else must decide.")
     revision.decided_by, revision.decided_at = actor, timezone.now()
     revision.decision_note = note
@@ -313,7 +355,12 @@ def _decide(actor, revision, version, note):
 
 @transaction.atomic
 def approve(actor, revision, version, *, note=""):
+    """Also approves the MPNs that were proposed for the part."""
+    from sources.services import approve_with  # it imports this module
+
     revision = _decide(actor, revision, version, note)
+    if reason := why_not(actor, revision):
+        raise PermissionDenied(reason)
     part = revision.part
     before = _content(part.current) if part.current else None
     revision.state = State.APPROVED
@@ -328,6 +375,7 @@ def approve(actor, revision, version, *, note=""):
         after=_content(revision),
         reason=note,
     )
+    approve_with(actor, revision)
     return revision
 
 

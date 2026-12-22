@@ -1,37 +1,79 @@
 {% extends "base.html" %}
 {% block title %}Review of {{ subject }}{% endblock %}
 {% block content %}
-<h1>{{ subject }}</h1>
-<dl>
-  <dt>Part number</dt><dd><a href="{% url 'part_detail' subject.part.kpn %}">{{ subject.part.kpn }}</a> {{ subject.part.current.description }}</dd>
-  {% if link %}<dt>MPN</dt><dd><a href="{% url 'mpn_detail' link.manufacturer_part.pk %}">{{ link.manufacturer_part }}</a></dd>
-  <dt>MPN status</dt><dd>{% include "sources/_status.html" with item=link.manufacturer_part %}</dd>
-  <dt>RoHS</dt><dd>{% include "sources/_rohs.html" with item=link.manufacturer_part %}</dd>
-  <dt>Proposed by</dt><dd>{% person link.proposed_by %}</dd>
-  {% if link.reason %}<dt>Reason</dt><dd>{{ link.reason }}</dd>{% endif %}
-  {% if link.restriction %}<dt>Restriction</dt><dd>{{ link.restriction }}</dd>{% endif %}{% endif %}
-  <dt>Approval</dt><dd><span class="state {% if subject.state == "approved" %}good{% elif review.open %}wait{% endif %}">{{ subject.get_state_display }}</span>{% if subject.decided_by %} <span class="sub">{{ subject.decided_at|date:"Y-m-d" }} by {% person subject.decided_by %}</span>{% endif %}</dd>
-</dl>
-{% if link and review.open and may_decide %}<div class="actions">{% include "sources/_decide.html" with back="review" %}</div>{% endif %}
-{% if comparison %}
-<h2>What changed</h2>
-{% include "reviews/_compare.html" with word="approved" base=comparison.before.revision %}
-{% elif values %}
-<h2>Content</h2>
-<dl>{% for name, value, was in values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>{% endfor %}<dt>Notes</dt><dd>{{ subject.notes|linebreaksbr|default:"None" }}</dd></dl>
+<div class="head"><h1><a href="{{ home }}">{{ subject }}</a></h1><div class="tools">
+  {% if review.may_take_back %}
+  <form method="post" action="{% url 'review_take_back' review.kind.slug subject.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ review.version }}">
+    {% if review.kind.slug == "use" %}<button class="icon bare" title="Withdraw the proposal" aria-label="Withdraw the proposal">{% include "_bin.html" %}</button>
+    {% else %}<button class="icon bare" title="Take back to draft" aria-label="Take back to draft"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5.75 3L2.75 6l3 3M3 6h6.25a3.5 3.5 0 0 1 0 7H6"/></svg></button>{% endif %}</form>
+  {% endif %}
+  {% if revision and review.open and "part.draft" in user.privileges %}
+  <details class="drop"><summary class="icon" title="Withdraw this revision" aria-label="Withdraw this revision">{% include "_bin.html" %}</summary>
+  <form method="post" action="{% url 'revision_withdraw' subject.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ review.version }}">
+    <div class="field"><label for="withdraw">Why is it no longer needed?</label><input type="text" id="withdraw" name="note" required></div>
+    <button class="danger">Withdraw revision {{ subject.revision }}</button></form></details>
+  {% endif %}
+</div></div>
+<div class="status">{% include "reviews/_state.html" with item=subject pending=review.pending %}
+  {% if review.asking %}
+  <details class="drop"><summary class="icon" title="Ask someone" aria-label="Ask someone to look at this"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8.75 5.25a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM1.75 13.25c0-2.5 1.9-4 4.5-4s4.5 1.5 4.5 4M12.5 5.5v4M10.5 7.5h4"/></svg></summary>
+  <div>
+  <form method="post" action="{% url 'review_ask' review.kind.slug subject.pk %}">{% csrf_token %}
+    <div class="field"><label for="person">Ask someone to look at this</label><select id="person" name="to" required><option value="">Choose a person</option>{% include "reviews/_people.html" with approvers=review.approvers others=review.others %}</select></div>
+    <button>Ask</button></form>
+  {% if review.reviewers %}<ul class="people">{% for item in review.reviewers %}
+    <li>{% person item.user %}<span>{{ item.user }}</span><form method="post" action="{% url 'reviewer_remove' item.pk %}">{% csrf_token %}<button class="icon bare" title="Do not ask" aria-label="Do not ask {{ item.user }}">{% include "_bin.html" %}</button></form></li>{% endfor %}
+  </ul>{% endif %}
+  </div></details>
+  {% endif %}
+</div>
+{% if review.returned %}<p class="message error">Returned by {% person review.returned.actor review.returned.actor_label %} {{ review.returned.reason }}</p>{% endif %}
+
+<h2>{% if comparison %}Changes{% else %}Content{% endif %}</h2>
+{% if revision.change_reason %}<p>{{ revision.change_reason }}</p>{% endif %}
+{% if pcb.notes %}<p>{{ pcb.notes|linebreaksbr }}</p>{% endif %}
+{% if comparison %}{% include "reviews/_compare.html" %}
+{% elif revision %}
+<dl><dt>Description</dt><dd>{{ revision.description }}</dd>
+  {% for name, value in values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>
+  {% endfor %}<dt>Notes</dt><dd>{{ revision.notes|linebreaksbr|default:"None" }}</dd></dl>
+{% elif pcb %}
+<p class="muted">This is the first revision. Its BOM and files are on <a href="{{ home }}">its page</a>.</p>
+{% elif mpn %}
+<dl><dt>Manufacturer</dt><dd>{{ mpn.manufacturer }}</dd><dt>MPN</dt><dd>{{ mpn.mpn }}</dd>
+  <dt>Description</dt><dd>{{ mpn.description|default:"None" }}</dd>
+  <dt>Datasheet</dt><dd>{% if mpn.datasheet_url %}<a href="{{ mpn.datasheet_url }}" rel="noopener noreferrer" target="_blank">Open datasheet</a>{% else %}None{% endif %}</dd>
+  <dt>Status</dt><dd>{% include "sources/_status.html" with item=mpn %}</dd>
+  <dt>RoHS</dt><dd>{% include "sources/_rohs.html" with item=mpn %}</dd>
+  <dt>Notes</dt><dd>{{ mpn.notes|linebreaksbr|default:"None" }}</dd></dl>
+{% elif link %}
+<p><a href="{% url 'part_detail' link.part.kpn %}">{{ link.part.kpn }}</a> {{ link.part.current.description }}</p>
 {% endif %}
-{% if link and review.open %}
-<h2>Compared with the approved MPNs</h2>
-{% if approved %}
-<div class="table"><table class="compare">
-  <thead><tr><th>MPN</th><th>Manufacturer</th><th>Description</th><th>Status</th><th>RoHS</th><th>Restriction</th></tr></thead>
-  <tbody>
-  {% for other in approved %}{% with item=other.manufacturer_part %}
-  <tr{% if other.pk == link.pk %} class="changed"{% endif %}><td class="mpn"><span class="with-icon"><a href="{% url 'mpn_detail' item.pk %}">{{ item.mpn }}</a>{% include "sources/_datasheet.html" %}</span>{% if other.pk == link.pk %} <span class="sub">Proposed</span>{% endif %}</td><td>{{ item.manufacturer }}</td><td>{{ item.description }}</td><td>{% include "sources/_status.html" %}</td><td>{% include "sources/_rohs.html" %}</td><td>{{ other.restriction }}</td></tr>
-  {% endwith %}{% endfor %}
-  </tbody>
-</table></div>
-{% else %}<p class="muted">No MPN is approved for this part yet, so this would be the first.</p>{% endif %}
-{% endif %}
-{% include "reviews/_panel.html" %}
+{% if mpns %}{% if revision %}<h3>Manufacturer parts</h3>{% endif %}{% include "reviews/_mpns.html" %}{% endif %}
+{% if review.waiting and pcb %}<p class="muted">After the release its BOM and files can never be changed.</p>{% endif %}
+
+<section class="talk">
+  <h2>Conversation</h2>
+  <ol class="entries">
+    {% for entry in review.talk %}
+    {% if entry.author_id %}<li>{% person entry.author %}<div><p class="muted flush"><time datetime="{{ entry.at|date:"c" }}">{{ entry.at|date:"Y-m-d H:i" }}</time></p>{{ entry.text|linebreaksbr }}</div></li>
+    {% else %}<li>{% person entry.actor entry.actor_label %}<div><p class="muted flush">{{ entry.label }}{% if entry.who %}: {{ entry.who }}{% endif %} · <time datetime="{{ entry.at|date:"c" }}">{{ entry.at|date:"Y-m-d H:i" }}</time></p>{{ entry.reason|linebreaksbr }}</div></li>{% endif %}
+    {% empty %}<li class="none">Nothing has been written yet.</li>
+    {% endfor %}
+  </ol>
+  {% if review.open %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="version" value="{{ review.version }}">
+    {% if review.may_send %}{% include "reviews/_send_to.html" with approvers=review.approvers others=review.others %}{% endif %}
+    <div class="field"><label for="text">{% if review.may_send %}Message{% else %}Comment{% endif %}</label><textarea id="text" name="text" rows="3" maxlength="{% if review.kind.slug == "use" %}300{% else %}4000{% endif %}">{{ text }}</textarea>
+      <span class="muted">{% if review.why_not %}{{ review.why_not }}{% elif review.may_return %}Only needed to {{ review.kind.return_label|lower }} it.{% elif review.may_send %}Optional.{% endif %}</span></div>
+    <div class="actions">
+      {% if review.may_approve %}<button name="answer" value="approve">{{ review.kind.approve_label }}</button>{% endif %}
+      {% if review.may_return %}<button class="quiet" name="answer" value="return">{{ review.kind.return_label }}</button>{% endif %}
+      {% if review.may_send %}<button name="answer" value="send">Send for approval</button>{% endif %}
+      <button class="quiet" name="answer" value="comment">Comment</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
 {% endblock %}

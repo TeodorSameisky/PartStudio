@@ -422,6 +422,7 @@ def find_mpn(user, mpn, limit, offset):
             {
                 **mpn_facts(item),
                 "description": item.description,
+                "approval": item.get_state_display(),
                 "last_buy_date": item.last_buy_date.isoformat() if item.last_buy_date else None,
                 "status_checked": item.checked_at.date().isoformat() if item.checked_at else None,
                 "approved_for": list(

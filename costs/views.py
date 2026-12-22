@@ -152,7 +152,7 @@ def pcb_cost(request, pk):
     back = reverse("pcb_revision", args=[pk])
 
     def paid(cost):
-        url = "" if revision.is_draft else reverse("purchase_new", args=[pk])
+        url = reverse("purchase_new", args=[pk]) if revision.is_released else ""
         return {"paid": compare_purchases(revision, cost), "purchase_url": url}
 
     return _cost_page(request, revision, [(revision, 1)], back, paid)

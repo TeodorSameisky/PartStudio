@@ -5,14 +5,14 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Case, Count, Q, When
+from django.db.models import Case, Count, F, Q, When
 from django.utils import timezone
 
 from accounts.privileges import Privilege
 from accounts.services import require
 from audit.models import record
-from parts.models import Part
-from parts.services import Outdated
+from parts.models import Part, PartRevision
+from parts.services import Outdated, new_mpns
 from sources.models import (
     ENDING,
     ApprovedSource,
@@ -26,6 +26,7 @@ from sources.models import (
 )
 
 State = ApprovedSource.State
+Approval = ManufacturerPart.State
 CHECK_AFTER = timedelta(days=365)
 
 
@@ -157,6 +158,7 @@ def create_mpn(
     _identify(actor, item, manufacturer, mpn, confirmed)
     item.full_clean()
     item.save()
+    item.editors.add(actor)
     record(actor, "mpn.created", item, after=_details(item))
     return item
 
@@ -181,12 +183,12 @@ def update_mpn(
     item = _lock_mpn(item)
     if item.version != version:
         raise Outdated()
+    if item.state == Approval.WAITING:
+        raise ValidationError("This MPN is waiting for approval. Take it back to change it.")
     before = _details(item)
     if find_manufacturer(manufacturer) != item.manufacturer or mpn.strip() != item.mpn:
-        if item.uses.exists():
-            raise ValidationError(
-                "This MPN is linked to a part number, so its manufacturer and MPN are fixed."
-            )
+        if item.state == Approval.APPROVED or item.uses.exists():
+            raise ValidationError("This MPN is approved, so its manufacturer and MPN are fixed.")
         _identify(actor, item, manufacturer, mpn, confirmed)
     item.description, item.datasheet_url, item.notes = description, datasheet_url, notes
     item.rohs = rohs or item.rohs
@@ -195,8 +197,65 @@ def update_mpn(
         item.version += 1
         item.full_clean()
         item.save()
+        if item.state == Approval.DRAFT:
+            item.editors.add(actor)
         record(actor, "mpn.changed", item, before=before, after=after, reason=reason)
     return item
+
+
+def _move(actor, item, version, before, after, action, reason=""):
+    item = _lock_mpn(item)
+    if (item.state, item.version) != (before, version):
+        raise Outdated()
+    item.state = after
+    item.version += 1
+    if after == Approval.WAITING:
+        item.submitted_at = timezone.now()
+    if after == Approval.APPROVED:
+        item.decided_by, item.decided_at = actor, timezone.now()
+    item.save()
+    record(actor, action, item, reason=reason)
+    return item
+
+
+@transaction.atomic
+def submit_mpn(actor, item, version):
+    require(actor, Privilege.SOURCE_DRAFT)
+    return _move(actor, item, version, Approval.DRAFT, Approval.WAITING, "mpn.submitted")
+
+
+@transaction.atomic
+def take_back_mpn(actor, item, version):
+    require(actor, Privilege.SOURCE_DRAFT)
+    return _move(actor, item, version, Approval.WAITING, Approval.DRAFT, "mpn.taken_back")
+
+
+def may_decide_mpn(actor, item):
+    if Privilege.SOURCE_APPROVE not in actor.privileges:
+        return False
+    return settings.ALLOW_SELF_APPROVAL or not item.editors.filter(pk=actor.pk).exists()
+
+
+def _decide_mpn(actor, item, *move):
+    require(actor, Privilege.SOURCE_APPROVE)
+    if not may_decide_mpn(actor, item):
+        raise PermissionDenied("You worked on this MPN. Someone else must decide.")
+    return _move(actor, item, *move)
+
+
+@transaction.atomic
+def approve_mpn(actor, item, version, *, note=""):
+    """The MPN itself. Its use in a part is approved with that part."""
+    states = Approval.WAITING, Approval.APPROVED
+    return _decide_mpn(actor, item, version, *states, "mpn.approved", note)
+
+
+@transaction.atomic
+def return_mpn(actor, item, version, *, note):
+    if not note.strip():
+        raise ValidationError("Say what needs to change.")
+    states = Approval.WAITING, Approval.DRAFT
+    return _decide_mpn(actor, item, version, *states, "mpn.returned", note)
 
 
 def _lock_mpn(item):
@@ -241,7 +300,10 @@ def check_due(items):
 @transaction.atomic
 def propose_source(actor, part, item, *, restriction="", reason=""):
     require(actor, Privilege.SOURCE_DRAFT)
+    part, waiting = _lock_part(part.pk)
     item = _lock_mpn(item)
+    if item.state != Approval.APPROVED:
+        raise ValidationError(f"{item} is not approved yet. Approve the MPN itself first.")
     if part.sources.filter(manufacturer_part=item, state__in=ApprovedSource.OPEN).exists():
         raise ValidationError(f"{item} is already listed for {part.kpn}.")
     link = ApprovedSource(
@@ -256,6 +318,7 @@ def propose_source(actor, part, item, *, restriction="", reason=""):
     record(
         actor, "source.proposed", link, after={"restriction": link.restriction}, reason=link.reason
     )
+    waiting.update(version=F("version") + 1)
     return link
 
 
@@ -275,13 +338,40 @@ def propose_for_parts(actor, item, kpns, *, restriction="", reason=""):
     ]
 
 
+def decided_with(link):
+    """The part revision whose approval includes this MPN, if there is one.
+
+    A part that was never approved takes its MPNs along from the first draft. Otherwise
+    an MPN is decided on its own, unless a revision is in review at the same time.
+    """
+    if link.state != State.PROPOSED:
+        return None
+    revision = link.part.revisions.filter(state__in=PartRevision.OPEN).first()
+    if revision and (revision.state == PartRevision.State.IN_REVIEW or not link.part.current_id):
+        return revision
+    return None
+
+
+def all_decided_with_a_part():
+    first = Q(part__current=None, part__revisions__state=PartRevision.State.DRAFT)
+    together = Q(part__revisions__state=PartRevision.State.IN_REVIEW) | first
+    return ApprovedSource.objects.filter(together, state=State.PROPOSED).values("pk")
+
+
 def may_decide(actor, link):
     if Privilege.SOURCE_APPROVE not in actor.privileges:
         return False
     return settings.ALLOW_SELF_APPROVAL or link.proposed_by_id != actor.pk
 
 
-def _close(actor, link, expected, state, note):
+def _lock_part(part_id):
+    """Always before the MPNs. A changed list needs a new look at a revision in review."""
+    part = Part.objects.select_for_update().get(pk=part_id)
+    waiting = part.revisions.filter(state=PartRevision.State.IN_REVIEW)
+    return part, waiting
+
+
+def _close(actor, link, expected, state, note, action=None):
     link = (
         ApprovedSource.objects.select_for_update(of=["self"])
         .select_related("part", "manufacturer_part__manufacturer")
@@ -289,20 +379,63 @@ def _close(actor, link, expected, state, note):
     )
     if link.state != expected:
         raise Outdated()
-    if expected == State.PROPOSED and not may_decide(actor, link):
-        raise PermissionDenied("You proposed this. Someone else must decide.")
     link.state, link.decision_note = state, note.strip()
     link.decided_by, link.decided_at = actor, timezone.now()
     link.full_clean()
     link.save()
-    record(actor, f"source.{state}", link, reason=link.decision_note)
+    record(actor, action or f"source.{state}", link, reason=link.decision_note)
     return link
+
+
+def _decide(actor, link, state, note):
+    require(actor, Privilege.SOURCE_APPROVE)
+    _lock_part(link.part_id)
+    link = ApprovedSource.objects.select_related("part", "manufacturer_part").get(pk=link.pk)
+    if revision := decided_with(link):
+        raise ValidationError(f"This MPN is decided together with {revision}.")
+    if link.state == State.PROPOSED and not may_decide(actor, link):
+        raise PermissionDenied("You proposed this. Someone else must decide.")
+    if state == State.APPROVED and link.manufacturer_part.state != Approval.APPROVED:
+        raise ValidationError("This MPN is not approved yet. Approve the MPN itself first.")
+    return _close(actor, link, State.PROPOSED, state, note)
+
+
+@transaction.atomic
+def withdraw_source(actor, link, *, note=""):
+    """Take back a proposal, for example when a reviewer asks for another MPN."""
+    require(actor, Privilege.SOURCE_DRAFT)
+    _, waiting = _lock_part(link.part_id)
+    link = _close(actor, link, State.PROPOSED, State.REMOVED, note, "source.withdrawn")
+    waiting.update(version=F("version") + 1)
+    return link
+
+
+def _together(revision):
+    return f"Together with revision {revision.revision}"
+
+
+def approve_with(actor, revision):
+    """Called when the revision is approved, which checks the rights."""
+    for link in new_mpns(revision.part):
+        _close(actor, link, State.PROPOSED, State.APPROVED, _together(revision))
+
+
+def mpns_of(revision):
+    """MPNs that are, or were, approved together with this revision."""
+    links = revision.part.sources.select_related("part", "manufacturer_part__manufacturer")
+    if revision.is_open:
+        return [link for link in links.filter(state=State.PROPOSED) if decided_with(link)]
+    return list(links.exclude(state=State.REJECTED).filter(decision_note=_together(revision)))
+
+
+def withdraw_with(actor, revision, note):
+    for link in new_mpns(revision.part):
+        _close(actor, link, State.PROPOSED, State.REMOVED, note[:300], "source.withdrawn")
 
 
 @transaction.atomic
 def approve_source(actor, link, *, note=""):
-    require(actor, Privilege.SOURCE_APPROVE)
-    return _close(actor, link, State.PROPOSED, State.APPROVED, note)
+    return _decide(actor, link, State.APPROVED, note)
 
 
 @transaction.atomic
@@ -310,7 +443,7 @@ def reject_source(actor, link, *, note):
     require(actor, Privilege.SOURCE_APPROVE)
     if not note.strip():
         raise ValidationError("Say why it is rejected.")
-    return _close(actor, link, State.PROPOSED, State.REJECTED, note)
+    return _decide(actor, link, State.REJECTED, note)
 
 
 @transaction.atomic
@@ -347,12 +480,12 @@ SUGGESTIONS = 10
 
 
 def suggest_mpns(part, text):
-    """MPNs not listed for the part. Every word must match the MPN, maker or description."""
+    """Approved MPNs not listed for the part. Every word must match MPN, maker or description."""
     words = text.split()[:8]
     if not any(match_key(word) for word in words):
         return ManufacturerPart.objects.none()
     listed = part.sources.filter(state__in=ApprovedSource.OPEN).values("manufacturer_part")
-    found = ManufacturerPart.objects.exclude(pk__in=listed)
+    found = ManufacturerPart.objects.filter(state=Approval.APPROVED).exclude(pk__in=listed)
     for word in words:
         wanted = Q(description__icontains=word)
         if key := match_key(word):

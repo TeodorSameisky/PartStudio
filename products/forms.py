@@ -88,5 +88,5 @@ class UseForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["revision"].queryset = revisions
         self.fields["revision"].label_from_instance = lambda revision: (
-            f"{revision}{' (draft)' if revision.is_draft else ''}"
+            f"{revision}{' (draft)' if not revision.is_released else ''}"
         )

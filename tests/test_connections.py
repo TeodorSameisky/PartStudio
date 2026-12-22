@@ -22,6 +22,7 @@ from parts.services import create_part
 from products import services as products
 from products.parts_list import as_csv, used_parts
 from sources import services as sources
+from tests import helpers
 
 HERE = "http://testserver"
 MCP = f"{HERE}/mcp"
@@ -442,7 +443,7 @@ def drives(ada, make_user):
         datasheet_url="https://example.com/43045.pdf",
         confirmed=True,
     )
-    sources.approve_source(ben, sources.propose_source(ada, first, item))
+    helpers.use(ada, ben, first, item)
     costs.add_offer(ada, item, supplier="Molex", prices="1: 2\n100: 1.5", currency="EUR")
 
     family = products.save_family(ada, name="Drives")

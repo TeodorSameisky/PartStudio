@@ -1,0 +1,2 @@
+{# On the page of an item: its open work, with the way to the review. #}
+<p class="banner"><span>{% if name %}<b>{{ name }}</b> {% endif %}{% include "reviews/_state.html" %}</span><a href="{% url 'review' kind item.pk %}">{% if item.state != "draft" %}Open review{% elif sending %}Review and send{% else %}Show{% endif %}</a></p>

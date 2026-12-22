@@ -40,7 +40,7 @@ Storage tests for RustFS and Azure are skipped unless the `TEST_*` variables in 
 | `audit` | Append-only record of changes |
 | `files` | Files in object storage, each stored once |
 | `parts` | Categories and their parameters, part numbers, parts, their approval and the parametric search |
-| `sources` | Manufacturers, MPNs, their status and approval for a part |
+| `sources` | Manufacturers, MPNs, their status, their approval, and which part may use them |
 | `costs` | Offers, EMS price lists, exchange rates and BOM costs |
 | `prices` | Price providers and the temporary price cache |
 | `products` | Products, families, PCBs with their files and BOMs, where used, and the parts list |

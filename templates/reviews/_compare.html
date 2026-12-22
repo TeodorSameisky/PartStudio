@@ -1,18 +1,21 @@
-{# Changed rows stand out by weight and a mark at the side, not only by colour. #}
-<p class="muted">{% if comparison.changes %}{{ comparison.changes }} change{{ comparison.changes|pluralize }} since the last {{ word }} revision, {{ base }}.{% else %}Nothing differs from the last {{ word }} revision, {{ base }}.{% endif %}</p>
+{# Only what changed. The rest is folded away. #}
+<p class="muted">Compared with revision {{ comparison.name }}.{% if not comparison.changes %} {% if comparison.bom %}Nothing{% else %}No value{% endif %} has changed.{% endif %}</p>
 {% if comparison.bom %}{% include "reviews/_bom_diff.html" with bom=comparison.bom %}{% endif %}
 {% for group in comparison.groups %}
-{% if group.rows %}
-<div class="table"><table class="compare values">
+{% if group.changed %}
+<div class="table"><table class="values">
   <thead><tr><th>{{ group.title }}</th><th>Before</th><th>After</th></tr></thead>
   <tbody>
-  {% for row in group.rows %}
-  <tr{% if row.changed %} class="changed"{% endif %}><td>{{ row.name }}{% if row.note %} <span class="sub">{{ row.note }}</span>{% endif %}</td>
-    <td>{% if row.before is None %}<span class="muted">Not included</span>{% elif row.changed and row.before %}<del>{{ row.before|linebreaksbr }}</del>{% else %}{{ row.before|linebreaksbr|default:"Not set" }}{% endif %}</td>
-    <td>{% if row.after is None %}<span class="state bad">Deleted</span>{% elif row.changed %}<ins>{{ row.after|linebreaksbr|default:"Not set" }}</ins>{% else %}{{ row.after|linebreaksbr|default:"Not set" }}{% endif %}</td></tr>
+  {% for row in group.changed %}
+  <tr><td>{{ row.name }}{% if row.note %} <span class="sub">{{ row.note }}</span>{% endif %}</td>
+    <td class="muted">{% if row.before is None %}Not included{% else %}{{ row.before|linebreaksbr|default:"Not set" }}{% endif %}</td>
+    <td>{% if row.after is None %}<span class="state bad">Deleted</span>{% else %}<ins>{{ row.after|linebreaksbr|default:"Not set" }}</ins>{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
 {% endif %}
-{% if group.unchanged %}<p class="muted">{{ group.title }}: {{ group.unchanged }} unchanged.</p>{% endif %}
+{% if group.same %}
+<details class="same"><summary>{{ group.same|length }} unchanged</summary>
+<dl>{% for row in group.same %}<dt>{{ row.name }}</dt><dd>{{ row.after|linebreaksbr|default:"Not set" }}</dd>{% endfor %}</dl></details>
+{% elif group.unchanged %}<p class="muted">{{ group.title }}: {{ group.unchanged }} unchanged.</p>{% endif %}
 {% endfor %}

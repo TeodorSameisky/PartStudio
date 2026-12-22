@@ -56,7 +56,15 @@ class Rohs(models.TextChoices):
 
 
 class ManufacturerPart(models.Model):
-    """One MPN. Its status exists once and shows on every KPN that uses it."""
+    """One MPN. Its status exists once and shows on every KPN that uses it.
+
+    It is approved on its own. After that, parts can use it, which is approved per part.
+    """
+
+    class State(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        WAITING = "waiting", "Waiting for approval"
+        APPROVED = "approved", "Approved"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     manufacturer = models.ForeignKey(Manufacturer, on_delete=models.PROTECT, related_name="parts")
@@ -75,6 +83,14 @@ class ManufacturerPart(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    state = models.CharField(max_length=10, choices=State.choices, default=State.DRAFT)
+    # Everyone who wrote part of it before the approval. They may not approve it.
+    editors = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="+")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
 
     class Meta:
@@ -127,7 +143,7 @@ class StatusRecord(models.Model):
 
 
 class ApprovedSource(models.Model):
-    """The decision whether an MPN may be used for a KPN."""
+    """The decision whether an approved MPN may be used for a KPN."""
 
     class State(models.TextChoices):
         PROPOSED = "proposed", "Waiting for approval"

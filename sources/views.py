@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,9 +13,11 @@ from accounts.views import needs
 from audit.history import history_page
 from costs.services import offers_for
 from parts.models import Part
-from parts.views import fill, read_version
+from parts.views import fill, read_version, send_choices
 from prices.services import get_prices
-from reviews.services import with_comments
+from reviews import services as reviews
+from reviews.services import KINDS, pending, with_comments
+from reviews.views import chosen_person
 from sources import services
 from sources.forms import ManufacturerForm, MpnForm, StatusForm, UseForm
 from sources.history import mpn_history, part_history
@@ -37,6 +40,8 @@ def mpn_list(request):
         items = items.filter(pk__in=ManufacturerPart.objects.filter(found).values("pk"))
     if status == "due":
         items = services.check_due(items)
+    elif status == "open":
+        items = items.exclude(state=ManufacturerPart.State.APPROVED)
     elif status in Status.values:
         items = items.filter(status=status)
     rohs = request.GET.get("rohs", "")
@@ -59,9 +64,16 @@ def _save_mpn(request, form, action):
     """Save, or return the doubts the user has to confirm."""
     doubts = []
 
+    @transaction.atomic
+    def save(data):
+        item = action({**data, "confirmed": "confirm" in request.POST})
+        if "send" in request.POST:
+            item = reviews.send(request.user, item, item.version, to=chosen_person(request))
+        return item
+
     def run(data):
         try:
-            return action({**data, "confirmed": "confirm" in request.POST})
+            return save(data)
         except services.NeedsConfirmation as error:
             doubts.extend(error.messages)
             return None
@@ -74,15 +86,26 @@ def mpn_new(request):
     form = MpnForm(request.POST or None)
     item, doubts = _save_mpn(request, form, lambda data: services.create_mpn(request.user, **data))
     if item:
-        messages.success(request, f"{item} was created. Set its status next.")
+        result = "sent for approval" if "send" in request.POST else "saved as a draft"
+        messages.success(request, f"{item} was {result}. Record its status next.")
         return redirect("mpn_detail", pk=item.pk)
-    context = {"form": form, "doubts": doubts, "manufacturers": Manufacturer.objects.all()}
+    context = {
+        "form": form,
+        "doubts": doubts,
+        "manufacturers": Manufacturer.objects.all(),
+        "is_draft": True,
+        **send_choices(request.user, KINDS["mpn"]),
+    }
     return render(request, "sources/mpn_form.html", context)
 
 
 @needs(Privilege.SOURCE_DRAFT)
 def mpn_edit(request, pk):
     item = get_object_or_404(ManufacturerPart.objects.select_related("manufacturer"), pk=pk)
+    if item.state == ManufacturerPart.State.WAITING:
+        messages.error(request, "This MPN is waiting for approval. Take it back to change it.")
+        return redirect("mpn_detail", pk=pk)
+    is_draft = item.state == ManufacturerPart.State.DRAFT
     label = str(item)
     version = read_version(request) if request.method == "POST" else item.version
     form = MpnForm(
@@ -92,7 +115,8 @@ def mpn_edit(request, pk):
         request, form, lambda data: services.update_mpn(request.user, item, version, **data)
     )
     if saved:
-        messages.success(request, "The details were saved.")
+        sent = "send" in request.POST
+        messages.success(request, "Sent for approval." if sent else "The details were saved.")
         return redirect("mpn_detail", pk=pk)
     context = {
         "form": form,
@@ -101,6 +125,9 @@ def mpn_edit(request, pk):
         "pk": pk,
         "version": version,
         "manufacturers": Manufacturer.objects.all(),
+        "is_draft": is_draft,
+        "returned": reviews.returned(item),
+        **(send_choices(request.user, KINDS["mpn"], item) if is_draft else {}),
     }
     return render(request, "sources/mpn_form.html", context)
 
@@ -137,7 +164,10 @@ def mpn_detail(request, pk):
         "item": item,
         "status_form": status_form,
         "use_form": use_form,
-        "uses": [(link, services.may_decide(user, link)) for link in uses],
+        "uses": [(link, services.decided_with(link)) for link in uses],
+        "pending": pending(item),
+        "may_send": Privilege.SOURCE_DRAFT in user.privileges,
+        "approved": item.state == ManufacturerPart.State.APPROVED,
         "offers": offers_for(user, item),
         "add_url": reverse("mpn_offer_new", args=[pk]),
         "prices": get_prices(user, item, fetch=task == "prices"),
@@ -184,7 +214,7 @@ def part_add_source(request, kpn):
         text = (
             "Several MPNs match. Open the right one and add the part number there."
             if found
-            else "This MPN does not exist yet. Create it on the MPN page first."
+            else "This MPN does not exist yet. Create it on the MPNs page first."
         )
         messages.error(request, text)
         return redirect("part_detail", kpn=kpn)
@@ -196,46 +226,38 @@ def part_add_source(request, kpn):
             restriction=request.POST.get("restriction", ""),
             reason=request.POST.get("reason", ""),
         )
-        messages.success(request, f"{link.manufacturer_part} was proposed.")
+        revision = services.decided_with(link)
+        how = (
+            f"is approved together with revision {revision.revision}"
+            if revision
+            else "waits for approval"
+        )
+        messages.success(request, f"{link.manufacturer_part} was added and {how}.")
     except ValidationError as error:
         messages.error(request, error.messages[0])
     return redirect("part_detail", kpn=kpn)
 
 
 @require_POST
-@needs(Privilege.SOURCE_APPROVE)
-def source_action(request, pk, action):
+@needs(Privilege.PART_VIEW)
+def source_remove(request, pk):
+    """Withdraw a proposal or stop using an MPN. The service checks who may do it."""
     link = get_object_or_404(ApprovedSource.objects.select_related("part"), pk=pk)
-    actions = {
-        "approve": (services.approve_source, "approved"),
-        "reject": (services.reject_source, "rejected"),
-        "remove": (services.remove_source, "removed"),
-    }
-    if action not in actions:
-        raise Http404
-    run, result = actions[action]
+    proposed = link.state == State.PROPOSED
+    run = services.withdraw_source if proposed else services.remove_source
     try:
-        link = run(request.user, link, note=request.POST.get("note", ""))
-        messages.success(request, f"{link} was {result}.")
+        run(request.user, link, note=request.POST.get("note", ""))
+        messages.success(request, f"{link} was {'withdrawn' if proposed else 'removed'}.")
     except ValidationError as error:
         messages.error(request, error.messages[0])
-    back = {
-        "review": ("review", ["mpn", link.pk]),
-        "part": ("part_detail", [link.part.kpn]),
-        "mpn": ("mpn_detail", [link.manufacturer_part_id]),
-    }
-    name, target = back.get(request.POST.get("back"), ("sourcing", []))
-    return redirect(name, *target)
+    if request.POST.get("back") == "mpn":
+        return redirect("mpn_detail", pk=link.manufacturer_part_id)
+    return redirect("part_detail", kpn=link.part.kpn)
 
 
 @needs(Privilege.PART_VIEW)
 def sourcing(request):
-    waiting = with_comments(ApprovedSource.objects.filter(state=State.PROPOSED))
-    waiting = waiting.select_related(
-        "part__current", "manufacturer_part__manufacturer", "proposed_by"
-    )
     context = {
-        "waiting": [(link, services.may_decide(request.user, link)) for link in waiting],
         "risks": Paginator(services.parts_at_risk(), 50).get_page(request.GET.get("page")),
         "due": services.check_due(ManufacturerPart.objects.all()).count(),
     }

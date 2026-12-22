@@ -8,16 +8,17 @@ from django.utils import timezone
 
 from audit.models import AuditEvent
 from parts.models import Category
-from parts.services import Outdated, create_part
+from parts.services import Outdated, approve, create_part, submit
 from sources import services
 from sources.models import ApprovedSource, Manufacturer, ManufacturerPart, Status
+from tests.helpers import ready
 
 State = ApprovedSource.State
 
 
 @pytest.fixture
 def ada(make_user):
-    return make_user("ada", "part.view", "part.draft", "source.draft")
+    return make_user("ada", "part.view", "part.draft", "part.submit", "source.draft")
 
 
 @pytest.fixture
@@ -26,15 +27,22 @@ def ben(make_user):
 
 
 @pytest.fixture
-def parts(ada):
+def parts(ada, make_user):
+    """Approved parts, so an MPN for them is decided on its own."""
     category = Category.objects.create(code="1102", name="Resistors")
-    return [create_part(ada, category, description=f"Resistor {n}") for n in range(3)]
+    cleo = make_user("cleo", "part.approve")
+    found = [create_part(ada, category, description=f"Resistor {n}") for n in range(3)]
+    for part in found:
+        approve(cleo, submit(ada, part.revisions.get(), 1), 2)
+        part.refresh_from_db()
+    return found
 
 
 def mpn(actor, number="CRCW0603", manufacturer="Vishay", **fields):
-    return services.create_mpn(
+    item = services.create_mpn(
         actor, manufacturer=manufacturer, mpn=number, confirmed=True, **fields
     )
+    return ready(item)
 
 
 def approved(ada, ben, part, item):
@@ -86,11 +94,11 @@ def test_other_spellings_find_the_manufacturer(ada):
         services.update_manufacturer(ada, other, name="Onsemi", other_name="National", reason="x")
 
 
-def test_linked_mpn_keeps_its_identity(ada, parts):
-    item = mpn(ada)
+def test_approved_mpn_keeps_its_identity(ada):
+    item = services.create_mpn(ada, manufacturer="Vishay", mpn="CRCW0603", confirmed=True)
     fields = {"manufacturer": "Vishay", "datasheet_url": "", "notes": "", "reason": "Typo"}
     item = services.update_mpn(ada, item, 1, mpn="CRCW0402", description="a", **fields)
-    services.propose_source(ada, parts[0], item)
+    ready(item)
     with pytest.raises(ValidationError, match="fixed"):
         services.update_mpn(ada, item, 2, mpn="CRCW0805", description="a", **fields)
     services.update_mpn(ada, item, 2, mpn="CRCW0402", description="b", **fields)
@@ -222,15 +230,23 @@ def test_whole_path_through_the_pages(client, ada, ben, parts):
     page = client.post(reverse("mpn_new"), {**data, "confirm": "on"})["Location"]
     checked = {"task": "status", "status": "active", "source": "https://example.com/x"}
     assert client.post(page, checked).status_code == 302
+    client.post(page, {"task": "use", "kpns": "1102-001"})
+    assert not ApprovedSource.objects.exists()  # the MPN itself comes first
+    item = ManufacturerPart.objects.get()
+    review = reverse("review", args=["mpn", item.pk])
+    client.post(review, {"version": item.version, "answer": "send", "text": "Please check"})
+    client.force_login(ben)
+    assert "Please check" in client.get(review).content.decode()
+    client.post(review, {"version": item.version + 1, "answer": "approve"})
+    client.force_login(ada)
     client.post(page, {"task": "use", "kpns": "1102-001, 1102-002"})
     added = client.post("/parts/1102-003/mpns/", {"mpn": "crcw-0603"}, follow=True)
-    assert "was proposed" in added.content.decode()
+    assert "was added and waits for approval" in added.content.decode()
 
     client.force_login(ben)
-    assert "1102-003" in client.get(reverse("sourcing")).content.decode()
+    assert "1102-003" in client.get(reverse("review_list")).content.decode()
     for link in ApprovedSource.objects.all():
-        url = reverse("source_action", args=[link.pk, "approve"])
-        assert client.post(url, {"back": "part"})["Location"] == f"/parts/{link.part.kpn}/"
+        client.post(reverse("review", args=["use", link.pk]), {"version": 1, "answer": "approve"})
     assert "3 parts" in client.get(reverse("mpn_list"), {"q": "vishay"}).content.decode()
 
 
@@ -270,7 +286,7 @@ def test_rohs(client, ada, ben, parts):
     approved(ada, ben, parts[0], item)
     client.force_login(ada)
     url = reverse("mpn_edit", args=[item.pk])
-    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "version": 1, "reason": "Lead"}
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "version": item.version, "reason": "Lead"}
     assert client.post(url, {**data, "rohs": "maybe"}).status_code == 200
     assert client.post(url, {**data, "rohs": "exemption"}).status_code == 302
     event = AuditEvent.objects.latest("at")
@@ -300,7 +316,7 @@ def test_mpn_suggestions(client, make_user, ada, parts):
     url = reverse("mpn_suggestions", args=["1102-001"])
     page = client.get(url, {"q": "rc0603"}).content.decode()
     assert "&lt;b&gt;RC0603" in page and "<b><b>" not in page
-    assert "No other MPN matches" in client.get(url, {"q": "zzz"}).content.decode()
+    assert "No other approved MPN matches" in client.get(url, {"q": "zzz"}).content.decode()
     client.force_login(make_user("viewer", "part.view"))
     assert client.get(url).status_code == 403
 
@@ -336,7 +352,9 @@ def test_viewer_only_reads(client, make_user, ada, parts):
     status_check = {"task": "status", "status": "active", "source": "x"}
     assert client.post(page, status_check).status_code == 403
     assert client.post(page, {"task": "use", "kpns": "1102-002"}).status_code == 403
-    assert client.post(reverse("source_action", args=[link.pk, "approve"])).status_code == 403
+    assert client.post(reverse("source_remove", args=[link.pk])).status_code == 403
+    approve_it = {"version": 1, "answer": "approve"}
+    assert client.post(reverse("review", args=["use", link.pk]), approve_it).status_code == 403
     assert client.get("/mpns/new/").status_code == 403
     client.force_login(make_user("nobody"))
     assert client.get(page).status_code == 403

@@ -1,6 +1,6 @@
 from django.utils.functional import SimpleLazyObject
 
-from reviews.services import assigned_to
+from reviews.services import count_waiting_for
 
 
 def reviews(request):
@@ -8,4 +8,4 @@ def reviews(request):
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         return {}
-    return {"reviews_due": SimpleLazyObject(lambda: assigned_to(user).count())}
+    return {"reviews_due": SimpleLazyObject(lambda: count_waiting_for(user))}

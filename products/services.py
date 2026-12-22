@@ -273,14 +273,21 @@ def start_pcb_revision(actor, pcb, *, name, notes="", repository_ref=""):
     return revision
 
 
-def _lock_draft(revision, version=None):
+def _lock_revision(revision, version, *states):
     revision = PcbRevision.objects.select_for_update().get(pk=revision.pk)
-    if version is not None and revision.version != version:
+    if revision.state not in states or version not in (None, revision.version):
         raise Outdated()
-    if not revision.is_draft:
-        raise ValidationError("A released revision cannot be changed. Start a new one.")
     revision.version += 1
     return revision
+
+
+def _lock_draft(revision, version=None):
+    now = PcbRevision.objects.select_for_update().get(pk=revision.pk)
+    if now.is_released:
+        raise ValidationError("A released revision cannot be changed. Start a new one.")
+    if not now.is_draft:
+        raise ValidationError("This revision is waiting for approval. Take it back to change it.")
+    return _lock_revision(revision, version, PcbRevision.State.DRAFT)
 
 
 @transaction.atomic
@@ -371,13 +378,53 @@ def _file_state(item):
     return {"file": item.name, "kind": item.get_kind_display(), "checksum": item.file_id[:12]}
 
 
+def _move(actor, revision, version, before, after, action, reason=""):
+    revision = _lock_revision(revision, version, before)
+    if after == PcbRevision.State.WAITING:
+        _need_bom(revision)
+    revision.state = after
+    revision.save()
+    record(actor, action, revision, reason=reason)
+    return revision
+
+
+def _need_bom(revision):
+    if not revision.bom_file_id:
+        raise ValidationError("Upload the BOM first.")
+
+
+@transaction.atomic
+def submit_revision(actor, revision, version):
+    require(actor, Privilege.PRODUCT_EDIT)
+    State = PcbRevision.State
+    return _move(actor, revision, version, State.DRAFT, State.WAITING, "pcb.submitted")
+
+
+@transaction.atomic
+def take_back_revision(actor, revision, version):
+    require(actor, Privilege.PRODUCT_EDIT)
+    State = PcbRevision.State
+    return _move(actor, revision, version, State.WAITING, State.DRAFT, "pcb.taken_back")
+
+
+@transaction.atomic
+def return_revision(actor, revision, version, *, note):
+    require(actor, Privilege.PRODUCT_RELEASE)
+    if not note.strip():
+        raise ValidationError("Say what needs to change.")
+    State = PcbRevision.State
+    return _move(actor, revision, version, State.WAITING, State.DRAFT, "pcb.returned", note)
+
+
 @transaction.atomic
 def release(actor, revision, version, *, note=""):
     """Fix a revision for good. It needs a BOM, or where used would miss it."""
     require(actor, Privilege.PRODUCT_RELEASE)
-    revision = _lock_draft(revision, version)
-    if not revision.bom_file_id:
-        raise ValidationError("Upload the BOM first.")
+    if PcbRevision.objects.get(pk=revision.pk).is_released:
+        raise ValidationError("This revision is already released.")
+    State = PcbRevision.State
+    revision = _lock_revision(revision, version, State.DRAFT, State.WAITING)
+    _need_bom(revision)
     revision.state = PcbRevision.State.RELEASED
     revision.released_at, revision.released_by = timezone.now(), actor
     revision.save()

@@ -6,15 +6,14 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.models import User
-from parts.models import PartRevision
 from parts.parameters import rows
 from parts.views import read_version
 from products.models import PcbRevision
 from reviews import services
-from reviews.compare import compare_part
+from reviews.compare import compare_part, compare_pcb
 from reviews.models import Reviewer
-from sources.models import ApprovedSource
-from sources.services import may_decide
+from sources.models import ApprovedSource, ManufacturerPart
+from sources.services import decided_with, mpns_of
 
 
 def _find(request, kind, pk):
@@ -27,81 +26,135 @@ def _find(request, kind, pk):
 
 
 def place(subject):
-    """Where the conversation about this is shown."""
-    if isinstance(subject, PcbRevision):
-        return reverse("pcb_revision", args=[subject.pk]) + "#review"
-    if isinstance(subject, PartRevision) and subject.is_open:
-        return reverse("part_detail", args=[subject.part.kpn]) + "#review"
+    """The review page. An MPN that is new in a part is reviewed with that part."""
+    if isinstance(subject, ApprovedSource):
+        subject = decided_with(subject) or subject
     return reverse("review", args=[services.kind_of(subject).slug, subject.pk])
 
 
-def _row(subject, reviewer=None):
-    return {"subject": subject, "url": place(subject), "reviewer": reviewer}
+def home(subject):
+    """The page of the item itself."""
+    if isinstance(subject, PcbRevision):
+        return reverse("pcb_revision", args=[subject.pk])
+    if isinstance(subject, ManufacturerPart):
+        return reverse("mpn_detail", args=[subject.pk])
+    return reverse("part_detail", args=[subject.part.kpn])
+
+
+def chosen_person(request):
+    """The person from the "Send to" field, or None for everyone who can approve."""
+    try:
+        return User.objects.filter(pk=request.POST.get("to") or None).first()
+    except ValidationError as error:
+        raise Http404 from error
 
 
 def review_list(request):
     user = request.user
-    due = services.assigned_to(user).select_related(
-        "assigned_by",
-        "part_revision__part",
-        "source__part",
-        "source__manufacturer_part__manufacturer",
-        "pcb_revision__pcb",
-    )
-    context = {
-        "due": [_row(item.subject, item) for item in due],
-        "unassigned": [_row(item) for item in services.unassigned(user)],
-        "started": [_row(item) for item in services.started_by(user)],
-    }
+    waiting, others = services.waiting_for(user), services.waiting_for_others(user)
+    own = services.own_work(user)
+    moves = services.last_moves([*waiting, *others, *own])
+
+    def listed(items):
+        return [
+            {"subject": item, "url": place(item), "move": moves.get(str(item.pk))} for item in items
+        ]
+
+    context = {"waiting": listed(waiting), "others": listed(others), "own": listed(own)}
     return render(request, "reviews/review_list.html", context)
 
 
 def review(request, kind, pk):
+    """The changes, the conversation, and one text box to answer."""
     subject = _find(request, kind, pk)
     url = place(subject)
     if url != request.path:
         return redirect(url)
-    context = {"subject": subject, "review": services.panel(request.user, subject)}
+    text = ""
+    if request.method == "POST":
+        text = request.POST.get("text", "")
+        try:
+            result = _answer(request, subject, text)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            subject = _find(request, kind, pk)
+        else:
+            if result:
+                messages.success(request, result)
+            return redirect(url)
+    panel = services.panel(request.user, subject)
+    context = {"subject": subject, "review": panel, "home": home(subject), "text": text}
+    return render(request, "reviews/review.html", context | _changes(subject))
+
+
+def _answer(request, subject, text):
+    user, version = request.user, read_version(request)
+    answer = request.POST.get("answer", "")
+    if answer == "send":
+        services.send(user, subject, version, to=chosen_person(request), text=text)
+        return f"{subject} was sent for approval."
+    if answer == "approve":
+        services.approve(user, subject, version, text=text)
+        return f"{subject} was {'released' if isinstance(subject, PcbRevision) else 'approved'}."
+    if answer == "return":
+        services.send_back(user, subject, version, text=text)
+        return f"{subject} was {'rejected' if isinstance(subject, ApprovedSource) else 'returned'}."
+    if answer == "comment":
+        services.comment(user, subject, text)
+        return ""
+    raise Http404
+
+
+def _changes(subject):
+    """What the reviewer has to look at."""
+    if isinstance(subject, PcbRevision):
+        return {"comparison": compare_pcb(subject), "pcb": subject}
+    if isinstance(subject, ManufacturerPart):
+        return {"mpn": subject}
     if isinstance(subject, ApprovedSource):
-        others = subject.part.sources.filter(state=ApprovedSource.State.APPROVED)
-        others = others.select_related("manufacturer_part__manufacturer")
-        context |= {
-            "link": subject,
-            "may_decide": may_decide(request.user, subject),
-            "approved": [subject, *others] if others else [],
-        }
-    else:
-        context["comparison"] = compare_part(subject)
-        context["values"] = [("Description", subject.description, ""), *rows(subject)]
-    return render(request, "reviews/review.html", context)
+        return {"link": subject, "mpns": _beside_approved(subject.part, [subject])}
+    new = mpns_of(subject)
+    context = {
+        "comparison": compare_part(subject),
+        "revision": subject,
+        "mpns": _beside_approved(subject.part, new, others=subject.is_open) if new else [],
+    }
+    if not context["comparison"]:
+        context["values"] = [(name, value) for name, value, _ in rows(subject)]
+    return context
 
 
-def _run(request, subject, action, result):
+def _beside_approved(part, new, *, others=True):
+    for link in new:
+        link.is_new = True
+    if not others:
+        return new
+    approved = part.sources.filter(state=ApprovedSource.State.APPROVED)
+    approved = approved.exclude(pk__in=[link.pk for link in new])
+    return [*new, *approved.select_related("manufacturer_part__manufacturer")]
+
+
+def _run(request, target, action, result):
     try:
         action()
     except ValidationError as error:
         messages.error(request, error.messages[0])
     else:
-        if result:
-            messages.success(request, result)
-    return redirect(place(subject))
+        messages.success(request, result)
+    return redirect(target)
 
 
 @require_POST
-def review_assign(request, kind, pk):
-    subject = _find(request, kind, pk)
-    try:
-        person = User.objects.filter(pk=request.POST.get("user") or None).first()
-    except ValidationError as error:
-        raise Http404 from error
+def review_ask(request, kind, pk):
+    subject, person = _find(request, kind, pk), chosen_person(request)
     if person is None:
         messages.error(request, "Choose a person.")
         return redirect(place(subject))
     return _run(
         request,
-        subject,
-        lambda: services.assign(request.user, subject, person),
-        f"{person} was asked to review this.",
+        place(subject),
+        lambda: services.ask(request.user, subject, person),
+        f"{person} was asked to look at this.",
     )
 
 
@@ -110,22 +163,20 @@ def reviewer_remove(request, pk):
     reviewer = get_object_or_404(Reviewer, pk=pk)
     return _run(
         request,
-        reviewer.subject,
-        lambda: services.unassign(request.user, reviewer),
-        f"{reviewer.user} is no longer asked to review this.",
+        place(reviewer.subject),
+        lambda: services.unask(request.user, reviewer),
+        f"{reviewer.user} is no longer asked.",
     )
 
 
 @require_POST
-def review_comment(request, kind, pk):
-    """Add a comment, or report the review as done with an optional comment."""
-    subject, text = _find(request, kind, pk), request.POST.get("text", "")
-    if "done" in request.POST:
-        version = read_version(request)
-        return _run(
-            request,
-            subject,
-            lambda: services.finish(request.user, subject, version, text=text),
-            "Your review is done.",
-        )
-    return _run(request, subject, lambda: services.comment(request.user, subject, text), "")
+def review_take_back(request, kind, pk):
+    subject, version = _find(request, kind, pk), read_version(request)
+    take_back = services.kind_of(subject).take_back
+    is_use = isinstance(subject, ApprovedSource)
+    return _run(
+        request,
+        home(subject) if is_use else place(subject),
+        lambda: take_back(request.user, subject, version),
+        "The proposal was withdrawn." if is_use else f"{subject} is a draft again.",
+    )

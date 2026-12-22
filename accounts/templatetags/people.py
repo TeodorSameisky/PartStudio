@@ -18,7 +18,7 @@ def initials(name):
 def avatar(user):
     """The picture alone. Screen readers skip it, so the name must be given beside it."""
     if user is None:
-        return format_html('<span class="avatar" aria-hidden="true">S</span>')  # the system
+        return format_html('<span class="avatar" aria-hidden="true">{}</span>', "S")  # the system
     if user.avatar_key:
         return format_html(
             '<img class="avatar" src="{}" alt="" width="22" height="22">',

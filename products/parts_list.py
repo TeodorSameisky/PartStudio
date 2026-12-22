@@ -65,7 +65,7 @@ def used_parts(products, *, categories=(), query="", units=100, prices=False):
     loose = defaultdict(list)  # lines without a KPN
     texts, drafts, with_lines = {}, [], set()
     for use in uses:
-        if use.revision.is_draft:
+        if not use.revision.is_released:
             drafts.append((use.product, use.revision))
         for line in use.revision.lines.all():
             with_lines.add(use.product)

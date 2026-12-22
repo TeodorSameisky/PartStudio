@@ -22,6 +22,7 @@ from prices.models import Provider
 from prices.providers import CONNECTIONS
 from products import services as products
 from sources import services as sources
+from tests.helpers import ready, use
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +63,7 @@ def items(ada, ben, parts):
     found = []
     for part, number in zip(parts, ("CRCW0603", "RC0603"), strict=False):
         item = sources.create_mpn(ada, manufacturer="Vishay", mpn=number, confirmed=True)
-        sources.approve_source(ben, sources.propose_source(ada, part, item))
+        use(ada, ben, part, item)
         found.append(item)
     return found
 
@@ -241,7 +242,7 @@ def test_missing_prices_are_counted(ada, items, board):
 
 def test_only_approved_mpns_count(ada, parts, board):
     item = sources.create_mpn(ada, manufacturer="Yageo", mpn="NEW", confirmed=True)
-    sources.propose_source(ada, parts[0], item)
+    sources.propose_source(ada, parts[0], ready(item))
     offer(ada, item, "1: 1")
     assert cost(board).total.missing == 2
 

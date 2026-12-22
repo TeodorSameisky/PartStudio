@@ -12,7 +12,7 @@
   <thead><tr><th>Revision</th><th>Status</th><th>What is new</th><th>Tag or commit</th><th>Released</th></tr></thead>
   <tbody>
   {% for item in revisions %}
-  <tr><td><a href="{% url 'pcb_revision' item.pk %}">{{ item.name }}</a></td><td><span class="state{% if item.pk == pcb.newest %} good{% endif %}">{% if not item.is_draft and item.pk != pcb.newest %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</span></td><td>{{ item.notes }}</td><td>{{ item.repository_ref }}</td>
+  <tr><td><a href="{% url 'pcb_revision' item.pk %}">{{ item.name }}</a></td><td><span class="state{% if item.pk == pcb.newest %} good{% endif %}">{% if item.is_released and item.pk != pcb.newest %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</span></td><td>{{ item.notes }}</td><td>{{ item.repository_ref }}</td>
     <td>{% if item.released_at %}{{ item.released_at|date:"Y-m-d" }} by {% person item.released_by %}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5">This PCB has no revision yet.</td></tr>
   {% endfor %}

@@ -34,7 +34,7 @@ def where_used(kpn):
             (use.product, format((line.quantity * use.quantity).normalize(), "f"))
             for use in sorted(revision.uses.all(), key=lambda use: use.product.name)
         ]
-        line.replaced = not revision.is_draft and revision.pk != line.newest
+        line.replaced = revision.is_released and revision.pk != line.newest
         line.current = not line.replaced or bool(line.products)
         rows.append(line)
     return sorted(rows, key=lambda line: not line.current)

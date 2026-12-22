@@ -67,6 +67,7 @@ class PcbRevision(models.Model):
 
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
+        WAITING = "waiting", "Waiting for approval"
         RELEASED = "released", "Released"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -97,7 +98,7 @@ class PcbRevision(models.Model):
         constraints = [
             models.UniqueConstraint("pcb", Lower("name"), name="pcb_revision_once"),
             models.CheckConstraint(
-                condition=models.Q(state="draft", released_at=None)
+                condition=models.Q(state__in=["draft", "waiting"], released_at=None)
                 | models.Q(state="released", released_at__isnull=False),
                 name="pcb_revision_released_at",
             ),
@@ -108,7 +109,12 @@ class PcbRevision(models.Model):
 
     @property
     def is_draft(self):
+        """Can be edited."""
         return self.state == self.State.DRAFT
+
+    @property
+    def is_released(self):
+        return self.state == self.State.RELEASED
 
 
 class BomLine(models.Model):

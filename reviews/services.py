@@ -1,12 +1,13 @@
-"""Assigning reviewers and commenting. One set of rules for everything that is approved."""
+"""Sending, commenting and deciding. One set of steps for everything that is approved."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from operator import attrgetter
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, F, Q, Value
+from django.db.models import Count, Exists, F, OuterRef, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -15,11 +16,13 @@ from accounts.privileges import Privilege
 from accounts.services import require
 from audit.history import about
 from audit.models import AuditEvent, record
+from parts import services as parts
 from parts.models import PartRevision
-from parts.services import Outdated
+from products import services as products
 from products.models import PcbRevision
 from reviews.models import Comment, Reviewer
-from sources.models import ApprovedSource
+from sources import services as sources
+from sources.models import ApprovedSource, ManufacturerPart
 
 
 @dataclass(frozen=True)
@@ -28,47 +31,119 @@ class Kind:
     model: type
     field: str  # on Reviewer and Comment
     view: Privilege
-    approve: Privilege
-    assign: tuple  # any of these may choose reviewers
-    open: tuple  # states in which people can comment and be assigned
-    waiting: tuple  # states in which reviewers are expected to act
+    write: Privilege  # may take it back
+    send_right: Privilege | None  # None: it waits from the start
+    approve_right: Privilege
+    waiting: str
+    submit: Callable | None
+    take_back: Callable
+    approve: Callable
+    send_back: Callable
+    approve_label: str = "Approve"
+    return_label: str = "Return"
+
+    @property
+    def open(self):
+        """States in which people can comment and be asked."""
+        return (self.waiting, "draft") if self.send_right else (self.waiting,)
 
 
 KINDS = {
     kind.slug: kind
     for kind in (
         Kind(
-            "part",
-            PartRevision,
-            "part_revision",
-            Privilege.PART_VIEW,
-            Privilege.PART_APPROVE,
-            (Privilege.PART_DRAFT, Privilege.PART_SUBMIT, Privilege.PART_APPROVE),
-            PartRevision.OPEN,
-            (PartRevision.State.IN_REVIEW,),
+            slug="part",
+            model=PartRevision,
+            field="part_revision",
+            view=Privilege.PART_VIEW,
+            write=Privilege.PART_DRAFT,
+            send_right=Privilege.PART_SUBMIT,
+            approve_right=Privilege.PART_APPROVE,
+            waiting=PartRevision.State.IN_REVIEW,
+            submit=parts.submit,
+            take_back=parts.take_back,
+            approve=parts.approve,
+            send_back=parts.return_for_changes,
         ),
         Kind(
-            "mpn",
-            ApprovedSource,
-            "source",
-            Privilege.PART_VIEW,
-            Privilege.SOURCE_APPROVE,
-            (Privilege.SOURCE_DRAFT, Privilege.SOURCE_APPROVE),
-            (ApprovedSource.State.PROPOSED,),
-            (ApprovedSource.State.PROPOSED,),
+            slug="mpn",
+            model=ManufacturerPart,
+            field="manufacturer_part",
+            view=Privilege.PART_VIEW,
+            write=Privilege.SOURCE_DRAFT,
+            send_right=Privilege.SOURCE_DRAFT,
+            approve_right=Privilege.SOURCE_APPROVE,
+            waiting=ManufacturerPart.State.WAITING,
+            submit=sources.submit_mpn,
+            take_back=sources.take_back_mpn,
+            approve=sources.approve_mpn,
+            send_back=sources.return_mpn,
         ),
         Kind(
-            "pcb",
-            PcbRevision,
-            "pcb_revision",
-            Privilege.PRODUCT_VIEW,
-            Privilege.PRODUCT_RELEASE,
-            (Privilege.PRODUCT_EDIT, Privilege.PRODUCT_RELEASE),
-            (PcbRevision.State.DRAFT,),
-            (PcbRevision.State.DRAFT,),
+            slug="use",  # of an MPN in a part. It never changes, so it has no version.
+            model=ApprovedSource,
+            field="source",
+            view=Privilege.PART_VIEW,
+            write=Privilege.SOURCE_DRAFT,
+            send_right=None,
+            approve_right=Privilege.SOURCE_APPROVE,
+            waiting=ApprovedSource.State.PROPOSED,
+            submit=None,
+            take_back=lambda actor, link, version: sources.withdraw_source(actor, link),
+            approve=lambda actor, link, version, note: sources.approve_source(
+                actor, link, note=note
+            ),
+            send_back=lambda actor, link, version, note: sources.reject_source(
+                actor, link, note=note
+            ),
+            return_label="Reject",
+        ),
+        Kind(
+            slug="pcb",
+            model=PcbRevision,
+            field="pcb_revision",
+            view=Privilege.PRODUCT_VIEW,
+            write=Privilege.PRODUCT_EDIT,
+            send_right=Privilege.PRODUCT_EDIT,
+            approve_right=Privilege.PRODUCT_RELEASE,
+            waiting=PcbRevision.State.WAITING,
+            submit=products.submit_revision,
+            take_back=products.take_back_revision,
+            approve=products.release,
+            send_back=products.return_revision,
+            approve_label="Release",
         ),
     )
 }
+
+# What the conversation shows beside the comments. Everything else is in the history.
+STEPS = [
+    "review.assigned",
+    "review.unassigned",
+    "review.done",  # no longer recorded
+    "revision.submitted",
+    "revision.taken_back",
+    "revision.returned",
+    "revision.approved",
+    "revision.withdrawn",
+    "mpn.submitted",
+    "mpn.taken_back",
+    "mpn.returned",
+    "mpn.approved",
+    "source.proposed",
+    "source.withdrawn",
+    "source.rejected",
+    "source.approved",
+    "source.removed",
+    "pcb.submitted",
+    "pcb.taken_back",
+    "pcb.returned",
+    "pcb.released",
+]
+# The newest of these says how an open item got its state.
+MOVES = [
+    step for step in STEPS if step.endswith(("submitted", "taken_back", "returned", "proposed"))
+]
 
 
 def kind_of(subject):
@@ -80,16 +155,42 @@ def is_open(subject):
 
 
 def is_waiting(subject):
-    return subject.state in kind_of(subject).waiting
+    return subject.state == kind_of(subject).waiting
 
 
 def version_of(subject):
-    return getattr(subject, "version", 1)  # an MPN proposal never changes
+    return getattr(subject, "version", 1)
 
 
-def may_assign(actor, subject):
+def may_ask(actor, subject):
     kind = kind_of(subject)
-    return kind.view in actor.privileges and any(p in actor.privileges for p in kind.assign)
+    rights = {kind.write, kind.send_right, kind.approve_right}
+    return kind.view in actor.privileges and bool(rights & set(actor.privileges))
+
+
+def why_not(actor, subject):
+    """Why this person may not approve it, or nothing."""
+    kind = kind_of(subject)
+    if kind.approve_right not in actor.privileges:
+        return "You may not approve this."
+    if isinstance(subject, PartRevision):
+        return parts.why_not(actor, subject)
+    if isinstance(subject, ManufacturerPart) and not sources.may_decide_mpn(actor, subject):
+        return "You worked on this MPN, so someone else must approve it."
+    if isinstance(subject, ApprovedSource):
+        if not sources.may_decide(actor, subject):
+            return "You proposed this, so someone else must approve it."
+        if subject.manufacturer_part.state != ManufacturerPart.State.APPROVED:
+            return "The MPN itself is not approved yet."
+    return ""
+
+
+def may_return(actor, subject):
+    if isinstance(subject, PartRevision):
+        return parts.may_return(actor, subject)
+    if isinstance(subject, ApprovedSource):
+        return sources.may_decide(actor, subject)
+    return not why_not(actor, subject)
 
 
 def _workers(subject):
@@ -101,18 +202,19 @@ def _workers(subject):
     return list(subject.editors.values_list("pk", flat=True))
 
 
-def candidates(subject):
-    """Who can be asked, as (those who may approve, those who can only review)."""
-    kind = kind_of(subject)
+def candidates(kind, subject=None):
+    """Who can be asked, as (those who may approve, those who can only comment)."""
 
     def holders(privilege):
         granted = RolePrivilege.objects.filter(privilege=privilege)
         return Q(is_superuser=True) | Q(assignments__role__in=granted.values("role"))
 
-    people = User.objects.filter(is_active=True).exclude(pk__in=_workers(subject))
-    people = people.exclude(pk__in=subject.reviewers.values("user"))
+    people = User.objects.filter(is_active=True)
+    if subject:
+        people = people.exclude(pk__in=_workers(subject))
+        people = people.exclude(pk__in=subject.reviewers.values("user"))
     people = people.filter(holders(kind.view)).distinct()
-    approvers = set(people.filter(holders(kind.approve)).values_list("pk", flat=True))
+    approvers = set(people.filter(holders(kind.approve_right)).values_list("pk", flat=True))
     people = sorted(people, key=lambda person: str(person).casefold())
     return (
         [person for person in people if person.pk in approvers],
@@ -128,11 +230,11 @@ def _lock(subject):
 
 
 @transaction.atomic
-def assign(actor, subject, user):
-    if not may_assign(actor, subject):
+def ask(actor, subject, user):
+    if not may_ask(actor, subject):
         raise PermissionDenied("You may not choose reviewers here.")
     subject = _lock(subject)
-    if user not in [person for group in candidates(subject) for person in group]:
+    if user not in [x for group in candidates(kind_of(subject), subject) for x in group]:
         raise ValidationError(f"{user} cannot review this or was already asked.")
     reviewer = Reviewer.objects.create(
         **{kind_of(subject).field: subject}, user=user, assigned_by=actor
@@ -142,13 +244,24 @@ def assign(actor, subject, user):
 
 
 @transaction.atomic
-def unassign(actor, reviewer):
+def unask(actor, reviewer):
     subject = reviewer.subject
-    if not may_assign(actor, subject):
+    if not may_ask(actor, subject):
         raise PermissionDenied("You may not choose reviewers here.")
     subject = _lock(subject)
     if Reviewer.objects.filter(pk=reviewer.pk).delete()[0]:
         record(actor, "review.unassigned", subject, before={"reviewer": str(reviewer.user)})
+
+
+@transaction.atomic
+def send(actor, subject, version, *, to=None, text=""):
+    """Send a draft for approval, to one person or to everyone who may approve it."""
+    subject = kind_of(subject).submit(actor, subject, version)
+    if to:
+        ask(actor, subject, to)
+    if text.strip():
+        comment(actor, subject, text)
+    return subject
 
 
 @transaction.atomic
@@ -161,63 +274,91 @@ def comment(actor, subject, text):
     entry = Comment(**{kind.field: subject}, author=actor, text=text.strip())
     entry.full_clean()
     entry.save()
+    if is_waiting(subject) and why_not(actor, subject):
+        _finish(actor, subject)  # there is nothing else this person could do
     return entry
 
 
 @transaction.atomic
-def finish(actor, subject, version, *, text=""):
-    """An asked person reports that they reviewed the version they saw."""
-    require(actor, kind_of(subject).view)
-    subject = _lock(subject)
-    if version_of(subject) != version or not is_waiting(subject):
-        raise Outdated()
-    reviewer = subject.reviewers.filter(user=actor).first()
-    if reviewer is None:
-        raise PermissionDenied("You were not asked to review this.")
-    if text.strip():
-        comment(actor, subject, text)
-    reviewer.done_version, reviewer.done_at = version, timezone.now()
-    reviewer.save(update_fields=["done_version", "done_at"])
-    record(actor, "review.done", subject)
-    return reviewer
+def approve(actor, subject, version, *, text=""):
+    done = kind_of(subject).approve(actor, subject, version, note=text.strip())
+    _finish(actor, subject)
+    return done
+
+
+@transaction.atomic
+def send_back(actor, subject, version, *, text):
+    done = kind_of(subject).send_back(actor, subject, version, note=text.strip())
+    _finish(actor, subject)
+    return done
+
+
+def _finish(actor, subject):
+    now = {"done_version": version_of(subject), "done_at": timezone.now()}
+    subject.reviewers.filter(user=actor).update(**now)
 
 
 # --- For the pages ---------------------------------------------------------
 
 
+def pending(subject):
+    """People who were asked and have not answered this version."""
+    if not is_waiting(subject):
+        return []
+    people = subject.reviewers.select_related("user")
+    return [r for r in people if (r.done_version or 0) < version_of(subject)]
+
+
+def last_moves(subjects):
+    """By item: the event that made it a draft or sent it."""
+    wanted = Q(pk__in=[])
+    for kind in KINDS.values():
+        wanted |= about([item for item in subjects if isinstance(item, kind.model)])
+    events = AuditEvent.objects.filter(wanted, action__in=MOVES).select_related("actor")
+    return {event.entity_id: event for event in events.order_by("at")}
+
+
+def returned(subject):
+    """The event with the reason, if this draft came back from a reviewer."""
+    move = last_moves([subject]).get(str(subject.pk)) if is_open(subject) else None
+    return move if move and move.action.endswith("returned") else None
+
+
 def panel(user, subject):
-    """Everything the review panel shows."""
-    # The decision itself counts as one more version.
-    version = version_of(subject)
-    final = version if is_open(subject) or not hasattr(subject, "version") else version - 1
-    reviewers = list(subject.reviewers.select_related("user"))
-    for reviewer in reviewers:
-        reviewer.done = reviewer.done_version == final
-    mine = next((r for r in reviewers if r.user_id == user.pk), None)
-    assigning = is_open(subject) and may_assign(user, subject)
-    approvers, others = candidates(subject) if assigning else ([], [])
+    """Everything the review page needs around the changes."""
+    kind, waiting = kind_of(subject), is_waiting(subject)
+    draft = is_open(subject) and not waiting
+    asking = is_open(subject) and may_ask(user, subject)
+    may_send = draft and kind.send_right in user.privileges
+    approvers, others = candidates(kind, subject) if asking else ([], [])
+    reason = why_not(user, subject) if waiting else ""
     return {
-        "kind": kind_of(subject).slug,
+        "kind": kind,
         "subject": subject,
-        "version": version,
+        "version": version_of(subject),
         "open": is_open(subject),
-        "reviewers": reviewers,
-        "may_finish": bool(mine and not mine.done and is_waiting(subject)),
-        "assigning": assigning,
-        "approvers": approvers,
-        "others": others,
+        "waiting": waiting,
+        "pending": pending(subject),
+        "reviewers": subject.reviewers.select_related("user") if asking else [],
+        "returned": returned(subject),
+        "asking": asking and waiting,
+        "approvers": [person for person in approvers if person != user],
+        "others": [person for person in others if person != user],
+        "may_send": may_send,
+        "may_approve": waiting and not reason,
+        "may_return": waiting and may_return(user, subject),
+        "may_take_back": waiting and kind.write in user.privileges,
+        "why_not": reason if kind.approve_right in user.privileges else "",
         "talk": conversation(subject),
     }
 
 
 def conversation(subject):
     """Comments and recorded steps in the order they happened."""
-    events = AuditEvent.objects.filter(about([subject])).select_related("actor")
-    talk = [*subject.comments.select_related("author"), *events]
+    events = AuditEvent.objects.filter(about([subject]), action__in=STEPS).select_related("actor")
     for entry in events:
-        entry.note = "" if entry.action == "revision.edited" else entry.reason
         entry.who = ((entry.after or entry.before) or {}).get("reviewer", "")
-    return sorted(talk, key=attrgetter("at"))
+    return sorted([*subject.comments.select_related("author"), *events], key=attrgetter("at"))
 
 
 def with_comments(queryset):
@@ -226,41 +367,93 @@ def with_comments(queryset):
     return counted.order_by(*queryset.model._meta.ordering)
 
 
-def _in_states(name):
-    wanted = Q()
-    for kind in KINDS.values():
-        wanted |= Q(**{f"{kind.field}__state__in": getattr(kind, name)})
-    return wanted
+def _related(kind, queryset):
+    names = {
+        "part": ["part"],
+        "mpn": ["manufacturer"],
+        "use": ["part", "manufacturer_part__manufacturer"],
+        "pcb": ["pcb"],
+    }
+    return queryset.select_related(*names[kind.slug])
 
 
-def assigned_to(user):
-    """Reviews this person was asked for and has not done yet."""
-    allowed = Q(pk__in=[])
+def asked_of(user):
+    """Requests this person has not answered yet."""
+    wanted = Q(pk__in=[])
     for kind in KINDS.values():
         if kind.view in user.privileges:
-            allowed |= Q(**{f"{kind.field}__isnull": False})
-    now = Coalesce("part_revision__version", "pcb_revision__version", Value(1))
-    due = Q(done_version=None) | Q(done_version__lt=F("now"))
-    return user.reviews.annotate(now=now).filter(_in_states("waiting"), allowed, due)
-
-
-def unassigned(user):
-    """What this person may decide and nobody was asked to review."""
-    rows = []
-    for kind in (KINDS["part"], KINDS["mpn"]):  # a PCB draft does not say it is ready
-        if kind.approve in user.privileges:
-            found = kind.model.objects.filter(state__in=kind.waiting, reviewers=None)
-            rows += [item for item in found[:50] if user.pk not in _workers(item)]
-    return rows
-
-
-def started_by(user):
-    """Own work that waits for an answer, or was returned."""
-    State = PartRevision.State
-    parts = PartRevision.objects.filter(editors=user).filter(
-        Q(state=State.IN_REVIEW) | Q(state=State.DRAFT, decided_at__isnull=False)
+            wanted |= Q(**{f"{kind.field}__state": kind.waiting})
+    now = Coalesce(
+        "part_revision__version", "manufacturer_part__version", "pcb_revision__version", Value(1)
     )
-    links = ApprovedSource.objects.filter(proposed_by=user, state=ApprovedSource.State.PROPOSED)
-    parts = with_comments(parts).select_related("part")
-    links = with_comments(links).select_related("part", "manufacturer_part__manufacturer")
-    return [*parts[:50], *links[:50]]
+    due = Q(done_version=None) | Q(done_version__lt=F("now"))
+    found = user.reviews.annotate(now=now).filter(wanted, due)
+    return found.exclude(source__in=sources.all_decided_with_a_part()).exclude(
+        # The MPN itself comes first.
+        source__in=ApprovedSource.objects.exclude(
+            manufacturer_part__state=ManufacturerPart.State.APPROVED
+        )
+    )
+
+
+def _decidable(user, kind):
+    """What waits and this person may approve. Says for each whether someone was asked."""
+    found = kind.model.objects.filter(state=kind.waiting)
+    if kind.approve_right not in user.privileges or kind.view not in user.privileges:
+        found = found.none()
+    own_too = settings.ALLOW_SELF_APPROVAL
+    if kind.slug in ("part", "mpn") and not own_too:
+        found = found.exclude(editors=user)
+    if kind.slug == "use":
+        found = found.exclude(pk__in=sources.all_decided_with_a_part())
+        found = found.filter(manufacturer_part__state=ManufacturerPart.State.APPROVED)
+        if not own_too:
+            found = found.exclude(proposed_by=user)
+    if kind.slug == "part":
+        new = ApprovedSource.objects.filter(state=ApprovedSource.State.PROPOSED)
+        if Privilege.SOURCE_APPROVE in user.privileges:
+            early = ~Q(manufacturer_part__state=ManufacturerPart.State.APPROVED)
+            new = new.filter(early if own_too else early | Q(proposed_by=user))
+        found = found.exclude(part__in=new.values("part"))
+    version = Value(1) if kind.slug == "use" else OuterRef("version")
+    asked = Reviewer.objects.filter(**{kind.field: OuterRef("pk")})
+    asked = asked.filter(Q(done_version=None) | Q(done_version__lt=version))
+    return found.annotate(asked=Exists(asked))
+
+
+def waiting_for(user):
+    """What this person should decide or comment on: requests to them come first."""
+    requests = asked_of(user).order_by("assigned_at").select_related(*Reviewer.SUBJECT_PATHS)
+    return [request.subject for request in requests] + _listed(user, asked=False)
+
+
+def waiting_for_others(user):
+    """What this person could decide too, although someone else was asked."""
+    mine = {request.subject.pk for request in asked_of(user)}
+    return [item for item in _listed(user, asked=True) if item.pk not in mine]
+
+
+def _listed(user, *, asked):
+    return [
+        item
+        for kind in KINDS.values()
+        for item in _related(kind, _decidable(user, kind).filter(asked=asked))[:50]
+    ]
+
+
+def count_waiting_for(user):
+    free = (_decidable(user, kind).filter(asked=False).count() for kind in KINDS.values())
+    return asked_of(user).count() + sum(free)
+
+
+def own_work(user):
+    """Open work of this person: drafts, returned and sent. PCB drafts belong to nobody."""
+    own = {"part": Q(editors=user), "mpn": Q(editors=user), "use": Q(proposed_by=user)}
+    rows = []
+    for slug, mine in own.items():
+        kind = KINDS[slug]
+        found = kind.model.objects.filter(mine, state__in=kind.open)
+        if slug == "use":
+            found = found.exclude(pk__in=sources.all_decided_with_a_part())
+        rows += _related(kind, found)[:50]
+    return rows

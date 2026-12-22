@@ -101,7 +101,7 @@ class PartRevision(models.Model):
 
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
-        IN_REVIEW = "in_review", "In review"
+        IN_REVIEW = "in_review", "Waiting for approval"
         APPROVED = "approved", "Approved"
         WITHDRAWN = "withdrawn", "Withdrawn"
 

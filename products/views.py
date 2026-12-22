@@ -40,8 +40,7 @@ from products.models import (
 )
 from products.parts_list import as_csv, used_parts
 from products.usage import newest_released, pcb_history, product_history, where_used
-from reviews.compare import compare_pcb
-from reviews.services import panel
+from reviews.services import pending
 
 
 def _page(request, items):
@@ -154,7 +153,7 @@ def product_detail(request, pk):
             options = revisions.filter(pcb=use.pcb)
             change = UseForm(initial=initial, revisions=options, auto_id=f"{use.pk}_%s")
         newer = None
-        if use.newest and use.newest != use.revision_id and not use.revision.is_draft:
+        if use.newest and use.newest != use.revision_id and use.revision.is_released:
             newer = PcbRevision.objects.get(pk=use.newest)
         rows.append((use, newer, change))
     context = {
@@ -238,7 +237,7 @@ def pcb_list(request):
     for pcb in page:
         revisions = pcb.revisions.all()
         pcb.released = next((r for r in revisions if r.pk == pcb.newest), None)
-        pcb.drafts = [r for r in revisions if r.is_draft]
+        pcb.drafts = [r for r in revisions if not r.is_released]
     return render(request, "products/pcb_list.html", {"page": page, "query": query})
 
 
@@ -346,24 +345,10 @@ def pcb_revision(request, pk):
         "uses": revision.uses.select_related("product"),
         "bom_form": bom_form,
         "file_form": file_form,
-        "review": panel(user, revision),
-        "comparison": compare_pcb(revision),
+        "pending": pending(revision),
+        "may_send": Privilege.PRODUCT_EDIT in user.privileges,
     }
     return render(request, "products/pcb_revision.html", context)
-
-
-@require_POST
-@needs(Privilege.PRODUCT_RELEASE)
-def pcb_release(request, pk):
-    revision = get_object_or_404(PcbRevision, pk=pk)
-    try:
-        note = request.POST.get("note", "")
-        services.release(request.user, revision, read_version(request), note=note)
-    except ValidationError as error:
-        messages.error(request, error.messages[0])
-    else:
-        messages.success(request, "The revision was released.")
-    return redirect("pcb_revision", pk=pk)
 
 
 def send_file(stored, name):

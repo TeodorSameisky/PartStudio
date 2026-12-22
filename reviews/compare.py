@@ -23,6 +23,14 @@ class Group:
     rows: list
     unchanged: int = 0  # rows left out because they are the same
 
+    @property
+    def changed(self):
+        return [row for row in self.rows if row.changed]
+
+    @property
+    def same(self):
+        return [row for row in self.rows if not row.changed]
+
 
 @dataclass
 class BomChange:
@@ -53,7 +61,7 @@ class BomDiff:
 
 @dataclass
 class Comparison:
-    before: object
+    name: object  # of the revision it is compared with
     groups: list = field(default_factory=list)
     bom: BomDiff | None = None
 
@@ -85,7 +93,7 @@ def compare_part(revision):
         *values,
         row("Notes", base.notes, revision.notes),
     ]
-    return Comparison(base, [Group("Value", rows)])
+    return Comparison(base.revision, [Group("Value", rows)])
 
 
 def compare_pcb(revision):
@@ -93,7 +101,7 @@ def compare_pcb(revision):
     released = PcbRevision.objects.filter(
         pcb=revision.pcb_id, state=PcbRevision.State.RELEASED
     ).exclude(pk=revision.pk)
-    if not revision.is_draft:
+    if revision.is_released:
         released = released.filter(released_at__lt=revision.released_at)
     base = released.order_by("-released_at").first()
     if base is None:
@@ -110,7 +118,7 @@ def compare_pcb(revision):
         _differences("Details", details),
         _differences("Manufacturing files", _file_rows(base, revision)),
     ]
-    return Comparison(base, groups, _compare_boms(base, revision))
+    return Comparison(base.name, groups, _compare_boms(base, revision))
 
 
 def _differences(title, rows):

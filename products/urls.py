@@ -26,7 +26,6 @@ urlpatterns = [
     path("pcbs/<uuid:pk>/revisions/new/", views.pcb_revision_new, name="pcb_revision_new"),
     path("pcb-revisions/<uuid:pk>/", views.pcb_revision, name="pcb_revision"),
     path("pcb-revisions/<uuid:pk>/edit/", views.pcb_revision_edit, name="pcb_revision_edit"),
-    path("pcb-revisions/<uuid:pk>/release/", views.pcb_release, name="pcb_release"),
     path("pcb-revisions/<uuid:pk>/bom/", views.bom_download, name="bom_download"),
     path("pcb-revisions/<uuid:pk>/health/", views.pcb_health, name="pcb_health"),
     path("products/list/", views.parts_list, name="parts_list"),

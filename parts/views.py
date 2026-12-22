@@ -3,6 +3,7 @@ import uuid
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -24,10 +25,10 @@ from parts.models import Category, NumberReservation, Parameter, Part, PartRevis
 from parts.search import find_parts, search, with_values
 from parts.units import COMMON
 from products.usage import where_used
-from reviews.compare import compare_part
-from reviews.services import panel, with_comments
+from reviews import services as reviews
+from reviews.services import KINDS, pending, with_comments
 from sources.models import ApprovedSource
-from sources.services import may_decide as may_decide_source
+from sources.services import decided_with
 
 State = PartRevision.State
 
@@ -110,24 +111,25 @@ def part_detail(request, kpn):
     revisions = part.revisions.select_related("decided_by").prefetch_related("editors")
     revisions = list(with_comments(revisions))
     open_revision = next((r for r in revisions if r.is_open), None)
+    shown = part.current or open_revision or revisions[0]
     sources = with_comments(part.sources.filter(state__in=ApprovedSource.OPEN))
     sources = sources.select_related("part", "manufacturer_part__manufacturer")
     used = where_used(part.kpn) if Privilege.PRODUCT_VIEW in request.user.privileges else []
     context = {
         "used": [line for line in used if line.current],
         "used_before": sum(not line.current for line in used),
-        "values": parameters.rows(part.current) if part.current else [],
-        "open_values": parameters.rows(open_revision) if open_revision else [],
-        "comparison": compare_part(open_revision) if open_revision else None,
+        "shown": shown,
+        "values": parameters.rows(shown),
         "part": part,
         "revisions": revisions,
         "open": open_revision,
-        "may_decide": bool(open_revision) and services.may_decide(request.user, open_revision),
-        "review": panel(request.user, open_revision) if open_revision else None,
+        "pending": pending(open_revision) if open_revision else [],
+        "open_name": f"Revision {open_revision.revision}" if open_revision else "",
+        "may_send": Privilege.PART_SUBMIT in request.user.privileges,
         "offers": offers_for(request.user, part),
         "add_url": reverse("part_offer_new", args=[part.kpn]),
         "State": State,
-        "sources": [(link, may_decide_source(request.user, link)) for link in sources],
+        "sources": [(link, decided_with(link)) for link in sources],
     }
     return render(request, "parts/part_detail.html", context)
 
@@ -138,7 +140,7 @@ def part_edit(request, kpn):
     part = get_object_or_404(Part.objects.select_related("category", "current"), kpn=kpn)
     source = services.editable(part)
     if source.state == State.IN_REVIEW:
-        messages.error(request, "This part is waiting for approval. Return or withdraw it first.")
+        messages.error(request, "This part is waiting for approval. Take it back to change it.")
         return redirect("part_detail", kpn=kpn)
     is_draft = source.state == State.DRAFT
     source_id, version, send = source.pk, source.version, False
@@ -154,13 +156,15 @@ def part_edit(request, kpn):
         ask_reason=not is_draft or bool(reason),
         initial={"change_reason": reason},
     )
-    saved = fill(
-        request,
-        form,
-        lambda data: services.change_part(
-            request.user, part, _uuid(source_id), version, send=send, **data
-        ),
-    )
+
+    @transaction.atomic
+    def save(data):
+        revision = services.change_part(request.user, part, _uuid(source_id), version, **data)
+        if not send:
+            return revision
+        return reviews.send(request.user, revision, revision.version, to=_to(request))
+
+    saved = fill(request, form, save)
     if saved:
         result = "sent for approval" if send else "saved as a draft"
         messages.success(request, f"Revision {saved.revision} was {result}.")
@@ -171,8 +175,25 @@ def part_edit(request, kpn):
         "source": source_id,
         "version": version,
         "draft": source if is_draft else None,
+        "returned": reviews.returned(source),
+        **send_choices(request.user, KINDS["part"], source if is_draft else None),
     }
     return render(request, "parts/part_edit.html", context)
+
+
+def send_choices(user, kind, subject=None):
+    """People for the "Send to" field of an edit page."""
+    approvers, others = reviews.candidates(kind, subject)
+    return {
+        "approvers": [person for person in approvers if person != user],
+        "others": [person for person in others if person != user],
+    }
+
+
+def _to(request):
+    from reviews.views import chosen_person  # it imports this module
+
+    return chosen_person(request)
 
 
 def _uuid(text):
@@ -190,33 +211,16 @@ def read_version(request):
 
 
 @require_POST
-@needs(Privilege.PART_VIEW)
-def revision_action(request, pk, action):
-    """Submit, withdraw, approve or return. The service checks who may do it."""
+@needs(Privilege.PART_DRAFT)
+def revision_withdraw(request, pk):
     revision = get_object_or_404(PartRevision.objects.select_related("part"), pk=pk)
-    version, note = read_version(request), request.POST.get("note", "")
-    user = request.user
-    actions = {
-        "submit": (lambda: services.submit(user, revision, version), "sent for approval"),
-        "withdraw": (lambda: services.withdraw(user, revision, version, note=note), "withdrawn"),
-        "approve": (
-            lambda: services.approve(user, revision, version, note=note),
-            "approved",
-        ),
-        "return": (
-            lambda: services.return_for_changes(user, revision, version, note=note),
-            "returned for changes",
-        ),
-    }
-    if action not in actions:
-        raise Http404
-    run, result = actions[action]
+    note = request.POST.get("note", "")
     try:
-        run()
+        services.withdraw(request.user, revision, read_version(request), note=note)
     except ValidationError as error:
         messages.error(request, error.messages[0])
     else:
-        messages.success(request, f"Revision {revision.revision} was {result}.")
+        messages.success(request, f"Revision {revision.revision} was withdrawn.")
     return redirect("part_detail", kpn=revision.part.kpn)
 
 

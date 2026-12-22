@@ -183,7 +183,7 @@ def _purchase_state(purchase):
 @transaction.atomic
 def add_purchase(actor, revision, **fields):
     require(actor, Privilege.COST_EDIT)
-    if revision.is_draft:
+    if not revision.is_released:
         raise ValidationError("Release the revision first, so it is clear what was bought.")
     purchase = Purchase(revision=revision, created_by=actor, **fields)
     purchase.full_clean()

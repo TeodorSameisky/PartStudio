@@ -2,26 +2,14 @@
 {% block title %}{{ revision }}{% endblock %}
 {% block content %}
 <div class="head"><h1><a href="{% url 'pcb_detail' revision.pcb.pk %}">{{ revision.pcb }}</a> revision {{ revision.name }}</h1><div class="tools">{% if "part.view" in user.privileges %}<a href="{% url 'pcb_health' revision.pk %}">BOM health</a>{% endif %}{% if "cost.view" in user.privileges %}<a href="{% url 'pcb_cost' revision.pk %}">BOM cost</a>{% endif %}{% if revision.is_draft and "product.edit" in user.privileges %}{% url 'pcb_revision_edit' revision.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=revision %}{% endif %}</div></div>
+{% if not revision.is_released %}{% include "reviews/_banner.html" with kind="pcb" item=revision sending=may_send %}{% endif %}
 <dl>
-  <dt>Status</dt><dd><span class="state{% if not revision.is_draft %} good{% endif %}">{{ revision.get_state_display }}</span>{% if revision.released_at %} <span class="sub">{{ revision.released_at|date:"Y-m-d" }} by {% person revision.released_by %}</span>{% endif %}</dd>
+  {% if revision.is_released %}<dt>Released</dt><dd>{{ revision.released_at|date:"Y-m-d" }} by {% person revision.released_by %} <a class="kpn" href="{% url 'review' 'pcb' revision.pk %}">Show review</a></dd>{% endif %}
   <dt>What is new</dt><dd>{{ revision.notes|linebreaksbr|default:"Not described" }}</dd>
   <dt>Repository</dt><dd>{% if revision.pcb.repository_url %}<a href="{{ revision.pcb.repository_url }}" rel="noopener noreferrer">{{ revision.pcb.repository_url }}</a>{% else %}Not set{% endif %}</dd>
   <dt>Tag or commit</dt><dd>{{ revision.repository_ref|default:"Not set" }}</dd>
   <dt>Used in</dt><dd>{% for use in uses %}<a href="{% url 'product_detail' use.product.pk %}">{{ use.product }}</a>{% if not forloop.last %}, {% endif %}{% empty %}No product{% endfor %}</dd>
 </dl>
-{% if comparison %}
-<h2>What changed</h2>
-{% include "reviews/_compare.html" with word="released" base=comparison.before.name %}
-{% endif %}
-{% if revision.is_draft and "product.release" in user.privileges %}
-<details><summary>Release this revision</summary>
-<p class="muted">After the release its BOM and files can never be changed.</p>
-<form method="post" action="{% url 'pcb_release' revision.pk %}" class="decide">{% csrf_token %}
-  <input type="hidden" name="version" value="{{ revision.version }}">
-  <input type="text" name="note" maxlength="300" aria-label="Note" placeholder="Note (optional)"><button>Release</button>
-</form></details>
-{% endif %}
-
 <h2>Manufacturing files</h2>
 <div class="table"><table>
   <thead><tr><th>File</th><th>Kind</th><th>Size</th>{% if revision.is_draft and "product.edit" in user.privileges %}<th></th>{% endif %}</tr></thead>
@@ -63,5 +51,4 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% include "reviews/_panel.html" %}
 {% endblock %}

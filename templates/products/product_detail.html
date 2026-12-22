@@ -15,7 +15,7 @@
   <tbody>
   {% for use, newer, change in rows %}
   <tr><td><a href="{% url 'pcb_detail' use.pcb.pk %}">{{ use.pcb }}</a></td>
-    <td><a href="{% url 'pcb_revision' use.revision.pk %}">{{ use.revision.name }}</a>{% if use.revision.is_draft %}<span class="sub">Draft</span>{% elif newer %}<span class="sub">Newer release: {{ newer.name }}</span>{% endif %}</td>
+    <td><a href="{% url 'pcb_revision' use.revision.pk %}">{{ use.revision.name }}</a>{% if not use.revision.is_released %}<span class="sub">{{ use.revision.get_state_display }}</span>{% elif newer %}<span class="sub">Newer release: {{ newer.name }}</span>{% endif %}</td>
     <td>{{ use.quantity }}</td>
     <td>{% if use.pcb.repository_url %}<a href="{{ use.pcb.repository_url }}" rel="noopener noreferrer">Open repository</a>{% endif %}</td>
     {% if change %}<td><details><summary>Change</summary>

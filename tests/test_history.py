@@ -11,6 +11,7 @@ from parts.models import Category
 from sources import services as sources
 from sources.history import mpn_history, part_history
 from sources.models import Status
+from tests.helpers import ready, use
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def part(ada):
 
 @pytest.fixture
 def item(ada):
-    return sources.create_mpn(ada, manufacturer="Vishay", mpn="CRCW0603", confirmed=True)
+    return ready(sources.create_mpn(ada, manufacturer="Vishay", mpn="CRCW0603", confirmed=True))
 
 
 def told(events):
@@ -83,8 +84,9 @@ def test_a_new_revision_shows_no_changes_until_something_changes(ada, ben, part)
 
 def test_mpn_history_tells_what_who_and_why(ada, ben, part, item):
     details = {"manufacturer": "Vishay", "mpn": "CRCW0603", "datasheet_url": "", "notes": ""}
-    sources.update_mpn(ada, item, 1, description="Chip", reason="Was empty", **details)
+    sources.update_mpn(ada, item, item.version, description="Chip", reason="Was empty", **details)
     sources.set_status(ada, item, status=Status.ACTIVE, source="vishay.com")
+    approve(ada, ben, part)
     link = sources.propose_source(ada, part, item, reason="Second source")
     sources.approve_source(ben, link, note="Fits")
     sources.remove_source(ben, link, note="Solder problems")
@@ -111,7 +113,7 @@ def test_part_history_has_status_checks_only_while_the_mpn_was_listed(ada, ben, 
         sources.set_status(ada, item, status=Status.ACTIVE, source=source)
 
     check("before")
-    link = sources.approve_source(ben, sources.propose_source(ada, part, item))
+    link = use(ada, ben, part, item)
     check("during")
     sources.remove_source(ben, link, note="Gone")
     check("after")
@@ -122,7 +124,7 @@ def test_part_history_has_status_checks_only_while_the_mpn_was_listed(ada, ben, 
 def test_histories_do_not_mix(ada, part, item):
     other = parts.create_part(ada, part.category, description="Other")
     second = sources.create_mpn(ada, manufacturer="Vishay", mpn="OTHER", confirmed=True)
-    sources.propose_source(ada, other, second)
+    sources.propose_source(ada, other, ready(second))
     assert [event.action for event in part_history(part)] == ["part.created"]
     assert [event.action for event in mpn_history(item)] == ["mpn.created"]
 
@@ -147,10 +149,10 @@ def test_history_on_the_pages(client, make_user, ada, part, item):
     for name, key in (("part", part.kpn), ("mpn", link.manufacturer_part_id)):
         url = reverse(f"{name}_history", args=[key])
         page = client.get(url).content.decode()
-        assert "MPN proposed" in page and "Second &lt;b&gt;source" in page, url
+        assert "MPN proposed for use" in page and "Second &lt;b&gt;source" in page, url
         # The page itself only links to it.
         page = client.get(reverse(f"{name}_detail", args=[key])).content.decode()
-        assert f'href="{url}"' in page and "MPN proposed" not in page
+        assert f'href="{url}"' in page and "MPN proposed for use" not in page
     client.force_login(make_user("nobody"))
     assert client.get(reverse("part_history", args=[part.kpn])).status_code == 403
     assert client.get(reverse("mpn_history", args=[item.pk])).status_code == 403
@@ -158,7 +160,7 @@ def test_history_on_the_pages(client, make_user, ada, part, item):
 
 def test_withdrawing_on_the_page_keeps_the_reason(client, ada, part):
     client.force_login(ada)
-    url = reverse("revision_action", args=[part.revisions.get().pk, "withdraw"])
+    url = reverse("revision_withdraw", args=[part.revisions.get().pk])
     client.post(url, {"version": 1})
     assert part.revisions.get().is_open
     client.post(url, {"version": 1, "note": "Duplicate of 1102-007"})

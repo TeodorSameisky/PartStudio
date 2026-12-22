@@ -19,6 +19,7 @@ from products.bom_file import BomProblems, read_bom
 from products.models import BomLine, Family, PcbFile, PcbRevision, Product, Tag
 from products.usage import pcb_history, product_history, where_used
 from sources import services as sources
+from tests.helpers import use
 
 BOM = "Reference,Qty,KPN,Value\n"
 
@@ -324,8 +325,8 @@ def test_whole_path_through_the_pages(client, ada, ben):
     assert 'value="10 A, MV"' in edit
 
     client.force_login(ben)
-    release = reverse("pcb_release", args=[revision.pk])
-    client.post(release, {"version": revision.version})
+    release = reverse("review", args=["pcb", revision.pk])
+    client.post(release, {"version": revision.version, "answer": "approve"})
     revision.refresh_from_db()
     assert not revision.is_draft
     sent = client.get(reverse("file_download", args=[item.pk]))
@@ -399,7 +400,7 @@ def approve_mpn(make_user):
         item = sources.create_mpn(actor, manufacturer=maker, mpn=number, rohs=rohs, confirmed=True)
         if status:
             sources.set_status(actor, item, status=status, source="Website")
-        sources.approve_source(other, sources.propose_source(actor, part, item))
+        use(actor, other, part, item)
 
     return approve_mpn
 
