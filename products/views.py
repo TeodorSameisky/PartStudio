@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 from accounts.privileges import Privilege
 from accounts.views import needs
 from audit.history import history_page
+from files.pictures import respond
 from files.services import open_file
 from parts.models import Category, Part
 from parts.search import find_parts
@@ -27,7 +28,16 @@ from products.forms import (
     UseForm,
 )
 from products.health import CHECKS, bom_health
-from products.models import Family, Pcb, PcbFile, PcbRevision, Product, ProductPcb, Tag
+from products.models import (
+    Family,
+    Pcb,
+    PcbFile,
+    PcbRevision,
+    Product,
+    ProductPcb,
+    ProductPicture,
+    Tag,
+)
 from products.parts_list import as_csv, used_parts
 from products.usage import newest_released, pcb_history, product_history, where_used
 from reviews.compare import compare_pcb
@@ -90,7 +100,9 @@ def product_new(request):
     if not Family.objects.exists():
         messages.info(request, "Create a product family first.")
         return redirect("family_list")
-    form = ProductForm(request.POST or None, initial={"family": request.GET.get("family")})
+    form = ProductForm(
+        request.POST or None, request.FILES or None, initial={"family": request.GET.get("family")}
+    )
     product = fill(request, form, lambda data: services.create_product(request.user, **data))
     if product:
         messages.success(request, f"{product} was created.")
@@ -106,7 +118,7 @@ def product_edit(request, pk):
     product = get_object_or_404(Product, pk=pk)
     title = f"Edit {product}"  # the form changes the instance
     version = read_version(request) if request.method == "POST" else product.version
-    form = ProductForm(request.POST or None, instance=product)
+    form = ProductForm(request.POST or None, request.FILES or None, instance=product)
     if fill(
         request, form, lambda data: services.update_product(request.user, product, version, **data)
     ):
@@ -151,6 +163,12 @@ def product_detail(request, pk):
         "form": form if may_edit and free.exists() else None,
     }
     return render(request, "products/product_detail.html", context)
+
+
+@needs(Privilege.PRODUCT_VIEW)
+def product_picture(request, pk, key, small=False):
+    picture = get_object_or_404(ProductPicture, product=pk, product__picture_key=key)
+    return respond(picture.thumbnail if small else picture.content)
 
 
 @require_POST

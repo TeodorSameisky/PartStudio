@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from django.apps import apps
+from django.db.models import prefetch_related_objects
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -33,6 +34,7 @@ PAGES = {
 def present(events, user):
     """Give each event its day, and a link if the item still exists and the user may open it."""
     events = list(events)
+    prefetch_related_objects(events, "actor")
     links = _links(events, user)
     today = timezone.localdate()
     for event in events:

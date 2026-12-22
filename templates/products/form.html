@@ -2,10 +2,10 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
-<form method="post">{% csrf_token %}
+<form method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>{% csrf_token %}
   {% if version %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
   {{ form.non_field_errors }}
-  {% for field in form %}{% include "parts/_field.html" %}{% if field.name == "tags" and known_tags %}<p class="muted">Tags in use: {{ known_tags|join:", " }}</p>{% endif %}{% endfor %}
+  {% for field in form %}{% if field.widget_type == "checkbox" %}<label class="check">{{ field }} {{ field.label }}</label>{% else %}{% include "parts/_field.html" %}{% endif %}{% if field.name == "tags" and known_tags %}<p class="muted">Tags in use: {{ known_tags|join:", " }}</p>{% endif %}{% endfor %}
   <div class="actions"><button>{{ button }}</button><a href="{{ back }}">Cancel</a></div>
 </form>
 {% endblock %}

@@ -17,7 +17,7 @@
   <thead><tr><th>User</th><th>Client</th><th>It may</th><th>Last used</th><th></th></tr></thead>
   <tbody>
   {% for item in connections %}
-  <tr><td>{{ item.user }}</td><td>{{ item.name }}</td><td>{{ item.may|join:", " }}</td><td class="kpn">{{ item.last_used_at|date:"Y-m-d"|default:"Never" }}</td>
+  <tr><td>{% person item.user %}</td><td>{{ item.name }}</td><td>{{ item.may|join:", " }}</td><td class="kpn">{{ item.last_used_at|date:"Y-m-d"|default:"Never" }}</td>
     <td><form method="post" action="{% url 'connection_disconnect' item.pk %}">{% csrf_token %}<input type="hidden" name="all" value="1"><button class="danger">Disconnect</button></form></td></tr>
   {% empty %}<tr><td colspan="5">Nobody has connected a client.</td></tr>
   {% endfor %}

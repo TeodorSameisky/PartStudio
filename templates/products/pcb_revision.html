@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head"><h1><a href="{% url 'pcb_detail' revision.pcb.pk %}">{{ revision.pcb }}</a> revision {{ revision.name }}</h1><div class="tools">{% if "part.view" in user.privileges %}<a href="{% url 'pcb_health' revision.pk %}">BOM health</a>{% endif %}{% if "cost.view" in user.privileges %}<a href="{% url 'pcb_cost' revision.pk %}">BOM cost</a>{% endif %}{% if revision.is_draft and "product.edit" in user.privileges %}{% url 'pcb_revision_edit' revision.pk as edit_url %}{% include "_edit_link.html" with url=edit_url name=revision %}{% endif %}</div></div>
 <dl>
-  <dt>Status</dt><dd><span class="state{% if not revision.is_draft %} good{% endif %}">{{ revision.get_state_display }}</span>{% if revision.released_at %} <span class="sub">{{ revision.released_at|date:"Y-m-d" }} by {{ revision.released_by }}</span>{% endif %}</dd>
+  <dt>Status</dt><dd><span class="state{% if not revision.is_draft %} good{% endif %}">{{ revision.get_state_display }}</span>{% if revision.released_at %} <span class="sub">{{ revision.released_at|date:"Y-m-d" }} by {% person revision.released_by %}</span>{% endif %}</dd>
   <dt>What is new</dt><dd>{{ revision.notes|linebreaksbr|default:"Not described" }}</dd>
   <dt>Repository</dt><dd>{% if revision.pcb.repository_url %}<a href="{{ revision.pcb.repository_url }}" rel="noopener noreferrer">{{ revision.pcb.repository_url }}</a>{% else %}Not set{% endif %}</dd>
   <dt>Tag or commit</dt><dd>{{ revision.repository_ref|default:"Not set" }}</dd>

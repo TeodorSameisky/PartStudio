@@ -1,5 +1,6 @@
 from django import forms
 
+from files.pictures import ACCEPT
 from products.models import Family, Pcb, PcbFile, PcbRevision, Product
 
 
@@ -25,14 +26,23 @@ class ProductForm(_WithReason):
         widget=forms.TextInput(attrs={"autocomplete": "off"}),
     )
 
+    picture = forms.FileField(
+        required=False,
+        help_text="JPEG, PNG or WebP, up to 10 MB.",
+        widget=forms.FileInput(attrs={"accept": ACCEPT}),
+    )
+    remove_picture = forms.BooleanField(required=False)
+
     class Meta:
         model = Product
         fields = ["name", "family", "description"]
 
-    field_order = ["name", "family", "tags", "description"]
+    field_order = ["name", "family", "tags", "description", "picture", "remove_picture"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not self.instance.picture_key:
+            del self.fields["remove_picture"]
         if not self.instance._state.adding:
             self.fields["tags"].initial = ", ".join(tag.name for tag in self.instance.tags.all())
 

@@ -12,7 +12,7 @@
   <tbody>
   {% for person in page %}
   <tr>
-    <td><a href="{% url 'user_edit' person.pk %}">{{ person }}</a></td>
+    <td><span class="with-icon">{% avatar person %}<a href="{% url 'user_edit' person.pk %}">{{ person }}</a></span></td>
     <td>{{ person.email }}</td>
     <td>{% if person.is_superuser %}Emergency administrator{% else %}{% for item in person.assignments.all %}{{ item.role }}{% if item.source == "group" %} (group){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">None</span>{% endfor %}{% endif %}</td>
     <td><span class="state{% if person.is_active %} good{% endif %}">{% if person.is_active %}Active{% else %}Disabled{% endif %}</span></td>

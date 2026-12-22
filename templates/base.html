@@ -63,7 +63,7 @@
   </ul>
   {% endif %}
   <form class="who" method="post" action="{% url 'account_logout' %}">{% csrf_token %}
-    <a href="{% url 'home' %}" title="Your access">{{ user }}</a><button class="bare">Sign out</button>
+    <a href="{% url 'home' %}" class="person" aria-label="Your account, {{ user }}" data-name="{{ user }}">{% avatar user %}</a><button class="bare">Sign out</button>
   </form>
 </nav>
 {% endif %}

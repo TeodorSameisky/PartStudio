@@ -3,7 +3,7 @@
   {% if review.reviewers %}
   <ul class="people">
     {% for item in review.reviewers %}
-    <li><span>{{ item.user }}</span><span class="state {% if item.done %}good{% elif review.open %}wait{% endif %}">{% if item.done %}Reviewed{% elif not review.open %}Not reviewed{% elif item.done_at %}Changed since the review{% else %}Asked{% endif %}</span>
+    <li>{% person item.user %}<span class="state {% if item.done %}good{% elif review.open %}wait{% endif %}">{% if item.done %}Reviewed{% elif not review.open %}Not reviewed{% elif item.done_at %}Changed since the review{% else %}Asked{% endif %}</span>
       {% if review.assigning %}<form method="post" action="{% url 'reviewer_remove' item.pk %}">{% csrf_token %}<button class="icon bare" title="Remove" aria-label="Remove {{ item.user }}">{% include "_bin.html" %}</button></form>{% endif %}</li>
     {% endfor %}
   </ul>
@@ -21,8 +21,8 @@
   <h3>Conversation</h3>
   <ol class="entries">
     {% for entry in review.talk %}
-    {% if entry.text %}<li><p class="flush"><b>{{ entry.author }}</b> <time class="muted" datetime="{{ entry.at|date:"c" }}">{{ entry.at|date:"Y-m-d H:i" }}</time></p><div>{{ entry.text|linebreaksbr }}</div></li>
-    {% else %}<li class="step">{{ entry.label }}{% if entry.who %}: {{ entry.who }}{% endif %} · {{ entry.actor_label }} · <time datetime="{{ entry.at|date:"c" }}">{{ entry.at|date:"Y-m-d H:i" }}</time>{% if entry.note %}<div>{{ entry.note|linebreaksbr }}</div>{% endif %}</li>{% endif %}
+    {% if entry.text %}<li><p class="flush">{% person entry.author %} <time class="muted" datetime="{{ entry.at|date:"c" }}">{{ entry.at|date:"Y-m-d H:i" }}</time></p><div>{{ entry.text|linebreaksbr }}</div></li>
+    {% else %}<li class="step">{{ entry.label }}{% if entry.who %}: {{ entry.who }}{% endif %} · {% person entry.actor entry.actor_label %} · <time datetime="{{ entry.at|date:"c" }}">{{ entry.at|date:"Y-m-d H:i" }}</time>{% if entry.note %}<div>{{ entry.note|linebreaksbr }}</div>{% endif %}</li>{% endif %}
     {% empty %}<li class="step">Nothing has been written yet.</li>
     {% endfor %}
   </ol>

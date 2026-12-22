@@ -7,6 +7,13 @@ urlpatterns = [
     path("products/new/", views.product_new, name="product_new"),
     path("products/<uuid:pk>/", views.product_detail, name="product_detail"),
     path("products/<uuid:pk>/edit/", views.product_edit, name="product_edit"),
+    path("products/<uuid:pk>/picture/<slug:key>/", views.product_picture, name="product_picture"),
+    path(
+        "products/<uuid:pk>/picture/<slug:key>/small/",
+        views.product_picture,
+        {"small": True},
+        name="product_thumbnail",
+    ),
     path("products/<uuid:pk>/history/", views.product_history_page, name="product_history"),
     path("product-pcbs/<uuid:pk>/<str:action>/", views.use_action, name="use_action"),
     path("families/", views.family_list, name="family_list"),

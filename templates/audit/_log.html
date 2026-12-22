@@ -4,7 +4,7 @@
 <h2 class="day">{{ day.grouper }}</h2>
 <ol class="log">
   {% for event in day.list %}
-  <li><time datetime="{{ event.at|date:"c" }}" title="{{ event.at|date:"Y-m-d H:i:s T" }}">{{ event.at|date:"H:i" }}</time><span class="actor">{% if event.actor_id %}{{ event.actor_label }}{% else %}System{% endif %}</span>
+  <li><time datetime="{{ event.at|date:"c" }}" title="{{ event.at|date:"Y-m-d H:i:s T" }}">{{ event.at|date:"H:i" }}</time><span class="actor">{% if event.actor %}{% person event.actor event.actor_label %}{% else %}{% person None "System" %}{% endif %}</span>
     <div><b>{{ event.label }}</b> {% if event.link %}<a href="{{ event.link }}">{{ event.entity_label }}</a>{% else %}{{ event.entity_label }}{% endif %}
     {% with changes=event.changes %}{% if changes %}
     {% if event.is_new and changes|length > 1 %}<details{% if chosen.query %} open{% endif %}><summary>{{ changes|length }} values</summary>{% endif %}

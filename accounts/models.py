@@ -9,6 +9,8 @@ from accounts.privileges import Privilege
 
 class User(AbstractUser):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Changes with the picture, so browsers can keep it. Empty: show the initials.
+    avatar_key = models.CharField(max_length=16, blank=True, editable=False)
 
     def __str__(self):
         return self.get_full_name() or self.username
@@ -22,6 +24,16 @@ class User(AbstractUser):
             return frozenset(Privilege.values)
         granted = RolePrivilege.objects.filter(role__assignments__user=self)
         return frozenset(granted.values_list("privilege", flat=True)) & set(Privilege.values)
+
+
+class UserAvatar(models.Model):
+    """Apart from the user, so that lists of people do not load pictures."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True, related_name="+")
+    content = models.BinaryField()
+
+    def __str__(self):
+        return str(self.user)
 
 
 class Role(models.Model):

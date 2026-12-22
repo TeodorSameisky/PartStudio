@@ -212,7 +212,7 @@ def panel(user, subject):
 
 def conversation(subject):
     """Comments and recorded steps in the order they happened."""
-    events = AuditEvent.objects.filter(about([subject]))
+    events = AuditEvent.objects.filter(about([subject])).select_related("actor")
     talk = [*subject.comments.select_related("author"), *events]
     for entry in events:
         entry.note = "" if entry.action == "revision.edited" else entry.reason

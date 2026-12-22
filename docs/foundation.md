@@ -192,6 +192,7 @@ The audit log shows the events of everything. Only real changes are shown: start
 
 A product belongs to one family, such as a range of servo drives, and carries tags such as `HV` or `20 A`. The product list filters by family and tags.
 
+- A product can have a **picture**. It is shown whole, on the product page and small in the list. Like user pictures it is saved anew (at most 1200 px, without hidden data), kept in the database, and deleted when it is replaced or removed.
 - Each **PCB** has its own repository, revisions, manufacturing files and BOM. Products link to a PCB revision, so one PCB can serve several products.
 - A PCB revision starts as a draft. Releasing it needs a BOM and the privilege `product.release`; after that nothing in it can change.
 - A product keeps its PCB revision until someone changes it, with a reason. The page points out a newer release.
@@ -299,7 +300,15 @@ Authentik or Entra ID proves *who* the user is. PartStudio decides *what* they m
 - A new user has no privileges until a role or group mapping grants them.
 - One local emergency administrator exists for when the provider is unavailable.
 
-### 7.2 Roles
+### 7.2 Pictures
+
+Pages show people as a round picture. The name appears on hover or tap and is read by screen readers. Without an upload it shows their initials on a colour that stays the same.
+
+- Users upload a JPEG, PNG or WebP under *Your account* and drag and zoom it until the circle shows the right part. Administrators can remove a picture but not choose one for others.
+- The upload itself is not kept. The chosen part is saved as a 256 px square in WebP format without location or camera data.
+- Pictures are in the database, not in file storage, because stored files are never deleted. Removing or replacing a picture deletes the old one. Only signed-in users can see pictures.
+
+### 7.3 Roles
 
 Privileges are a fixed list in the code, because each one guards a specific action. **Roles are configurable**: administrators combine privileges into roles and assign any number of roles to a user.
 
@@ -316,7 +325,7 @@ Privileges are a fixed list in the code, because each one guards a specific acti
 
 Suggested starting roles: Viewer, Engineer, Librarian, Approver, Administrator. Whether people may approve their own work is a setting, off by default.
 
-### 7.3 MCP connections
+### 7.4 MCP connections
 
 Each user can connect AI clients to PartStudio. For each connection they choose which of their privileges it receives. An action is allowed only if all three agree:
 
@@ -342,7 +351,7 @@ The main tool, `parts_in_products`, answers questions such as "all connectors in
 - Codes only go to `https` addresses or to an app on the user's own computer, and need PKCE.
 - Access tokens last one hour. Refresh tokens last 30 days and work once; using a copy ends the sign-in. The database stores only checksums of both.
 
-### 7.4 Tables
+### 7.5 Tables
 
 | Table | Key content |
 |---|---|

@@ -87,3 +87,67 @@ for (const input of document.querySelectorAll("[data-suggest]")) {
     if (option) choose(option);
   });
 }
+
+// Placing a new picture of yourself. The server cuts out what the circle shows.
+const portrait = document.getElementById("portrait");
+if (portrait) {
+  const { picture, x, y, zoom } = portrait.elements;
+  const crop = portrait.querySelector(".crop");
+  const stage = crop.querySelector(".stage");
+  const image = stage.querySelector("img");
+  let center = [0.5, 0.5];
+  const sizes = () => [image.naturalWidth, image.naturalHeight];
+  const place = () => {
+    const side = Math.min(...sizes()) / zoom.value; // in pixels of the picture
+    const scale = stage.clientWidth / side;
+    center = center.map((middle, axis) => {
+      const half = side / 2 / sizes()[axis];
+      return Math.min(Math.max(middle, half), 1 - half);
+    });
+    const [left, top] = center.map((middle, axis) => (side / 2 - middle * sizes()[axis]) * scale);
+    image.style.width = `${sizes()[0] * scale}px`;
+    image.style.left = `${left}px`;
+    image.style.top = `${top}px`;
+    [x.value, y.value] = center;
+  };
+  const move = (...pixels) => {
+    const shown = [image.offsetWidth, image.offsetHeight];
+    center = center.map((middle, axis) => middle - pixels[axis] / shown[axis]);
+    place();
+  };
+  picture.addEventListener("change", () => {
+    URL.revokeObjectURL(image.src);
+    crop.hidden = true;
+    x.value = y.value = "";
+    zoom.value = 1;
+    if (picture.files[0]) image.src = URL.createObjectURL(picture.files[0]);
+  });
+  image.addEventListener("load", () => {
+    center = [0.5, 0.5];
+    crop.hidden = false;
+    place();
+  });
+  zoom.addEventListener("input", place);
+  let last;
+  stage.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) return;
+    stage.setPointerCapture(event.pointerId);
+    last = event;
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (!event.isPrimary || !stage.hasPointerCapture(event.pointerId)) return;
+    move(event.clientX - last.clientX, event.clientY - last.clientY);
+    last = event;
+  });
+  stage.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    zoom.value -= event.deltaY / 500;
+    place();
+  });
+  stage.addEventListener("keydown", (event) => {
+    const steps = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] };
+    if (!steps[event.key]) return;
+    event.preventDefault();
+    move(...steps[event.key]);
+  });
+}

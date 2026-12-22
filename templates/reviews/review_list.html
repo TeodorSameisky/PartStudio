@@ -7,7 +7,7 @@
   <thead><tr><th>What</th><th>Status</th><th>Asked by</th><th>Since</th></tr></thead>
   <tbody>
   {% for row in due %}
-  <tr><td><a href="{{ row.url }}">{{ row.subject }}</a></td><td>{% include "reviews/_state.html" %}</td><td>{{ row.reviewer.assigned_by }}</td><td class="kpn">{{ row.reviewer.assigned_at|date:"Y-m-d" }}</td></tr>
+  <tr><td><a href="{{ row.url }}">{{ row.subject }}</a></td><td>{% include "reviews/_state.html" %}</td><td>{% person row.reviewer.assigned_by %}</td><td class="kpn">{{ row.reviewer.assigned_at|date:"Y-m-d" }}</td></tr>
   {% empty %}<tr><td colspan="4">Nothing is waiting for you.</td></tr>
   {% endfor %}
   </tbody>

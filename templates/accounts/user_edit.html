@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ person }}{% endblock %}
 {% block content %}
-<h1>{{ person }}</h1>
-<p class="muted">{{ person.email|default:"No email address" }}</p>
+<div class="profile">{% avatar person %}
+  <div><h1>{{ person }}</h1>
+  <p class="muted">{{ person.email|default:"No email address" }}</p></div>
+  {% if person.avatar_key %}<form method="post" action="{% url 'avatar_remove' person.pk %}">{% csrf_token %}<button class="icon bare" title="Remove picture" aria-label="Remove picture">{% include "_bin.html" %}</button></form>{% endif %}
+</div>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   <fieldset><legend>Roles assigned here</legend>

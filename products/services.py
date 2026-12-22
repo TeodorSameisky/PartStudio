@@ -7,6 +7,7 @@ from django.utils import timezone
 from accounts.privileges import Privilege
 from accounts.services import require
 from audit.models import record
+from files.pictures import as_webp, key_of, opened
 from files.services import store
 from parts.services import Outdated
 from products.bom_file import BomProblems, read_bom
@@ -18,9 +19,11 @@ from products.models import (
     PcbRevision,
     Product,
     ProductPcb,
+    ProductPicture,
     Tag,
 )
 
+PICTURE_SIDE, THUMBNAIL_SIDE = 1200, 160  # pixels
 LARGEST_BOM = 5 * 1024 * 1024
 LARGEST_FILE = 200 * 1024 * 1024
 
@@ -80,21 +83,71 @@ def _product_state(product):
     }
 
 
+def _read_picture(upload):
+    """The whole picture and a small one for lists."""
+    try:
+        with opened(upload, PICTURE_SIDE) as image:
+            sizes = []
+            for side in (PICTURE_SIDE, THUMBNAIL_SIDE):
+                image.thumbnail((side, side))
+                sizes.append(as_webp(image))
+            return sizes
+    except ValidationError as error:
+        raise ValidationError({"picture": error.messages}) from error
+
+
+def _set_picture(actor, product, sizes, reason=""):
+    content, thumbnail = sizes
+    key = key_of(content)
+    if key != product.picture_key:
+        ProductPicture.objects.update_or_create(
+            product=product, defaults={"content": content, "thumbnail": thumbnail}
+        )
+        product.picture_key = key
+        product.save(update_fields=["picture_key"])
+        record(actor, "product.picture_set", product, reason=reason)
+
+
+def _remove_picture(actor, product, reason):
+    if product.picture_key:
+        ProductPicture.objects.filter(product=product).delete()
+        product.picture_key = ""
+        product.save(update_fields=["picture_key"])
+        record(actor, "product.picture_removed", product, reason=reason)
+
+
 @transaction.atomic
-def create_product(actor, *, name, family, tags=(), description=""):
+def create_product(actor, *, name, family, tags=(), description="", picture=None):
     require(actor, Privilege.PRODUCT_EDIT)
+    sizes = _read_picture(picture) if picture else None
     product = Product(name=name.strip(), family=family, description=description)
     product.full_clean()
     product.save()
     product.tags.set(_tags(tags))
     record(actor, "product.created", product, after=_product_state(product))
+    if sizes:
+        _set_picture(actor, product, sizes)
     return product
 
 
 @transaction.atomic
-def update_product(actor, product, version, *, name, family, tags, description, reason):
+def update_product(
+    actor,
+    product,
+    version,
+    *,
+    name,
+    family,
+    tags,
+    description,
+    reason,
+    picture=None,
+    remove_picture=False,
+):
+    """A new picture replaces the old one, which is deleted for good."""
     require(actor, Privilege.PRODUCT_EDIT)
     _need_reason(reason)
+    sizes = _read_picture(picture) if picture else None
     product = _lock(product, version)
     before = _product_state(product)
     product.name, product.family, product.description = name.strip(), family, description
@@ -105,6 +158,10 @@ def update_product(actor, product, version, *, name, family, tags, description, 
     after = _product_state(product)
     if before != after:
         record(actor, "product.changed", product, before=before, after=after, reason=reason)
+    if sizes:
+        _set_picture(actor, product, sizes, reason)
+    elif remove_picture:
+        _remove_picture(actor, product, reason)
     return product
 
 

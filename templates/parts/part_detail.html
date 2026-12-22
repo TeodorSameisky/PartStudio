@@ -10,20 +10,20 @@
 <dl>
   {% for name, value, was in values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>
   {% endfor %}<dt>Notes</dt><dd>{{ part.current.notes|linebreaksbr|default:"None" }}</dd>
-  <dt>Approved</dt><dd>{{ part.current.decided_at|date:"Y-m-d" }} by {{ part.current.decided_by }}</dd>
+  <dt>Approved</dt><dd>{{ part.current.decided_at|date:"Y-m-d" }} by {% person part.current.decided_by %}</dd>
 </dl>
 {% endif %}
 
 {% if open %}
 <section class="review">
   <h2>{% if open.state == State.IN_REVIEW %}Waiting for approval{% else %}Draft{% endif %}: revision {{ open.revision }}</h2>
-  {% if open.state == State.DRAFT and open.decision_note %}<p class="message error">Returned by {{ open.decided_by }}: {{ open.decision_note }}</p>{% endif %}
+  {% if open.state == State.DRAFT and open.decision_note %}<p class="message error">Returned by {% person open.decided_by %}: {{ open.decision_note }}</p>{% endif %}
   <dl>
     {% if open.change_reason %}<dt>Reason</dt><dd>{{ open.change_reason }}</dd>{% endif %}
     {% if not comparison %}<dt>Description</dt><dd>{{ open.description }}</dd>
     {% for name, value, was in open_values %}<dt>{{ name }}</dt><dd>{{ value|default:"Not set" }}</dd>
     {% endfor %}<dt>Notes</dt><dd>{{ open.notes|linebreaksbr|default:"None" }}</dd>{% endif %}
-    <dt>Worked on by</dt><dd>{{ open.editors.all|join:", " }}</dd>
+    <dt>Worked on by</dt><dd>{% for editor in open.editors.all %}{% person editor %} {% endfor %}</dd>
   </dl>
   {% if comparison %}{% include "reviews/_compare.html" with word="approved" base=comparison.before.revision %}{% endif %}
   {% if open.state == State.IN_REVIEW and may_decide %}
@@ -71,7 +71,7 @@
   <tbody>
   {% for item in revisions %}
   <tr><td><span class="with-icon">{{ item.revision }}{% include "reviews/_talk_link.html" with kind="part" %}</span></td><td>{% if item.state == State.APPROVED and item.pk != part.current_id %}Replaced{% else %}{{ item.get_state_display }}{% endif %}</td><td>{{ item.description }}</td><td>{{ item.change_reason }}</td>
-    <td>{% if item.state == State.APPROVED %}{{ item.decided_at|date:"Y-m-d" }} by {{ item.decided_by }}{% if item.decision_note %}: {{ item.decision_note }}{% endif %}{% endif %}</td></tr>
+    <td>{% if item.state == State.APPROVED %}{{ item.decided_at|date:"Y-m-d" }} by {% person item.decided_by %}{% if item.decision_note %}: {{ item.decision_note }}{% endif %}{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

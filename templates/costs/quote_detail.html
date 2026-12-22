@@ -8,7 +8,7 @@
   <dt>Date</dt><dd>{{ quote.quoted_on|date:"Y-m-d" }}</dd>
   <dt>Validity</dt><dd>{% include "costs/_validity.html" with replaced=False %}</dd>
   {% if quote.file_id %}<dt>File</dt><dd><a href="{% url 'quote_file' quote.pk %}">{{ quote.file_name }}</a></dd>{% endif %}
-  <dt>Entered by</dt><dd>{{ quote.created_by }}, {{ quote.created_at|date:"Y-m-d" }}</dd>
+  <dt>Entered by</dt><dd>{% person quote.created_by %}, {{ quote.created_at|date:"Y-m-d" }}</dd>
 </dl>
 {% if quote.skipped %}
 <details><summary>{{ quote.skipped|length }} note{{ quote.skipped|pluralize }} about rows that were not stored</summary>

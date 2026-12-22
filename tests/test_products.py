@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
 from django.urls import reverse
+from PIL import Image
 
 from accounts.models import Role
 from files.models import StoredFile
@@ -454,3 +455,58 @@ def test_health_lists_the_worst_first(client, make, ada, approved_part, approve_
     assert "no BOM to check" in client.get(page).content.decode()
     services.add_pcb(ada, product, revision)
     assert "Single source" in client.get(page).content.decode()
+
+
+# --- Pictures --------------------------------------------------------------
+
+
+def drawing(size=(1600, 800), kind="JPEG"):
+    stream = io.BytesIO()
+    Image.new("RGB", size, "teal").save(stream, kind)
+    return SimpleUploadedFile("drive.jpg", stream.getvalue())
+
+
+def test_product_picture_on_the_pages(client, make_user, ada, drive):
+    client.force_login(ada)
+    edit = reverse("product_edit", args=[drive.pk])
+    assert "Remove picture" not in client.get(edit).content.decode()
+
+    def save(**extra):
+        drive.refresh_from_db()
+        data = {"name": drive.name, "family": drive.family_id, "tags": "HV, 20 A", "reason": "Why"}
+        page = client.post(edit, {**data, "version": drive.version, **extra}, follow=True)
+        drive.refresh_from_db()
+        return page.content.decode()
+
+    page = save(picture=drawing())
+    links = [reverse(name, args=[drive.pk, drive.picture_key])
+             for name in ("product_picture", "product_thumbnail")]  # fmt: skip
+    assert links[0] in page and links[1] in client.get(reverse("product_list")).content.decode()
+    for link, size in zip(links, [(1200, 600), (160, 80)], strict=True):
+        with Image.open(io.BytesIO(client.get(link).content)) as image:
+            assert (image.format, image.size) == ("WEBP", size)
+    save(picture=drawing())  # the same again
+    assert "Choose a JPEG, PNG or WebP" in save(picture=SimpleUploadedFile("a.svg", b"<svg/>"))
+    save()  # other edits keep it
+    assert drive.picture_key and "Remove picture" in client.get(edit).content.decode()
+    client.force_login(make_user("nobody"))
+    assert client.get(links[0]).status_code == 403
+    client.force_login(ada)
+    save(remove_picture="on")
+    assert not drive.picture_key and client.get(links[0]).status_code == 404
+    events = [(event.action, event.reason) for event in product_history(drive)]
+    assert events == [
+        ("product.picture_removed", "Why"),
+        ("product.picture_set", "Why"),
+        ("product.created", ""),
+    ]
+
+
+def test_a_product_is_not_created_with_a_bad_picture(client, ada, drive):
+    client.force_login(ada)
+    data = {"name": "New", "family": drive.family_id}
+    bad = SimpleUploadedFile("a.jpg", b"nothing")
+    client.post(reverse("product_new"), {**data, "picture": bad})
+    assert not Product.objects.filter(name="New").exists()
+    client.post(reverse("product_new"), {**data, "picture": drawing((50, 90), "PNG")})
+    assert Product.objects.get(name="New").picture_key

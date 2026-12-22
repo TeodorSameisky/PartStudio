@@ -12,12 +12,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from accounts import services
-from accounts.forms import GroupMappingForm, RoleForm, UserForm
-from accounts.models import GroupMapping, Role, User, UserRole
+from accounts import avatars, services
+from accounts.forms import AvatarForm, GroupMappingForm, RoleForm, UserForm
+from accounts.models import GroupMapping, Role, User, UserAvatar, UserRole
 from accounts.privileges import Privilege, by_area
 from audit.present import present
 from audit.search import AREAS, find_events, people
+from files.pictures import respond
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,34 @@ def home(request):
     mine = [Privilege(code).label for code in Privilege.values if code in request.user.privileges]
     roles = Role.objects.filter(assignments__user=request.user).distinct()
     return render(request, "accounts/home.html", {"mine": mine, "roles": roles})
+
+
+def avatar(request, pk, key):
+    """Everyone who is signed in may see the pictures."""
+    picture = get_object_or_404(UserAvatar, user=pk, user__avatar_key=key)
+    return respond(picture.content)
+
+
+@require_POST
+def avatar_set(request):
+    form = AvatarForm(request.POST, request.FILES)
+    if not form.is_valid():
+        messages.error(request, " ".join(sum(form.errors.values(), [])))
+        return redirect("home")
+    try:
+        avatars.set_avatar(request.user, form.cleaned_data["picture"], **form.position())
+        messages.success(request, "Your picture was saved.")
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    return redirect("home")
+
+
+@require_POST
+def avatar_remove(request, pk):
+    person = get_object_or_404(User, pk=pk)
+    avatars.remove_avatar(request.user, person)
+    messages.success(request, "The picture was removed.")
+    return redirect("home") if person == request.user else redirect("user_edit", pk)
 
 
 @needs(Privilege.USER_MANAGE)

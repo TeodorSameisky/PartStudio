@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Edit {{ part.kpn }}</h1>
 <p class="muted">{% if draft %}Draft of revision {{ draft.revision }}.{% endif %} {% if part.current %}Revision {{ part.current.revision }} stays valid until your change is approved.{% endif %}</p>
-{% if draft.decision_note %}<p class="message error">Returned by {{ draft.decided_by }}: {{ draft.decision_note }}</p>{% endif %}
+{% if draft.decision_note %}<p class="message error">Returned by {% person draft.decided_by %}: {{ draft.decision_note }}</p>{% endif %}
 <form method="post" class="edit">{% csrf_token %}
   <input type="hidden" name="source" value="{{ source }}">
   <input type="hidden" name="version" value="{{ version }}">

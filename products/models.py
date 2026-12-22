@@ -167,6 +167,8 @@ class Product(models.Model):
     family = models.ForeignKey(Family, on_delete=models.PROTECT, related_name="products")
     tags = models.ManyToManyField(Tag, blank=True, related_name="products")
     description = models.CharField(max_length=300, blank=True)
+    # Changes with the picture, so browsers can keep it. Empty: no picture.
+    picture_key = models.CharField(max_length=16, blank=True, editable=False)
     version = models.PositiveIntegerField(default=1)
 
     class Meta:
@@ -175,6 +177,19 @@ class Product(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ProductPicture(models.Model):
+    """Apart from the product, so that lists do not load pictures."""
+
+    product = models.OneToOneField(
+        Product, on_delete=models.CASCADE, primary_key=True, related_name="+"
+    )
+    content = models.BinaryField()
+    thumbnail = models.BinaryField()
+
+    def __str__(self):
+        return str(self.product)
 
 
 class ProductPcb(models.Model):
