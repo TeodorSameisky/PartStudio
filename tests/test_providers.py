@@ -286,8 +286,11 @@ def test_admin_pages(client, make_user, web, monkeypatch):
     assert "Mouser answers." in shown and "secret" not in shown
     web.answers["mouser"] = (403, {})
     assert "refused" in client.post(url, {"task": "check"}, follow=True).content.decode()
-    Provider.objects.filter(code="mouser").update(cache_hours=24)
-    assert "Check the terms" in client.get(reverse("provider_list")).content.decode()
+    assert (
+        "terms"
+        not in client.get(url).content.decode()
+        + client.get(reverse("provider_list")).content.decode()
+    )
 
 
 def test_the_check_passes_when_others_make_the_part_too(make_user, web, monkeypatch):

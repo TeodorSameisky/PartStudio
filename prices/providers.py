@@ -46,39 +46,19 @@ class Info:
 
     keys: tuple  # settings that hold its access keys
     portal: str
-    terms: str
-    rule: str
-    longest: int | None = None  # hours the terms allow, None if they name no time
+    note: str = ""
 
 
 INFO = {
     "digikey": Info(
-        ("DIGIKEY_CLIENT_ID", "DIGIKEY_CLIENT_SECRET"),
-        "https://developer.digikey.com/",
-        "https://developer.digikey.com/api-user-agreement",
-        "DigiKey does not allow building a database from its data and names no time.",
+        ("DIGIKEY_CLIENT_ID", "DIGIKEY_CLIENT_SECRET"), "https://developer.digikey.com/"
     ),
-    "mouser": Info(
-        ("MOUSER_API_KEY",),
-        "https://www.mouser.com/api-hub/",
-        "https://www.mouser.com/apiterms/",
-        "Mouser's terms appear to forbid keeping its data. Ask Mouser before you choose more "
-        "than 0 hours.",
-        0,
-    ),
-    "farnell": Info(
-        ("FARNELL_API_KEY",),
-        "https://partner.element14.com/",
-        "https://partner.element14.com/terms",
-        "Farnell's terms forbid keeping its data. Ask Farnell before you choose more than 0 hours.",
-        0,
-    ),
+    "mouser": Info(("MOUSER_API_KEY",), "https://www.mouser.com/api-hub/"),
+    "farnell": Info(("FARNELL_API_KEY",), "https://partner.element14.com/"),
     "nexar": Info(
         ("NEXAR_CLIENT_ID", "NEXAR_CLIENT_SECRET"),
         "https://portal.nexar.com/",
-        "https://nexar.com/api/legal",
-        "Octopart's terms allow at most 24 hours. Every search uses up part of your plan.",
-        24,
+        "Every search uses up part of your Octopart plan.",
     ),
 }
 

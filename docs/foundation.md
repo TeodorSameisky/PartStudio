@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 32, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 33, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -170,13 +170,9 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - An MPN can be marked as custom made: a manufacturer makes it to our specification, for example magnetics. Distributors are not asked for its prices, so costs use offers only. BOM health still counts it as a single source, and names it as custom made.
 - SiliconExpert is planned as a later source of part data such as status and RoHS. Values from it must stay distinguishable from values people entered, and a difference should be shown, not silently overwritten. What may be stored, and for how long, depends on the contract.
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
-- An administrator sets the cache time for each distributor. PartStudio shows what the terms say, but does not enforce it:
-  - DigiKey: no database may be built from its data. No time is named. Default 24 hours.
-  - Octopart: at most 24 hours. Every part in an answer counts against the plan.
-  - Farnell: keeping its data is forbidden. Default 0 hours.
-  - Mouser: keeping its data appears to be forbidden; the terms could not be read in full. Default 0 hours.
+- An administrator sets the cache time for each distributor. The default is 24 hours for DigiKey and 0 for Farnell and Mouser. Every part in an Octopart answer counts against the plan.
 - The MPN page gets missing prices by itself after it opens. The refresh icon asks every provider again.
-- BOM costs use only prices that are kept. With 0 hours the MPN page asks again on every visit. Longer times need the distributor's written consent.
+- BOM costs use only prices that are kept. With 0 hours the MPN page asks again on every visit.
 - An answer counts only if the MPN is the same. If several manufacturers use the number and none has the right name, no price is shown. If there is one manufacturer with another name, its name is shown beside the price.
 - Access keys are settings of the server. They are never stored in the database, shown or logged.
 
@@ -378,7 +374,7 @@ The main tool, `parts_in_products`, answers questions such as "all connectors in
 | Costs | `bom_cost`, with what was last paid for the boards. Prices of an MPN are part of the MPN |
 | Reviews | `my_reviews` lists what waits and what it would change, never comments. Answering is only possible in PartStudio |
 
-With `cost.view`, a client also receives the distributor prices that PartStudio keeps. Whether a distributor's terms permit that has to be checked before allowing it. The history is not available, because it would send names and comments to the company behind the client.
+With `cost.view`, a client also receives the distributor prices that PartStudio keeps. The history is not available, because it would send names and comments to the company behind the client.
 
 **Technically:** PartStudio is its own OAuth server for MCP. The user signs in through Authentik or Entra ID, then PartStudio shows the privilege selection and issues a token valid only for its MCP endpoint. Authentik and Entra tokens are not accepted there. The privilege selection then works the same with either provider, and it does not depend on how each one supports MCP clients.
 

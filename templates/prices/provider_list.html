@@ -6,8 +6,8 @@
 <div class="table"><table>
   <thead><tr><th>Provider</th><th>Keep prices for</th><th>Status</th></tr></thead>
   <tbody>
-  {% for provider, connected, too_long in rows %}
-  <tr><td><a href="{% url 'provider_edit' provider.code %}">{{ provider }}</a></td><td>{% if provider.cache_hours %}{{ provider.cache_hours }} hour{{ provider.cache_hours|pluralize }}{% else %}Not kept{% endif %}{% if too_long %} <span class="state wait">Check the terms</span>{% endif %}</td><td><span class="state{% if connected and provider.enabled %} good{% endif %}">{% if not connected %}Access key missing{% elif provider.enabled %}In use{% else %}Turned off{% endif %}</span></td></tr>
+  {% for provider, connected in rows %}
+  <tr><td><a href="{% url 'provider_edit' provider.code %}">{{ provider }}</a></td><td>{% if provider.cache_hours %}{{ provider.cache_hours }} hour{{ provider.cache_hours|pluralize }}{% else %}Not kept{% endif %}</td><td><span class="state{% if connected and provider.enabled %} good{% endif %}">{% if not connected %}Access key missing{% elif provider.enabled %}In use{% else %}Turned off{% endif %}</span></td></tr>
   {% empty %}<tr><td colspan="3">There are no providers.</td></tr>
   {% endfor %}
   </tbody>

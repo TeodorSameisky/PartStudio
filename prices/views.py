@@ -20,11 +20,7 @@ class ProviderForm(forms.ModelForm):
 def provider_list(request):
     rows = []
     for provider in Provider.objects.all():
-        info = INFO.get(provider.code)
-        too_long = (
-            info is not None and info.longest is not None and provider.cache_hours > info.longest
-        )
-        rows.append((provider, provider.code in CONNECTIONS, too_long))
+        rows.append((provider, provider.code in CONNECTIONS))
     return render(request, "prices/provider_list.html", {"rows": rows})
 
 

@@ -10,8 +10,7 @@
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% include "parts/_field.html" with field=form.cache_hours %}
-  <p class="muted">{{ info.rule }} <a href="{{ info.terms }}" target="_blank" rel="noopener noreferrer">Read the terms</a></p>
-  <p class="muted">BOM costs only use prices that are kept.</p>
+  <p class="muted">BOM costs only use prices that are kept.{% if info.note %} {{ info.note }}{% endif %}</p>
   <label class="check">{{ form.enabled }} Ask this provider for prices</label>
   <div class="actions"><button>Save provider</button><a href="{% url 'provider_list' %}">Cancel</a></div>
 </form>
