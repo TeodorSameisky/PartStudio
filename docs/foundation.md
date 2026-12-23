@@ -1,6 +1,6 @@
 # PartStudio foundation
 
-Status: revision 37, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 38, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -67,7 +67,7 @@ The cost: a symbol edited in KiCad must come back through an upload or import, n
 - The object key is the SHA-256 of the content (`blobs/ab/cd/<sha256>`). Identical files are stored once and never overwritten.
 - Upload the file first, then commit the database record. A crash can leave an unused file but never a record without its file.
 - A scheduled check finds unused, missing or damaged files.
-- Browsers never receive storage credentials. PartStudio checks permission, then streams the file. RustFS stays on the internal network, so browsers could not follow a direct link.
+- Browsers never receive storage credentials. PartStudio checks permission, then passes the file on without holding it in memory. RustFS stays on the internal network, so browsers could not follow a direct link.
 
 ## 4. Data model
 
@@ -192,7 +192,7 @@ Each category defines its own parameters, for example resistance, tolerance and 
 
 KPNs, MPNs, products and PCBs have a history, opened with the clock icon at the top of their page. It shows what changed (old and new value), when, who did it and why. Everyone who can open the page can read it. It comes from the audit events, which cannot be changed or deleted.
 
-The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by user, area and date, and searched for words in the item, action, change and reason.
+The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by user, area and date, and searched for words in the item, action, change and reason. The database writes the searchable text of an entry once, when the entry is added, so a search stays fast in a large log.
 
 - The page of a KPN shows its current revision only. All revisions, with their conversations, are on its history page.
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.

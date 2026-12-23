@@ -9,6 +9,7 @@ from audit.labels import LABELS
 PRIVILEGES = dict(Privilege.choices)
 
 # These record the whole content as evidence. Without a "before" it is a copy, not a change.
+# The database function audit_searchable has the same list: change both.
 COPIES = ("revision.started", "revision.approved", "pcb.released")
 
 
@@ -28,6 +29,15 @@ class AuditEvent(models.Model):
     before = models.JSONField(null=True)
     after = models.JSONField(null=True)
     reason = models.TextField(blank=True)
+    # What the page shows of an event, written by the database once so that searching is fast.
+    searchable = models.GeneratedField(
+        expression=models.Func(
+            *("entity_label", "actor_label", "reason", "action", "before", "after"),
+            function="audit_searchable",
+        ),
+        output_field=models.TextField(),
+        db_persist=True,
+    )
 
     class Meta:
         ordering = ["-at"]

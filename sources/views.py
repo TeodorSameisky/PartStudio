@@ -18,7 +18,7 @@ from parts.models import Part, PartRevision
 from parts.views import fill, read_version, send_choices
 from prices.services import forget, get_prices, turned_off
 from products.models import Product
-from products.parts_list import used_parts, without_mpn
+from products.parts_list import add_details, used_parts, without_mpn
 from reviews import services as reviews
 from reviews.services import KINDS, pending, with_comments
 from reviews.views import chosen_person
@@ -300,13 +300,14 @@ def sustaining(request):
     missing = None
     if Privilege.PRODUCT_VIEW in request.user.privileges:
         found = used_parts(Product.objects.all())
-        used = {row.part.pk: row for row in found.rows}
+        used = {row.pk: row for row in found.rows}
         for part in risks:
             part.used = used.get(part.pk)
         missing = Paginator(without_mpn(found), 50).get_page(request.GET.get("missing"))
-        waiting = waiting_mpns([row.part.pk for row in missing])
+        add_details(missing)
+        waiting = waiting_mpns([row.pk for row in missing])
         for row in missing:
-            row.waiting = waiting[row.part.pk]
+            row.waiting = waiting[row.pk]
     context = {
         "missing": missing,
         "lists": None if lists is None else Paginator(lists, 20).get_page(request.GET.get("lists")),

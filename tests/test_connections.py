@@ -23,7 +23,7 @@ from prices.models import CachedPrice, Provider
 from prices.providers import CONNECTIONS
 from products import services as products
 from products.models import Pcb, PcbRevision, Product
-from products.parts_list import used_parts
+from products.parts_list import add_details, add_prices, used_parts
 from reviews import services as reviews
 from sources import services as sources
 from sources.models import ManufacturerPart
@@ -575,9 +575,24 @@ def test_every_other_tool_answers(client, ada, connect, drives):
 
 
 def test_the_number_of_queries_does_not_grow(ada, drives, django_assert_max_num_queries):
-    with django_assert_max_num_queries(15):
-        found = used_parts(Product.objects.all(), prices=True)
-        assert [str(item) for row in found.rows for item in row.items]
+    with django_assert_max_num_queries(20):
+        rows = used_parts(Product.objects.all()).rows
+        add_details(rows)
+        add_prices(rows, 100)
+        assert [str(item) for row in rows for item in row.items]
+        assert any(row.price for row in rows)
+
+
+def test_a_page_of_parts_has_the_same_prices_as_the_whole_list(client, ada, connect, drives):
+    AllowedPrivilege.objects.create(privilege="cost.view")
+    token = connect(ada, [*READ, "cost.view"])["access_token"]
+
+    def rows(**arguments):
+        return use(client, token, "parts_in_products", **arguments)["structuredContent"]["rows"]
+
+    every = rows()
+    assert len(every) > 1 and any(row["price"] for row in every)
+    assert [rows(limit=1, offset=number)[0] for number in range(len(every))] == every
 
 
 def test_unreadable_requests_get_an_answer(client, ada, connect):

@@ -20,7 +20,7 @@ from prices.services import kept_prices
 from products.avl import count_problems, with_approved_mpns
 from products.health import bom_health
 from products.models import Pcb, PcbRevision, Product, ProductPart, ProductPcb
-from products.parts_list import plain, used_parts, without_mpn
+from products.parts_list import add_details, add_prices, plain, used_parts, without_mpn
 from products.search import name_has
 from products.usage import built_with, directly_in, where_used, with_parts
 from reviews import services as reviews
@@ -558,7 +558,7 @@ def parts_at_risk(user, limit, offset):
     report them too. MPNs whose status is unknown are not in either list; search_mpns finds
     them. The quantity is for one product. Discontinued products are named separately."""
     found = used_parts(find_products([]))
-    used = {row.part.pk: row for row in found.rows}
+    used = {row.pk: row for row in found.rows}
 
     def needed_by(row):
         products = row.in_products if row else []
@@ -599,7 +599,9 @@ def parts_at_risk(user, limit, offset):
         return answer
 
     without = without_mpn(found)
-    waiting = waiting_mpns([row.part.pk for row in without[:MOST_ROWS]])
+    listed = without[:MOST_ROWS]
+    add_details(listed)
+    waiting = waiting_mpns([row.pk for row in listed])
     return {
         **page(risks(), limit, offset, show),
         "parts_without_approved_mpn": [
@@ -609,7 +611,7 @@ def parts_at_risk(user, limit, offset):
                 "mpns_waiting_for_approval": [str(item) for item in waiting[row.part.pk]],
                 **needed_by(row),
             }
-            for row in without[:MOST_ROWS]
+            for row in listed
         ],
         "parts_without_approved_mpn_total": len(without),
         "bom_lines_without_known_part_total": len(found.unknown),
@@ -815,17 +817,17 @@ def parts_in_products(
         left_out = [product.name for product in chosen if product.is_discontinued]
         chosen = [product for product in chosen if not product.is_discontinued]
     may_see_prices = Privilege.COST_VIEW in user.privileges
-    found = used_parts(
-        chosen,
-        categories=find_categories(categories),
-        query=query,
-        units=units,
-        prices=may_see_prices,
-    )
+    found = used_parts(chosen, categories=find_categories(categories), query=query)
+    no_rate = []
 
     def show(rows):
+        rows = list(rows)
+        add_details(rows)
+        if may_see_prices:
+            currency, missing = add_prices(rows, units)
+            no_rate.extend(missing)
         values = defaultdict(dict)
-        waiting = waiting_mpns([row.part.pk for row in rows])
+        waiting = waiting_mpns([row.pk for row in rows])
         shown = ParameterValue.objects.filter(revision__in=[row.part.shown_id for row in rows])
         for value in shown.select_related("parameter"):
             values[value.revision_id][value.parameter.name] = value.shown
@@ -843,7 +845,7 @@ def parts_in_products(
                 "page": link("part_detail", row.part.kpn),
             }
             if may_see_prices:
-                entry["price"] = price_facts(row.price, found.currency)
+                entry["price"] = price_facts(row.price, currency)
             answer.append(entry)
         return answer
 
@@ -861,7 +863,7 @@ def parts_in_products(
             "bom_lines_without_known_part": unknown[:MOST_ROWS],
             "bom_lines_without_known_part_total": len(unknown),
             "products_without_bom": [product.name for product in found.no_bom],
-            "currencies_without_exchange_rate": found.no_rate,
+            "currencies_without_exchange_rate": no_rate,
         },
     }
 

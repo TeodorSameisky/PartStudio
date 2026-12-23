@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from audit.labels import LABELS
+from audit.models import COPIES, record
 from audit.search import find_events
 from parts import services as parts
 from parts.models import Category
@@ -181,3 +182,13 @@ def test_every_recorded_action_has_a_readable_name(settings):
     )
     used = set(re.findall(r'"([a-z_]+\.[a-z_]+)"', code))
     assert used and used <= set(LABELS)
+
+
+def test_the_database_knows_which_events_are_copies(ada):
+    """The function that writes the searchable text has its own list of them."""
+    for action in (*COPIES, "part.created"):
+        record(ada, action, ada, after={"description": "Unusual"})
+    assert [event.action for event in find_events(query="unusual")] == ["part.created"]
+    record(ada, "part.edited", ada, before={"unit_name": "Ohm"}, after={"unit_name": "Volt"})
+    for query in ("ohm", "VOLT", "unit name", str(ada)):
+        assert "part.edited" in [event.action for event in find_events(query=query)]

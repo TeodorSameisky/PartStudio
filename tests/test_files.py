@@ -38,6 +38,7 @@ def options_for(backend, tmp_path):
             "addressing_style": "path",
             "signature_version": "s3v4",
             "file_overwrite": True,
+            "max_memory_size": 2 * 1024 * 1024,
         }
     return "storages.backends.azure_storage.AzureStorage", {
         "connection_string": address,
@@ -82,6 +83,8 @@ def test_empty_and_large_files(storage):
     for content in (b"", os.urandom(9 * 1024 * 1024)):
         with services.open_file(services.store(io.BytesIO(content))) as stream:
             assert stream.read() == content
+            if hasattr(stream.file, "_rolled"):  # large ones are not kept in memory
+                assert stream.file._rolled == bool(content)
     assert services.verify().healthy
 
 

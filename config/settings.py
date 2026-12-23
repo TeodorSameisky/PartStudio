@@ -255,6 +255,8 @@ if STORAGE_BACKEND == "s3":
             "addressing_style": "path",
             "signature_version": "s3v4",
             "file_overwrite": True,
+            # Larger downloads wait in a temporary file. The default keeps all of it in memory.
+            "max_memory_size": 2 * 1024 * 1024,
         },
     }
 elif STORAGE_BACKEND == "azure":

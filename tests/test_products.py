@@ -827,7 +827,7 @@ def test_parts_without_a_pcb_count_everywhere(client, make_user, ada, make, driv
 
     assert directly_in(sink.kpn) == [(drive, "1.5")]
     row = used_parts([drive]).rows[0]
-    assert (row.part.kpn, row.quantities[drive]) == (sink.kpn, Decimal("3.5"))  # 2 on PCBs
+    assert (row.kpn, dict(row.quantities)[drive]) == (sink.kpn, Decimal("3.5"))  # 2 on PCBs
     uses = drive.parts.all()
     assert [line.quantity for line in lines_of([], uses)] == [Decimal("1.5")]
     assert health.bom_health([], uses).lines[0].problems[0].text == "Part is not approved"
