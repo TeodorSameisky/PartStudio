@@ -1,0 +1,72 @@
+/* The few pages outside the app: sign-in, the consent page for AI clients, errors.
+   The colours are those of frontend/src/styles/tokens.css. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #121212);
+  --hover: light-dark(#f3f3f3, #1f1f1f);
+  --ink: light-dark(#171717, #ededed);
+  --muted: light-dark(#666, #a0a0a0);
+  --line: light-dark(#e6e6e6, #2c2c2c);
+  --edge: light-dark(#8c8c8c, #707070);
+  --wait: light-dark(#b86e00, #f0a93b);
+  --bad: light-dark(#c0271d, #ff8a80);
+  --focus: light-dark(#0a5bd3, #7ab0ff);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  accent-color: var(--ink);
+  font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+main { max-width: 25rem; margin-inline: auto; padding: 16vh 1rem 4rem; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--edge); }
+h1 { margin: 0 0 1.25rem; font-size: 1.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+
+.field { display: grid; gap: 0.25rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.field legend { padding: 0 0 0.25rem; }
+input:not([type="checkbox"], [type="hidden"]) {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+.check { display: flex; gap: 0.5rem; align-items: baseline; }
+button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+button.quiet { border-color: var(--edge); background: none; color: inherit; }
+button.quiet:hover { background: var(--hover); }
+button.wide { width: 100%; }
+.actions { display: flex; gap: 0.5rem; }
+details { margin-top: 1.5rem; }
+summary { color: var(--muted); cursor: pointer; }
+details form { margin-top: 1rem; }
+
+dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1.25rem; margin: 0 0 1.25rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.unverified::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--wait);
+}
+.errorlist, .error { margin: 0 0 1rem; padding: 0; list-style: none; color: var(--bad); }
+.error:empty { margin: 0; }

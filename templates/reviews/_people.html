@@ -1,2 +1,0 @@
-{% if approvers %}<optgroup label="Can approve">{% for person in approvers %}<option value="{{ person.pk }}">{{ person }}</option>{% endfor %}</optgroup>{% endif %}
-{% if others %}<optgroup label="Can comment">{% for person in others %}<option value="{{ person.pk }}">{{ person }}</option>{% endfor %}</optgroup>{% endif %}

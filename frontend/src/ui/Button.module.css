@@ -1,0 +1,120 @@
+.button {
+  display: inline-flex;
+  flex: none;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.main {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.main:hover {
+  background: color-mix(in oklab, var(--ink), var(--bg) 18%);
+}
+
+.bad {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.quiet {
+  border-color: transparent;
+  background: none;
+}
+
+/* A button that reads like a link, in the middle of text. */
+.text {
+  display: inline;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  font-weight: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.text:hover {
+  background: none;
+  text-decoration-color: currentColor;
+}
+
+.button:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.icon:is(:disabled, [data-disabled]) {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block-start: 0.4rem;
+}
+
+.tooltip {
+  max-inline-size: 18rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+
+.layer {
+  z-index: 40;
+}
+
+@media (pointer: coarse) {
+  .icon {
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
+  }
+}

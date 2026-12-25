@@ -1,5 +1,0 @@
-<fieldset class="field"><legend>It may</legend>
-{% for privilege in choices %}
-  <label class="check"><input type="checkbox" name="privileges" value="{{ privilege.value }}"{% if privilege.value in chosen %} checked{% endif %}> {{ privilege.label }}</label>
-{% endfor %}
-</fieldset>

@@ -1,6 +1,9 @@
 # PartStudio foundation
 
-Status: revision 38, 2026-12-22. Milestone 1 is built. Milestone 2 has categories, numbering, parts, parameters, approval, MPNs, and products with their PCBs; CAD sets are next. Milestone 3 is built for reading.
+Status: revision 41, 2026-12-25. This document says **what** PartStudio does and which rules it follows. How it is built is in the [architecture](architecture/README.md).
+
+The proof of concept was rebuilt with the same rules. Built: parts, parameters, numbering, MPNs, products with their PCBs, approval, offers and costs, and AI clients that read. **Planned, not built:** CAD data (4.1, 4.2), library parity (5) and the EDA connections (6).
+
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
 ## 1. Direction
@@ -13,9 +16,11 @@ Decided by the project owner:
 - Storage comes first. EDA connections follow once it works.
 - Several EDA tools are supported per KPN.
 - Hosting is a Coolify instance that deploys automatically from this repository.
-- One installation serves one company.
+- One installation serves one company. It can consist of several organisations that number their parts in different ways, for example after a merger. They share one library, and every number exists only once.
+- Only administrators manage categories.
 - Users sign in through Authentik or Microsoft Entra ID.
 - User privileges are configurable.
+- The link of a part is permanent, because EDA symbols are going to contain it.
 - Every user can have an MCP connection limited to a subset of their own privileges.
 - Everything runs on Coolify for now, with RustFS as file storage. Moving the whole system to Azure must stay possible, but is not planned.
 
@@ -24,21 +29,18 @@ Decided by the project owner:
 | Part | Choice | Reason |
 |---|---|---|
 | Language | Python | Good fit for parsing CAD files, units and spreadsheets |
-| Framework | Django, LTS releases only | Sign-in, permissions, migrations, forms and an admin interface come from one maintained project |
+| Framework | Django, LTS releases only | Sign-in, permissions, migrations and transactions come from one maintained project |
 | Database | PostgreSQL | Constraints, transactions, search, and JSON where needed |
-| Pages | Django templates with HTMX | No second application or JavaScript build to maintain |
-| Viewers | Small JavaScript components | Only for symbol, footprint and 3D previews |
-| API | Django Ninja | Typed endpoints and an OpenAPI document |
+| API | Django Ninja | Typed endpoints and an OpenAPI document, from which the app gets its types |
+| Pages | React and TypeScript, served by the same container | Large tables, comparisons, and later viewers for symbols, footprints and 3D models |
 | Background work | Job queue stored in PostgreSQL | No Redis to operate |
 | Files | Object storage through django-storages: RustFS (S3) now, Azure Blob Storage as an option | One storage interface in the code, two tested backends |
 | Sign-in | OpenID Connect (OIDC) | One implementation covers Authentik and Entra ID |
 | MCP sign-in | django-oauth-toolkit 3.4 or later | Its changelog lists the OAuth features MCP requires |
 
-This replaces the earlier FastAPI and React suggestion. Those would need more parts chosen, connected and upgraded separately. For a long-lived application made mostly of forms, tables and approvals, fewer parts matter more.
+The proof of concept rendered its pages on the server. Why this changed, and what else was considered, is in the [decisions](architecture/decisions/README.md).
 
-Start on Django 5.2 LTS (security fixes until April 2028), then move to 6.2 LTS, planned for April 2027 and supported until April 2030.
-
-The trade-off: very interactive screens are harder than in React. If one needs it, that screen alone can become a JavaScript component using the API.
+PartStudio runs on Django 5.2 LTS (security fixes until April 2028). The next step is 6.2 LTS, planned for April 2027 and supported until April 2030.
 
 ## 3. Where data lives
 
@@ -66,18 +68,15 @@ The cost: a symbol edited in KiCad must come back through an upload or import, n
 
 - The object key is the SHA-256 of the content (`blobs/ab/cd/<sha256>`). Identical files are stored once and never overwritten.
 - Upload the file first, then commit the database record. A crash can leave an unused file but never a record without its file.
-- A scheduled check finds unused, missing or damaged files.
+- Every night a job checks that all files exist. A command also finds damaged and unused ones.
 - Browsers never receive storage credentials. PartStudio checks permission, then passes the file on without holding it in memory. RustFS stays on the internal network, so browsers could not follow a direct link.
 
 ## 4. Data model
 
+What is stored today, with diagrams, is in [data-model.md](architecture/data-model.md). This is the plan for CAD data, sections 4.1 and 4.2:
+
 ```mermaid
 erDiagram
-    PART ||--o{ PART_REVISION : has
-    PART_REVISION ||--o{ PARAMETER_VALUE : has
-    PART ||--o{ APPROVED_PART : "is met by"
-    MANUFACTURER ||--o{ MANUFACTURER_PART : makes
-    MANUFACTURER_PART ||--o{ APPROVED_PART : "is approved in"
     PART ||--o{ CAD_SET : "one per EDA tool"
     EDA_TOOL ||--o{ CAD_SET : for
     CAD_SET ||--o{ CAD_SET_REVISION : has
@@ -89,7 +88,7 @@ erDiagram
     CAD_ITEM_REVISION ||--o{ PARITY_CHECK : "is compared in"
 ```
 
-### 4.1 The EDA container: `cad_set`
+### 4.1 The EDA container: `cad_set` (planned)
 
 A `cad_set` is the "EDA part container": everything one tool needs to use one KPN.
 
@@ -104,7 +103,7 @@ A new CAD set revision does not create a new part revision. Adding KiCad data mu
 
 The part itself no longer owns a symbol or footprint. A CAD set may hold footprint variants for the *same* physical package, such as dense and hand-solder. A different physical package still means a different KPN, so every approved MPN fits.
 
-### 4.2 Shared CAD items: `cad_item`
+### 4.2 Shared CAD items: `cad_item` (planned)
 
 Hundreds of resistors use one 0603 footprint. Symbols, footprints and models are therefore separate, shared, revisioned records, not copies inside each part.
 
@@ -121,17 +120,18 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 
 | Table | Key content |
 |---|---|
-| `category` | four-digit code (fixed), name, next number |
-| `number_reservation` | range of numbers kept for existing parts, reason, closed or open |
-| `part` | KPN (unique, never reused), category (fixed), current approved revision |
+| `organisation` | name, pattern for new numbers, whether existing numbers can be entered |
+| `category` | four-digit code (fixed), name; the same for all organisations |
+| `number_reservation` | organisation, range of numbers kept for existing parts, reason, closed or open |
+| `part` | KPN (unique, never reused), organisation and category (fixed), current approved revision |
 | `part_revision` | description, notes, state, reason for the change; immutable once approved |
 | `parameter` | belongs to a category: name, kind (number, choice, text), unit, choices, required, position |
 | `parameter_value` | value in one part revision, as entered and as a number in the base unit |
 | `manufacturer`, `manufacturer_name` | main name and every known spelling |
 | `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, custom made, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
-| `approved_source` | KPN to MPN, approval, restriction |
-| `quote`, `quote_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; exchange rates of the European Central Bank |
+| `mpn_use` | KPN to MPN, approval, restriction |
+| `offer`, `offer_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; exchange rates of the European Central Bank |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
 | `product`, `tag` | product name, any number of tags |
 | `pcb` | name, repository address; can be used by several products |
@@ -139,21 +139,30 @@ When a shared item gets a new approved revision, the CAD sets using the old one 
 | `bom_line` | KPN as text, quantity, references |
 | `product_pcb` | the PCBs in a product, and how many of each |
 | `product_part` | parts in a product that are not on a PCB, and how many of each |
-| `import_batch`, `import_row` | source file, raw values, match result, decision |
+| `entry`, `entry_image`, `review_request`, `contributor` | conversation and steps of every approval, with the images in it; who was asked; who worked on it |
 | `audit_event` | who, what, when, why, old and new; append-only |
 
 The KPN holds the *requirement* (at least 50 V); the manufacturer part holds the *actual* value (63 V).
 
 ### 4.4 Part numbers
 
-A KPN is the category code and a running number: `1102-001`. After 999 the number grows to four digits: `1102-1000`. PartStudio issues all new numbers.
+Every part has one number, the KPN. It exists once in PartStudio, never changes and is never given to another part. BOMs, price lists and EDA tools find a part by its number alone.
 
-- An administrator can reserve ranges per category for the existing library. Automatic numbering skips them.
-- New parts and parts that already have a number are created with the same form. The field for an existing number shows only when the category has an open reserved range.
-- An existing number can only be entered if it lies in an open reserved range.
-- After the migration the range is closed. Its unused numbers stay blocked.
+**Organisations.** Each organisation numbers its parts in its own way. Everything else is common: categories, MPNs, people, rights and approvals. A part shows its organisation, and lists can be filtered by it. While there is only one organisation, it is not shown.
+
+- An organisation can have a **pattern** for new numbers, such as `{category}-###`. That gives `1102-001`, and after 999 the number grows to four digits: `1102-1000`. PartStudio then issues the numbers.
+- An organisation can take **existing numbers**, in any form, for example `R0603-10K-1`. People enter them by hand.
+- With both, the form offers a field for an existing number to people with the privilege for it. With neither, the organisation accepts no new parts.
+
+**Reserved numbers.** Existing numbers that look like issued ones need a reserved range, because PartStudio could otherwise issue them to another part.
+
+- New parts skip reserved numbers. An existing number that looks like an issued one can only be entered if it lies in an open range.
+- When all existing parts are entered, the range is closed. Its unused numbers stay blocked.
 - A range cannot be reserved if a number in it is already in use, so reserve ranges **before** creating new parts.
-- The number and category of a part never change. A part in the wrong category is replaced by a new one.
+
+**When a number is final.** An issued number is final at once. A number that somebody typed can be corrected, with the organisation and the category, until the first approval of the part. The review shows all three for that reason. A part that was approved in the wrong category is replaced by a new one.
+
+**The link.** The page of a part has the address `/parts/<number>`, which never changes. "Copy link" on the page gives it for use in an EDA symbol, as soon as the number is final.
 
 ### 4.5 Manufacturer parts and prices
 
@@ -170,7 +179,7 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - An MPN can be marked as custom made: a manufacturer makes it to our specification, for example magnetics. Distributors are not asked for its prices, so costs use offers only. BOM health still counts it as a single source, and names it as custom made.
 - SiliconExpert is planned as a later source of part data such as status and RoHS. Values from it must stay distinguishable from values people entered, and a difference should be shown, not silently overwritten. What may be stored, and for how long, depends on the contract.
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
-- An administrator sets the cache time for each distributor. The default is 24 hours for DigiKey and 0 for Farnell and Mouser. Every part in an Octopart answer counts against the plan.
+- An administrator turns each distributor on and sets its cache time. It starts with 24 hours for DigiKey and Octopart, and 0 for Farnell and Mouser. Every part in an Octopart answer counts against the plan.
 - The MPN page gets missing prices by itself after it opens. The refresh icon asks every provider again.
 - BOM costs use only prices that are kept. With 0 hours the MPN page asks again on every visit.
 - An answer counts only if the MPN is the same. If several manufacturers use the number and none has the right name, no price is shown. If there is one manufacturer with another name, its name is shown beside the price.
@@ -178,7 +187,7 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 
 ### 4.6 Parameters and parametric search
 
-Each category defines its own parameters, for example resistance, tolerance and package. Every part revision has its own values, so a change of a value goes through approval and appears in the history.
+Each category defines its own parameters, for example resistance, tolerance and package. Categories and parameters belong to the library as a whole, so only administrators change them. Every part revision has its own values, so a change of a value goes through approval and appears in the history.
 
 - Numbers accept the usual spellings: `4k7`, `4.7 kΩ` and `4700` are the same value. Unclear input such as `1,000` is refused.
 - The prefixes p to T work with Ω, F, H, V, A, W, Hz, s and J. Other units such as % and mm take plain numbers.
@@ -190,14 +199,14 @@ Each category defines its own parameters, for example resistance, tolerance and 
 
 ### 4.7 History
 
-KPNs, MPNs, products and PCBs have a history, opened with the clock icon at the top of their page. It shows what changed (old and new value), when, who did it and why. Everyone who can open the page can read it. It comes from the audit events, which cannot be changed or deleted.
+KPNs, MPNs, products and PCBs have a history, one click from their page. It shows what changed (old and new value), when, who did it and why. Everyone who can open the page can read it. It comes from the audit events, which cannot be changed or deleted.
 
-The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by user, area and date, and searched for words in the item, action, change and reason. The database writes the searchable text of an entry once, when the entry is added, so a search stays fast in a large log.
+The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by person, area and date, and searched for words in the item, action, change and reason. The database writes the searchable text of an entry once, when the entry is added, so a search stays fast in a large log.
 
 - The page of a KPN shows its current revision only. All revisions, with their conversations, are on its history page.
 - The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
-- A reason is required to start a new revision, to return anything or withdraw a revision, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source and no other reason. It is part of editing the MPN: entering a source records a check, even if the status stays the same. A reason is optional for a proposal or an approval.
+- A reason is required to start a new revision, to return or discard anything, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source and no other reason. It is part of editing the MPN: entering a source records a check, even if the status stays the same. A reason is optional for a proposal or an approval.
 
 ### 4.8 Products, PCBs and where used
 
@@ -214,7 +223,7 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 - The EDA tool only knows the **KPN**, so symbols and exported BOMs need no MPN. PartStudio adds the **approved MPNs** (the AVL) to every line. The PCB revision page shows them, and marks parts without one.
 - PartStudio **keeps every downloaded enhanced BOM**: the exact file, who downloaded it and when. It is listed on the PCB revision and cannot be changed or deleted, so it stays clear which MPNs the EMS received.
 - The **enhanced BOM** is an Excel file, for example for the EMS. Each BOM line is one row with its MPNs side by side, so no quantity appears twice. Restrictions and obsolete MPNs are named in the note, obsolete ones come last, and the order says nothing else. The approved MPNs are those at the time of the download, which the file names; the uploaded BOM itself never changes. It needs `product.download` and `part.view`.
-- **Where used** on a KPN searches every BOM. It shows drafts and the newest release of each PCB, with every product that has this PCB and the quantity per product. Replaced revisions are on a second page. Discontinued products can be hidden, together with PCBs that only they have.
+- **Where used** on a KPN searches every BOM. It starts with what is current: drafts and the newest release of each PCB, with every product that has this PCB and the quantity per product. Two switches add what is hidden: revisions that a newer release has replaced, and discontinued products together with PCBs that only they have. The page says how many there are, so nothing is hidden without a word.
 
 ### 4.9 Approval
 
@@ -223,21 +232,22 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 - A part can be marked as **do not use**, with a reason and optionally the KPN that replaces it. Anyone who may edit parts can do this without an approval, and undo it. The BOM pages, BOM health and the enhanced BOM then warn about it, it is no longer offered for products, and it stays in every BOM that has it. The replacing part must be approved and usable itself.
 - An **MPN** that was never approved can be **discarded** with a reason. It disappears from lists and searches, and can be restored. An approved MPN gets the status obsolete or is removed from its parts instead.
 - A **PCB revision** that was never released can be discarded with a reason. Its name can then be used again. This is refused if a product would lose the only revision of its PCB.
-- An open **part revision** can be withdrawn with a reason.
+- An open **part revision** can be discarded with a reason.
 
 **The review**
 
-Part revisions, MPNs, the use of an MPN in a part, and PCB revisions share one process with three states: **draft**, **waiting for approval** and **approved** (*released* for PCBs).
+Part revisions, MPNs, the use of an MPN in a part, and PCB revisions share one process: **draft**, **in review**, then **approved** (*released* for PCBs). What is given up is **discarded**, and an MPN that a part may not use is **rejected**.
 
 - **Sending** is one step. The author may name a person and add a message. Otherwise it waits for everyone who can approve it.
 - **One review page** shows the changes, the conversation and one text box with *Approve* (or *Release*), *Return* and *Comment*. Unchanged values are folded away. A part revision is compared with the approved one before it, and a PCB revision with the last release (BOM lines grouped into added, changed and deleted).
 - **Before a release** the page counts the BOM lines with a problem, such as an unknown number or no approved MPN, and links to them. They are a warning and do not block the release, because a prototype may need it.
 - **A changed part** also shows the MPNs it already uses, because they stay approved. The reviewer checks that they still fit the new values.
 - **An answer completes the request.** For a person without the right to approve, that is a comment. After a return, a new version asks the same people again.
-- While something waits it cannot be edited. The author can take it back to draft.
+- While something is in review it cannot be edited. The author can take it back to draft.
 - Being asked is a request, not a lock: anyone with the right can still decide.
 - Nobody approves their own work unless a setting allows it. This covers everyone who edited a part revision or an unapproved MPN, who changed a PCB revision, its BOM or its files, and who proposed an MPN for a part.
 - Returning needs a reason. Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
+- **What people write can contain images**, such as a screenshot of a layout or a photo from the lab. They are pasted into the text, dropped on it or chosen, up to 10 at once with 30 MB each. A screenshot keeps every pixel, and a click opens it in full size. A comment can be an image without a word. Images stay as long as the comment, so they cannot be removed after sending.
 - The **Reviews** page lists what the user should decide, requests to them first, then what was sent to someone else but they could decide too, and their own open work. There are no e-mails yet.
 
 **MPNs are approved twice, for different questions.**
@@ -263,7 +273,7 @@ Prices come from three places, and each is kept where it belongs:
 - The price really paid to the EMS for assembled boards is stored per released PCB revision, with order date and quantity. The cost page shows it beside the calculated parts cost. The difference covers the bare PCB, assembly, testing and margin.
 - The same part on several PCBs of a product is bought together.
 - The cost is calculated each time and not stored, because distributor prices may not be.
-- **Exchange rates** come from the European Central Bank through the [Frankfurter API](https://frankfurter.dev/), so nobody enters them. PartStudio asks at most every six hours, when a cost is calculated, and sends only currency codes. If the service cannot be reached, the last rates stay in use with their date shown. `EXCHANGE_RATES_URL` can point to your own copy or turn this off.
+- **Exchange rates** come from the European Central Bank through the [Frankfurter API](https://frankfurter.dev/), so nobody enters them. The worker asks every six hours and sends only currency codes. If the service cannot be reached, the last rates stay in use with their date shown. `EXCHANGE_RATES_URL` can point to your own copy or turn this off.
 - Prices are confidential: `cost.view` shows them, `cost.edit` enters them. The audit log names an offer but not its prices.
 
 ### 4.11 BOM health
@@ -283,24 +293,24 @@ Any approved MPN may be fitted, so RoHS looks at all of them. A part without an 
 
 ### 4.12 Rules the database enforces
 
-- KPN and file checksum are unique.
-- At most one CAD set exists per part and tool.
+- KPN and file checksum are unique. Capital letters make no difference for a KPN.
+- The number, category and organisation of a part cannot change once they are final (trigger).
 - Approved revisions cannot be updated or deleted (trigger).
-- Comments cannot be updated or deleted (trigger).
+- Comments, the images in them and the audit log cannot be updated or deleted (trigger).
 - Parameter values can only change while their revision is a draft (trigger).
-- A CAD set for one tool cannot contain another tool's items, except `NEUTRAL` ones.
 - A released PCB revision, its BOM lines and its files cannot be changed or deleted (trigger).
-- KPN allocation locks its counter, so simultaneous requests cannot get the same number.
+- Issuing a number locks the organisation, so simultaneous requests cannot get the same number.
+- Planned: at most one CAD set per part and tool, and no item of another tool in it, except `NEUTRAL` ones.
 
 ### 4.13 Finding things
 
-- The sidebar has **one search** for parts, MPNs, products and PCBs. It shows only what the user may see. An exact name, or the only match, opens at once.
+- **One search**, opened from the sidebar, finds parts, MPNs, products and PCBs. It shows only what the user may see. An exact name, or the only match, comes first, so that Enter opens it.
 - PartStudio opens with the **reviews** that wait for the user. People without any privilege see their account instead.
 - **Sustaining** lists parts without an approved MPN and parts with discontinued MPNs, each with the products that need them. Discontinued products do not count.
 - The BOM of a PCB revision can be reduced to the lines with one kind of problem, such as an unknown number or only obsolete MPNs.
 - Deleting something asks first, or needs a reason.
 
-## 5. Library parity
+## 5. Library parity (planned)
 
 Parity answers: *is this part ready in the new tool, and is it the same part?*
 
@@ -320,7 +330,9 @@ Results are `MISSING`, `UNCHECKED`, `MISMATCH`, `MATCH`, `VERIFIED` or `STALE`.
 
 The migration dashboard then shows, per category, how many parts are ready in the target tool and which shared footprints block the most parts.
 
-## 6. EDA connections (later)
+## 6. EDA connections (planned)
+
+What these can build on, and what has to be decided first, is in [eda-integration.md](architecture/eda-integration.md).
 
 Each tool gets one adapter with up to four functions: **read** files, **extract** facts, **serve** parts to the tool, **publish** libraries. The core never contains tool-specific logic.
 
@@ -342,13 +354,13 @@ Authentik or Entra ID proves *who* the user is. PartStudio decides *what* they m
 - Users are matched by the provider's issuer and subject ID, never by email address.
 - Provider groups can be mapped to PartStudio roles.
 - A new user has no privileges until a role or group mapping grants them.
-- One local emergency administrator exists for when the provider is unavailable.
+- One local emergency administrator exists for when the provider is unavailable. It can have security keys, such as a YubiKey. From the first one on, signing in needs the password and a key.
 
 ### 7.2 Pictures
 
 Pages show people as a round picture. The name appears on hover or tap and is read by screen readers. Without an upload it shows their initials on a colour that stays the same.
 
-- Users upload a JPEG, PNG or WebP under *Your account* (behind their picture in the sidebar) and drag and zoom it until the circle shows the right part. Administrators can remove a picture but not choose one for others.
+- Users upload a JPEG, PNG or WebP under *Account* (behind their picture in the sidebar) and drag and zoom it until the circle shows the right part. Administrators can remove a picture but not choose one for others.
 - The upload itself is not kept. The chosen part is saved as a 256 px square in WebP format without location or camera data.
 - Pictures are in the database, not in file storage, because stored files are never deleted. Removing or replacing a picture deletes the old one. Only signed-in users can see pictures.
 
@@ -358,16 +370,17 @@ Privileges are a fixed list in the code, because each one guards a specific acti
 
 | Area | Privileges |
 |---|---|
-| Parts | `part.view`, `part.draft`, `part.submit`, `part.approve` |
-| CAD data | `cad.view`, `cad.download`, `cad.draft`, `cad.approve` |
+| Parts | `part.view`, `part.draft`, `part.submit`, `part.approve`, and `import.run` to enter existing numbers |
 | Approved manufacturers | `source.draft`, `source.approve` |
 | Products and PCBs | `product.view`, `product.download`, `product.edit`, `product.release` |
 | Costs | `cost.view`, `cost.edit` |
-| Parity | `parity.view`, `parity.verify` |
-| Import and export | `import.run`, `export.run` |
-| Administration | `kpn.manage`, `category.manage`, `price.manage`, `user.manage`, `audit.view` |
+| Administration | `kpn.manage` (organisations and numbers), `category.manage`, `price.manage`, `user.manage`, `audit.view` |
 
-Suggested starting roles: Viewer, Engineer, Librarian, Approver, Administrator. Whether people may approve their own work is a setting, off by default.
+Privileges for CAD data, parity and export are added together with these functions.
+
+Starting roles: Viewer, Engineer, Librarian, Approver, Administrator. Of these only the Administrator manages categories. Which role has which privilege is listed in [platform.md](architecture/platform.md#people-and-privileges). Whether people may approve their own work is a setting, off by default.
+
+- An organisation that issues no numbers needs somebody to type one for every part. There, everybody who prepares parts may do it. Where PartStudio issues the numbers, entering an existing one needs `import.run`.
 
 ### 7.4 MCP connections
 
@@ -410,24 +423,24 @@ With `cost.view`, a client also receives the distributor prices that PartStudio 
 
 | Table | Key content |
 |---|---|
-| `user`, `external_identity` | profile, active flag; issuer + subject (unique) |
-| `role`, `role_privilege`, `user_role` | configurable roles and their assignment |
+| `user`, `social_account` | profile, active flag; provider + subject (unique) |
+| `role`, `role_privilege`, `role_assignment` | configurable roles and their assignment, by hand or by a group |
 | `group_mapping` | provider group to role |
 | `connection` | user, client, last used; deleted when disconnected, the audit log keeps the record |
 | `connection_privilege` | the subset granted to that connection |
 | `allowed_privilege` | privileges administrators allow for MCP |
 
-KiCad's access token can later use the same `connection` table, limited to viewing.
+The access of an EDA tool can later use the same `connection` table, limited to viewing.
 
-All checks happen in the service layer, so the web pages, API and MCP cannot behave differently.
+All checks happen in the rules of each module, so the app, the API and MCP cannot behave differently.
 
 ## 8. Hosting: Coolify now, Azure possible
 
 | Service | Runs as |
 |---|---|
-| `web` | Django container built from this repository |
-| `migrate` | Same image; runs once per deployment, before `web` starts |
-| `worker` | Same image, added when the first background job exists |
+| `web` | Django container built from this repository, with the app for the browser inside |
+| `migrate` | Same image; runs once per deployment, before the others start |
+| `worker` | Same image; exchange rates, expired prices, the nightly check of the files |
 | PostgreSQL | Coolify-managed database, separate from the application |
 | File storage | RustFS on Coolify |
 
@@ -459,12 +472,14 @@ Four rules keep this possible at little cost:
 
 1. All settings come from environment variables. No code refers to Coolify or Azure.
 2. Containers keep no data. Everything lives in PostgreSQL or object storage.
-3. PostgreSQL extensions are avoided unless Azure's managed service also offers them.
+3. PostgreSQL extensions are avoided unless Azure's managed service also offers them. The only one in use is `pg_trgm` for the search, which [it does](https://learn.microsoft.com/azure/postgresql/extensions/concepts-extensions-versions).
 4. Changing the sign-in provider needs a reviewed step that links existing users to their new identity, because the subject IDs differ. Email alone must not link accounts.
 
 Nothing Azure-specific is built beyond the tested storage backend until a move is decided.
 
 ## 9. Milestones
+
+Milestones 1 and 3 are built, and milestone 2 without the CAD sets. What is left of milestone 1 is shown in section 11.
 
 | # | Result | Done when |
 |---|---|---|
@@ -482,10 +497,10 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 
 | Question | Needed before |
 |---|---|
-| Do all existing numbers follow the `1102-001` format? | Milestone 4 |
+| Which address will PartStudio use for the next years? The links in EDA symbols contain it. | The first link is stored in a symbol |
+| Which organisations are there, and what do their numbers look like? | Their parts are entered |
 | Is Authentik already running, and at which address? | Milestone 1 |
-| Which address will PartStudio use? | Milestone 1 |
-| Who creates the access keys for DigiKey, Mouser, Farnell and Octopart, and do Farnell and Mouser allow keeping prices? | Prices are used in BOM costs |
+| Who creates the access keys for DigiKey, Mouser, Farnell and Octopart? | Prices are used in BOM costs |
 | Which SiliconExpert data does the contract cover, and may it be stored? | SiliconExpert is connected |
 | Which external location receives the backups? | Real data is entered |
 | Which PADS product and version, and can you supply a small ASCII library export? | Milestone 4 |
@@ -497,7 +512,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 - RustFS: [project](https://github.com/rustfs/rustfs), [releases](https://github.com/rustfs/rustfs/releases), [security advisories](https://github.com/rustfs/rustfs/security/advisories). Only the first of six advisory pages was read.
 - Azure: [S3 to Blob migration](https://learn.microsoft.com/azure/storage-mover/on-premises-s3-compatible-migration), [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), [versioning and soft delete](https://learn.microsoft.com/azure/storage/blobs/soft-delete-vs-versioning-options), [django-storages Azure backend](https://django-storages.readthedocs.io/en/latest/backends/azure.html)
 - MCP: [authorization rules](https://modelcontextprotocol.io/specification/latest/basic/authorization), [django-oauth-toolkit changelog](https://django-oauth-toolkit.readthedocs.io/en/3.4.0/changelog.html)
-- MCP sign-in and all tools were tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected on 2026-12-22 and answered questions with the tools.
-- [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
-- Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the KiCad HTTP library page, these sources were read as search summaries.
-- Not tested yet: a real Coolify deployment and sign-in with a real Authentik or Entra ID.
+- MCP sign-in and all tools are tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected to the proof of concept on 2026-12-22 and answered questions with the tools.
+- [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad schematic editor](https://docs.kicad.org/10.0/en/eeschema/eeschema.html) (the key `D` opens the datasheet of a symbol), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
+- Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the two KiCad pages about the HTTP library and the schematic editor, these sources were read as search summaries.
+- Not tested yet with the rebuilt version: a real Coolify deployment, sign-in with a real Authentik or Entra ID, and restoring a backup.

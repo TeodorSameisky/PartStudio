@@ -1,0 +1,16 @@
+.chosen {
+  display: inline-flex;
+  gap: 0.1rem;
+  align-items: center;
+  min-block-size: var(--control);
+  padding-inline-start: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  color: var(--muted);
+}

@@ -1,0 +1,31 @@
+.name {
+  display: inline-flex;
+  gap: 0.15rem;
+  align-items: center;
+}
+
+.kpn {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sub {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.picture {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 4px;
+  background: var(--hover);
+  object-fit: cover;
+}
+
+.pictured {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}

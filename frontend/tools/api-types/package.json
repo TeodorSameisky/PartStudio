@@ -1,0 +1,13 @@
+{
+  "name": "api-types",
+  "description": "Writes the types of the API. Separate, because the generator does not work with TypeScript 7 yet.",
+  "private": true,
+  "scripts": {
+    "generate": "openapi-typescript ../../openapi.json --output ../../src/api/schema.d.ts --root-types --root-types-no-schema-prefix",
+    "check": "npm run generate -- --check"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

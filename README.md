@@ -1,51 +1,95 @@
 # PartStudio
 
-A component library that is independent of any single EDA tool. One internal part can carry CAD data for several tools, such as PADS and KiCad.
+A PLM system for electronics that does not depend on one EDA tool. It holds the parts library of a
+company, the PCBs with their BOMs, and the products they go into. Everything that is built from it
+was approved by somebody.
 
-- [Foundation](docs/foundation.md): goals, data model and milestones
-- [Deployment](docs/deployment.md): Coolify, Authentik, RustFS, backup and restore
+- **Library:** parts with their own numbers, parameters and approved MPNs, for one or several
+  organisations with different part numbers
+- **Hardware:** PCB revisions with BOM and manufacturing files, products, where a part is used
+- **Decisions:** one review for parts, MPNs and PCBs, with a history that cannot be changed
+- **Risks and costs:** availability, second source, RoHS, offers, price lists and distributor prices
+- **Access:** sign-in with Authentik or Entra ID, configurable roles, reading for AI clients over MCP
 
-Current state: milestone 2 in progress. Sign-in, configurable roles, the audit log, file storage, part numbering, part approval and manufacturer parts work. Prices come from DigiKey, Mouser, Farnell and Octopart once their access keys are set. CAD data comes next.
+The connection of EDA tools is the next step.
 
-## Local development
+## Documents
 
-You need [uv](https://docs.astral.sh/uv/) and a PostgreSQL database.
+| Document | For |
+|---|---|
+| [Foundation](docs/foundation.md) | What PartStudio does and which rules it follows |
+| [Architecture](docs/architecture/README.md) | How it is built, and why. Start here to change the code. |
+| [Deployment](docs/deployment.md) | Running it on a server: Coolify, sign-in, backups, moving from the first version |
+
+## Start it on your computer
+
+You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 24 or newer, and Docker or
+Podman for the database.
+
+**1. The database.** It listens on port 55432, only on your computer. With Podman the command begins with
+`podman compose`.
+
+```sh
+docker compose -f compose.dev.yaml up -d
+```
+
+**2. The settings.** Copy the example and enter a `SECRET_KEY`. The file says how to make one.
+
+```sh
+cp .env.example .env
+```
+
+**3. The backend**, in the folder `backend`. The example library is optional. Its people are `admin`,
+`ada`, `ben`, `chris` and `dana`, all with the password that you choose here.
 
 ```sh
 uv sync
-cp .env.example .env      # then fill in SECRET_KEY and DATABASE_URL
-uv run --env-file .env python manage.py migrate
-uv run --env-file .env python manage.py createcachetable
-uv run --env-file .env python manage.py createsuperuser
-uv run --env-file .env python manage.py runserver
+uv run --env-file ../.env python manage.py migrate
+uv run --env-file ../.env python manage.py createcachetable
+uv run --env-file ../.env python manage.py load_example --password "choose one"
+uv run --env-file ../.env python manage.py runserver
 ```
 
-## Tests
-
-Tests need PostgreSQL on port 55432 (user `postgres`, password `test`), or set `DATABASE_URL`.
+**4. The app**, in the folder `frontend`, in a second terminal:
 
 ```sh
-uv run pytest
-uv run ruff check .
+npm install
+npm run dev
 ```
 
-Storage tests for RustFS and Azure are skipped unless the `TEST_*` variables in `.github/workflows/ci.yml` are set. CI always runs them.
+Open <http://localhost:5173>. Changes in the code are visible at once.
 
-## Layout
+**5. The worker**, only if you work on scheduled jobs, in `backend`:
+
+```sh
+uv run --env-file ../.env python manage.py procrastinate worker
+```
+
+## Check a change
+
+```sh
+cd backend
+uv run pytest -n auto --dist loadfile
+uv run ruff check .
+uv run ruff format --check .
+uv run lint-imports
+uv run mypy
+```
+
+```sh
+cd frontend
+npm run check
+npm run e2e
+```
+
+What these tests cover, and how to write one, is in [docs/architecture/testing.md](docs/architecture/testing.md).
+
+## Where things are
 
 | Folder | Content |
 |---|---|
-| `config` | Settings, addresses, health checks |
-| `accounts` | Users, privileges, roles, sign-in |
-| `audit` | Append-only record of changes |
-| `files` | Files in object storage, each stored once |
-| `parts` | Categories and their parameters, part numbers, parts, their approval and the parametric search |
-| `sources` | Manufacturers, MPNs, their status, their approval, and which part may use them |
-| `costs` | Offers, EMS price lists, exchange rates and BOM costs |
-| `prices` | Price providers and the temporary price cache |
-| `products` | Products and their tags, PCBs with their files and BOMs, where used, and the parts list |
-| `connections` | AI clients connected through MCP: sign-in, privileges and the read-only tools |
-
-Pages use one stylesheet, `static/partstudio.css`: neutral surfaces, thin lines, and colour only for status, errors and focus.
-
-Rules live in each app's `services.py`. Pages, and later the API and MCP, call those functions and never change data directly.
+| `backend/partstudio` | The server, in layers: `interfaces`, `insights`, `domain`, `platform`, `core` |
+| `frontend/src` | The app for the browser |
+| `docs` | The documents above |
+| `compose.yaml`, `Dockerfile` | How it runs on a server |
+| `compose.dev.yaml` | The database for development and tests |

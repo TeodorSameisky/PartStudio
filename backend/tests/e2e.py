@@ -1,0 +1,80 @@
+"""PartStudio with the example library, for the end-to-end tests in frontend/e2e.
+
+    uv run python -m tests.e2e
+
+It shows the built app (npm run build) and needs the PostgreSQL of the other tests. Every start
+makes its own database anew, so the tests always find the same data. A worker runs beside it.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import django
+import psycopg
+from django.core.management import call_command
+from django.core.servers.basehttp import WSGIServer
+from psycopg import sql
+
+BACKEND = Path(__file__).resolve().parents[1]
+SERVER = os.environ.get("DATABASE_URL", "postgres://postgres:test@127.0.0.1:55432/postgres")
+DATABASE = "partstudio_e2e"
+ADDRESS = "127.0.0.1:8765"
+BASE_URL = "http://localhost:8765"  # browsers accept security keys here, but not on an IP address
+PASSWORD = "only-for-the-end-to-end-tests"  # frontend/e2e/test.ts knows it too
+
+
+def main() -> None:
+    new_database()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        os.environ.update(
+            DJANGO_SETTINGS_MODULE="partstudio.config.settings",
+            DATABASE_URL=f"{SERVER.rpartition('/')[0]}/{DATABASE}",
+            BASE_URL=BASE_URL,
+            DEBUG="true",
+            SECRET_KEY="only-for-tests-only-for-tests-only-for-tests",
+            STORAGE_BACKEND="folder",
+            STORAGE_FOLDER=folder,
+            TIME_ZONE="Europe/Berlin",
+            LOG_FORMAT="text",
+            LOG_LEVEL="ERROR",
+            MCP_ENABLED="true",
+            EXCHANGE_RATES_URL="off",
+            OIDC_ISSUER_URL="",
+        )
+        django.setup()
+        call_command("migrate", verbosity=0)
+        call_command("createcachetable")
+        call_command("load_example", password=PASSWORD)
+        # An account of its own for the security key, because a key changes how everybody signs in.
+        os.environ["DJANGO_SUPERUSER_PASSWORD"] = PASSWORD
+        call_command("createsuperuser", username="backup", email="", interactive=False)
+        # Several browsers that start together open more connections than Django lets wait.
+        WSGIServer.request_queue_size = 100
+        with worker():
+            call_command("runserver", ADDRESS, "--noreload")
+
+
+def new_database() -> None:
+    name = sql.Identifier(DATABASE)
+    with psycopg.connect(SERVER, autocommit=True) as connection:
+        connection.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
+        connection.execute(sql.SQL("CREATE DATABASE {}").format(name))
+
+
+@contextmanager
+def worker() -> Iterator[None]:
+    command = [sys.executable, "manage.py", "procrastinate", "worker"]
+    with subprocess.Popen(command, cwd=BACKEND) as process:  # noqa: S603  # our own worker
+        try:
+            yield
+        finally:
+            process.terminate()
+
+
+if __name__ == "__main__":
+    main()

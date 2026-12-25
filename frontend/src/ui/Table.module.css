@@ -1,0 +1,157 @@
+.region {
+  container-type: inline-size;
+  overflow-x: auto;
+}
+
+/* Takes the height that is left on the page and scrolls by itself, like a spreadsheet. */
+.fill {
+  flex: 1;
+  min-block-size: 12rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* A region that scrolls sideways would keep the header from sticking to the window. */
+@media (width >= 75rem) {
+  .long {
+    overflow: visible;
+  }
+}
+
+.busy {
+  opacity: 0.6;
+  transition: opacity 0.2s 0.15s;
+}
+
+.table {
+  inline-size: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+
+.table :is(th, td) {
+  padding: 0.45rem 1.25rem 0.45rem 0;
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: break-word;
+  text-align: start;
+  vertical-align: baseline;
+}
+
+.table :is(th, td):last-child {
+  padding-inline-end: 0.25rem;
+}
+
+.table thead th {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.table tbody th {
+  font-weight: 550;
+}
+
+.table tbody tr:hover :is(th, td) {
+  background: var(--hover);
+}
+
+.table .numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.table .tight {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.table .end {
+  inline-size: 1%;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.table .middle {
+  vertical-align: middle;
+}
+
+.sort {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.sort:hover {
+  color: var(--ink);
+}
+
+.sort svg {
+  visibility: hidden;
+}
+
+.table th[aria-sort] .sort {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.table th[aria-sort] .sort svg {
+  visibility: visible;
+}
+
+.table th[aria-sort="descending"] .sort svg {
+  transform: rotate(180deg);
+}
+
+.empty {
+  padding-block: 0.75rem;
+  color: var(--muted);
+}
+
+/* Without room for columns every row becomes a block, and every value names itself. */
+@container (inline-size < 34rem) {
+  .stack,
+  .stack :is(tbody, tr, th, td) {
+    display: block;
+  }
+
+  .stack thead {
+    display: none;
+  }
+
+  .stack tr {
+    padding-block: 0.5rem;
+    border-block-end: 1px solid var(--line);
+  }
+
+  .stack tbody :is(th, td) {
+    padding: 0.1rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .stack tbody .numeric {
+    text-align: start;
+  }
+
+  .stack .end {
+    inline-size: auto;
+  }
+
+  .stack td[data-label]:not(:empty)::before {
+    color: var(--muted);
+    content: attr(data-label) ": ";
+  }
+}

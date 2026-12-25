@@ -1,0 +1,35 @@
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-block: 0.5rem 0.75rem;
+}
+
+.choice {
+  min-block-size: 1.75rem;
+  padding: 0.1rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: var(--hover);
+}
+
+.choice span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chosen {
+  border-color: var(--ink);
+  font-weight: 550;
+}
+
+@media (pointer: coarse) {
+  .choice {
+    min-block-size: 2.5rem;
+  }
+}

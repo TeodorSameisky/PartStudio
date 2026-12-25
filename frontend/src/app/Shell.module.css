@@ -1,0 +1,205 @@
+.skip {
+  position: absolute;
+  z-index: 30;
+  padding: 0.5rem 1rem;
+  background: var(--bg);
+  inset-block-start: -10rem;
+}
+
+.skip:focus {
+  inset-block-start: 0;
+}
+
+.top {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.brand {
+  font-size: var(--text-large);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.top .brand {
+  margin-inline-end: auto;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1rem 0.75rem;
+  background: var(--side);
+}
+
+.side .brand {
+  padding-inline: 0.6rem;
+}
+
+.search {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--control);
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--muted);
+  text-align: start;
+  cursor: pointer;
+}
+
+.search:hover {
+  color: var(--ink);
+}
+
+.search kbd {
+  margin-inline-start: auto;
+  font: var(--text-small) var(--font);
+}
+
+/* A touch screen has no keys to press. */
+@media (pointer: coarse) {
+  .search kbd {
+    display: none;
+  }
+}
+
+.group + .group {
+  margin-block-start: 1.1rem;
+}
+
+.group h2 {
+  margin-block-end: 0.2rem;
+  padding-inline: 0.6rem;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.group a {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  min-block-size: 1.875rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+.group a:hover {
+  background: var(--hover);
+}
+
+.group a[aria-current] {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.group svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.group a[aria-current] svg {
+  color: var(--ink);
+}
+
+.number {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.who {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  margin-block-start: auto;
+}
+
+.who a {
+  display: flex;
+  flex: 1;
+  gap: 0.6rem;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: 2.25rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.who a:hover,
+.who a[aria-current] {
+  background: var(--hover);
+}
+
+.narrow {
+  display: contents;
+}
+
+.drawer {
+  position: fixed;
+  z-index: 21;
+  display: flex;
+  overflow: auto;
+  inline-size: min(18rem, 100vw - 3rem);
+  border-inline-end: 1px solid var(--line);
+  background: var(--side);
+  inset-block: 0;
+  inset-inline-start: 0;
+  overscroll-behavior: contain;
+}
+
+.drawer .side {
+  flex: 1;
+}
+
+.backdrop {
+  position: fixed;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.35);
+  inset: 0;
+}
+
+@media (width < 60rem) {
+  .fixed {
+    display: none;
+  }
+}
+
+@media (width >= 60rem) {
+  .top {
+    display: none;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: var(--side-width) minmax(0, 1fr);
+  }
+
+  .fixed {
+    position: sticky;
+    overflow: auto;
+    block-size: 100dvh;
+    border-inline-end: 1px solid var(--line);
+    background: var(--side);
+    inset-block-start: 0;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .fixed .side {
+    min-block-size: 100%;
+  }
+}

@@ -1,0 +1,177 @@
+[project]
+name = "partstudio"
+version = "1.0.0"
+description = "Electronics PLM: parts, manufacturer parts, boards and products with approval"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "dj-database-url>=3.2",
+    "django>=5.2.20,<5.3",
+    "django-allauth[mfa,socialaccount]>=65.23.3",
+    "django-ninja>=1.8,<2",
+    "django-oauth-toolkit>=3.4.2,<3.5",
+    "django-storages[azure,s3]>=1.14.6",
+    "gunicorn>=27.0.1",
+    "openpyxl>=3.1.5",
+    "pillow>=13",
+    "procrastinate[django]>=3.12,<4",
+    "psycopg[binary,pool]>=3.3.11",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+    "requests>=2.32",
+    "whitenoise>=6.12",
+]
+
+[dependency-groups]
+dev = [
+    "django-stubs[compatible-mypy]>=5.2,<5.3",
+    "import-linter>=2.18",
+    "mcp>=2.4",
+    "mypy>=1.18",
+    "pytest>=9.2",
+    "pytest-django>=4.14",
+    "pytest-xdist>=3.9",
+    "ruff>=0.17.8",
+    "types-openpyxl>=3.1",
+    "types-requests>=2.32",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "--strict-markers --reuse-db"
+filterwarnings = [
+    "ignore::DeprecationWarning:oauthlib.*",
+    "ignore:No directory at:UserWarning",  # collectstatic only runs for the image
+    # From allauth. No other website can show PartStudio inside its own pages.
+    "ignore:The default verify_top_origin:DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "DJ", "C4", "SIM", "RET", "PTH", "TID", "PIE", "RUF"]
+ignore = [
+    "DJ008",   # __str__ is defined on the abstract class or not needed
+    "RUF001",  # Ω and µ are meant
+    "RUF002",
+    "RUF003",
+    "RUF012",  # Django declares lists on classes
+    "SIM108",
+    "SIM905",  # words in one text are easier to read than a list of them
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S311", "TID251"]
+# These may know HTTP.
+"partstudio/config/*" = ["TID251"]
+"partstudio/interfaces/*" = ["TID251"]
+"partstudio/platform/identity/sign_in.py" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"django.http".msg = "Rules do not know HTTP. Raise an error from core.errors."
+"django.shortcuts".msg = "Rules do not know HTTP."
+"django.urls".msg = "Rules do not know addresses. The interfaces add them."
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["mypy_django_plugin.main", "pydantic.mypy"]
+packages = ["partstudio"]
+exclude = ["migrations/"]
+strict_equality = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_reexport = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true  # so a wrong type in an answer of the API is found
+
+[[tool.mypy.overrides]]
+module = ["*.migrations.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = [
+    "allauth.*",
+    "oauth2_provider.*",
+    "oauthlib.*",
+    "storages.*",
+    "whitenoise.*",
+]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "tests.settings"
+
+# The layers of docs/architecture. `uv run lint-imports` checks them.
+[tool.importlinter]
+root_package = "partstudio"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers"
+type = "layers"
+layers = [
+    "partstudio.interfaces",
+    "partstudio.insights",
+    "partstudio.domain",
+    "partstudio.platform",
+    "partstudio.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain modules build on each other in one direction"
+type = "layers"
+layers = [
+    "partstudio.domain.pricing",
+    "partstudio.domain.products",
+    "partstudio.domain.parts",
+    "partstudio.domain.manufacturers",
+]
+
+[[tool.importlinter.contracts]]
+name = "Platform modules build on each other in one direction"
+type = "layers"
+layers = [
+    "partstudio.platform.connections",
+    "partstudio.platform.reviews",
+    "partstudio.platform.identity",
+    "partstudio.platform.audit | partstudio.platform.files",
+    "partstudio.platform.jobs",
+]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces do not know each other"
+type = "independence"
+modules = [
+    "partstudio.interfaces.api",
+    "partstudio.interfaces.example",
+    "partstudio.interfaces.first_version",
+    "partstudio.interfaces.mcp",
+    "partstudio.interfaces.web",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rules do not know the API framework"
+type = "forbidden"
+source_modules = [
+    "partstudio.core",
+    "partstudio.platform",
+    "partstudio.domain",
+    "partstudio.insights",
+]
+forbidden_modules = ["ninja"]

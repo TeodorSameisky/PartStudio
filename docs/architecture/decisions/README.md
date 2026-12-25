@@ -1,0 +1,18 @@
+# Architecture decisions
+
+One short record per decision that would be expensive to change. A record is never rewritten.
+If a decision changes, a new record replaces it and the old one says so.
+
+| No. | Decision | Status |
+|---|---|---|
+| [0001](0001-restructure-instead-of-patching.md) | Rebuild the structure, keep the product rules | Accepted |
+| [0002](0002-python-django-postgresql.md) | Stay on Python, Django and PostgreSQL | Accepted |
+| [0003](0003-typed-api-and-react-app.md) | Typed HTTP API and a React app replace the server-rendered pages | Accepted |
+| [0004](0004-modular-monolith-with-layers.md) | Modular monolith with layers that the build checks | Accepted |
+| [0005](0005-one-approval-workflow.md) | One approval workflow for everything that is approved | Accepted |
+| [0006](0006-background-jobs-in-postgresql.md) | Background jobs in PostgreSQL with Procrastinate | Accepted |
+| [0007](0007-files-in-object-storage.md) | Files by content in object storage | Accepted |
+| [0008](0008-new-database-and-import.md) | New database, one-time import from the proof of concept | Accepted |
+| [0009](0009-organisations-and-part-numbers.md) | Several organisations in one library, each with its own part numbers | Accepted |
+| [0010](0010-permanent-link-of-a-part.md) | A permanent link for every part | Accepted |
+| [0011](0011-security-key-for-the-emergency-administrator.md) | A security key for the emergency administrator | Accepted |

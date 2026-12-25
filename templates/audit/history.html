@@ -1,8 +1,0 @@
-{% extends "base.html" %}
-{% block title %}History of {{ title }}{% endblock %}
-{% block content %}
-<div class="head"><h1>History of {{ title }}</h1><div class="tools"><a class="icon" href="{{ back }}" title="Back" aria-label="Back">{% include "_icon.html" with icon="back" %}</a></div></div>
-{% block before %}{% endblock %}
-{% if events %}{% include "audit/_log.html" %}{% else %}<p>Nothing has been recorded yet.</p>{% endif %}
-{% include "accounts/_pages.html" %}
-{% endblock %}

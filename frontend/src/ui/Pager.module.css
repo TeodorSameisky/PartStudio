@@ -1,0 +1,11 @@
+.pager {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-block-size: 2.75rem;
+  color: var(--muted);
+}
+
+.pager span {
+  font-variant-numeric: tabular-nums;
+}

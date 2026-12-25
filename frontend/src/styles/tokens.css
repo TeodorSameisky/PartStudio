@@ -1,0 +1,31 @@
+/* Neutral surface, thin lines. Colour only carries meaning: status, errors, focus.
+   The sign-in pages of the backend (interfaces/web/static/web/pages.css) use the same colours. */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#fff, #121212);
+  --side: light-dark(#fafafa, #171717);
+  --raised: light-dark(#fff, #1c1c1c);
+  --hover: light-dark(#f3f3f3, #1f1f1f);
+  --ink: light-dark(#171717, #ededed);
+  --muted: light-dark(#666, #a0a0a0);
+  --line: light-dark(#e6e6e6, #2c2c2c);
+  --edge: light-dark(#8c8c8c, #707070);
+  --good: light-dark(#1a7f4b, #4cc38a);
+  --wait: light-dark(#b86e00, #f0a93b);
+  --bad: light-dark(#c0271d, #ff8a80);
+  --focus: light-dark(#0a5bd3, #7ab0ff);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.12);
+
+  --text: 0.875rem;
+  --text-small: 0.8125rem;
+  --text-large: 1rem;
+  --text-title: 1.375rem;
+
+  --radius: 6px;
+  --control: 2rem;
+  --side-width: 13.5rem;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Code", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}

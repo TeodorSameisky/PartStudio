@@ -1,0 +1,9 @@
+.facts {
+  margin-block-end: 1.5rem;
+}
+
+/* A long list of references must not take the width that the other columns need. */
+.references {
+  display: inline-block;
+  max-inline-size: 22rem;
+}

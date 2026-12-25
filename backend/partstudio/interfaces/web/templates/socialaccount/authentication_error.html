@@ -1,0 +1,7 @@
+{% extends "web/page.html" %}
+{% block title %}Sign-in failed{% endblock %}
+{% block content %}
+<h1>Sign-in failed</h1>
+<p>The sign-in provider is unavailable or could not confirm your identity. Try again, or tell an administrator if it keeps failing.</p>
+<p><a href="{% url 'account_login' %}">Try again</a></p>
+{% endblock %}

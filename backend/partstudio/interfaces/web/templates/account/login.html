@@ -1,0 +1,25 @@
+{% extends "web/page.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<h1>PartStudio</h1>
+{% if oidc %}
+<form method="post" action="{{ oidc.url }}">{% csrf_token %}
+  {% if redirect_field_value %}<input type="hidden" name="next" value="{{ redirect_field_value }}">{% endif %}
+  <button class="wide">Continue with {{ oidc.name }}</button>
+</form>
+{% endif %}
+<details{% if form.errors or not oidc %} open{% endif %}>
+  <summary>Emergency administrator</summary>
+  <form method="post" action="{% url 'account_login' %}">{% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="field"><label for="id_login">Username</label>
+      <input type="text" id="id_login" name="login" value="{{ form.login.value|default_if_none:"" }}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      {{ form.login.errors }}</div>
+    <div class="field"><label for="id_password">Password</label>
+      <input type="password" id="id_password" name="password" autocomplete="current-password" required>
+      {{ form.password.errors }}</div>
+    {% if redirect_field_value %}<input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}">{% endif %}
+    <button class="quiet">Sign in</button>
+  </form>
+</details>
+{% endblock %}

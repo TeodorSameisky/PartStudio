@@ -1,0 +1,182 @@
+.field {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.label {
+  font-weight: 550;
+}
+
+.head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.optional {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.error {
+  color: var(--bad);
+}
+
+.input {
+  inline-size: 100%;
+  min-block-size: var(--control);
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.input:disabled {
+  background: var(--hover);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+textarea.input {
+  resize: vertical;
+}
+
+select.input {
+  padding-inline-end: 2rem;
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) no-repeat right 0.95rem center /
+    0.3rem 0.3rem,
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) no-repeat right 0.7rem center /
+    0.3rem 0.3rem,
+    var(--bg);
+  text-overflow: ellipsis;
+}
+
+select.input option {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.short {
+  max-inline-size: 11rem;
+}
+
+.check {
+  display: grid;
+  gap: 0 0.5rem;
+  align-items: start;
+  grid-template-columns: auto 1fr;
+}
+
+.check input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-block-start: 0.18rem;
+}
+
+.check :is(.hint, .error) {
+  grid-column: 2;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  align-items: center;
+}
+
+.choices {
+  display: grid;
+  gap: 0.35rem;
+  margin-block-start: 0.25rem;
+}
+
+.search {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+}
+
+.search svg {
+  position: absolute;
+  align-self: center;
+  margin-inline-start: 0.6rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.search input {
+  padding-inline-start: 2rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: end;
+  margin-block-end: 0.75rem;
+}
+
+.filters .search {
+  flex: 1 1 14rem;
+  max-inline-size: 24rem;
+}
+
+.filter {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 0.1rem;
+  min-inline-size: 7.5rem;
+  max-inline-size: 14rem;
+}
+
+/* Only as wide as the chosen words. Other browsers make it as wide as the longest choice. */
+.filter select {
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+
+.filter label {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.file {
+  max-inline-size: 100%;
+}
+
+.file::file-selector-button {
+  min-block-size: var(--control);
+  margin-inline-end: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file::file-selector-button:hover {
+  background: var(--hover);
+}

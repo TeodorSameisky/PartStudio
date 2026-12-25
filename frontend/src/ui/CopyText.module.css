@@ -1,0 +1,17 @@
+.copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  margin-block: 0.4rem 1rem;
+}
+
+.copy code {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.copy span {
+  color: var(--muted);
+}

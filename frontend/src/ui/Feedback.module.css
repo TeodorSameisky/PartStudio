@@ -1,0 +1,52 @@
+.loading {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding-block: 0.75rem;
+  color: var(--muted);
+  animation: appear 0.2s 0.4s backwards;
+}
+
+.ring {
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: 2px solid var(--line);
+  border-block-start-color: var(--muted);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+.problem {
+  display: flex;
+  gap: 0.5rem;
+  max-inline-size: 46rem;
+  margin-block: 0.5rem 1rem;
+  color: var(--bad);
+}
+
+.problem svg {
+  flex: none;
+  margin-block-start: 0.18rem;
+}
+
+.problem ul {
+  margin-block-start: 0.25rem;
+  padding-inline-start: 1rem;
+  list-style: disc;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

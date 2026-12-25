@@ -1,0 +1,13 @@
+.frame {
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+
+.frame img {
+  display: block;
+  max-inline-size: min(100%, 20rem);
+  max-block-size: 15rem;
+  border-radius: var(--radius);
+  background: var(--hover);
+}

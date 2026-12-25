@@ -1,0 +1,35 @@
+.layer {
+  z-index: 40;
+}
+
+.popup {
+  inline-size: max(var(--anchor-width), min(24rem, 100vw - 2rem));
+  max-block-size: min(var(--available-height), 22rem);
+  padding: 0.25rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+
+.item {
+  padding: 0.35rem 0.6rem;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.item[data-highlighted] {
+  background: var(--hover);
+}
+
+.status {
+  padding: 0.35rem 0.6rem;
+  color: var(--muted);
+}
+
+.status:empty {
+  display: none;
+}

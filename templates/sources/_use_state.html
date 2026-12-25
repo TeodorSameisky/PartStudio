@@ -1,3 +1,0 @@
-{% if link.state == "proposed" and revision %}<a href="{% url 'review' 'part' revision.pk %}"><span class="state wait">New in revision {{ revision.revision }}</span></a>
-{% elif link.state == "proposed" %}<a href="{% url 'review' 'use' link.pk %}"><span class="state wait">{{ link.get_state_display }}</span></a>
-{% else %}<span class="with-icon"><span class="state {% if link.state == "approved" %}good{% endif %}">{{ link.get_state_display }}</span>{% include "reviews/_talk_link.html" with kind="use" item=link %}</span>{% endif %}

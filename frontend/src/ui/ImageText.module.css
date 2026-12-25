@@ -1,0 +1,46 @@
+.frame {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+/* Somebody holds a file above it. */
+.above textarea {
+  border-color: var(--ink);
+  border-style: dashed;
+  background: var(--hover);
+}
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.image {
+  position: relative;
+  inline-size: 5rem;
+  block-size: 5rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+.image img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.image .remove {
+  position: absolute;
+  background: var(--raised);
+  inset-block-start: 0.15rem;
+  inset-inline-end: 0.15rem;
+}
+
+.image .remove:hover {
+  background: var(--hover);
+}

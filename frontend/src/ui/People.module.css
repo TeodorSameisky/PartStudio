@@ -1,0 +1,64 @@
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.5938rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  object-fit: cover;
+}
+
+.large {
+  inline-size: 4rem;
+  block-size: 4rem;
+  font-size: 1.375rem;
+}
+
+/* The colour only tells people apart. */
+.tone0 {
+  background: #a8483f;
+}
+.tone1 {
+  background: #96590f;
+}
+.tone2 {
+  background: #5f6d1c;
+}
+.tone3 {
+  background: #2a7550;
+}
+.tone4 {
+  background: #1f7280;
+}
+.tone5 {
+  background: #3c66ae;
+}
+.tone6 {
+  background: #6f56b3;
+}
+.tone7 {
+  background: #a0457f;
+}
+
+.person {
+  overflow-wrap: anywhere;
+}
+
+/* Beside a name it takes no extra height, so that rows of a table stay in line. */
+.person .avatar {
+  margin-block: -0.2rem;
+  margin-inline-end: 0.4rem;
+  vertical-align: middle;
+}
+
+.people {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  vertical-align: middle;
+}

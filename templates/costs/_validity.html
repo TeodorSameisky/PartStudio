@@ -1,1 +1,0 @@
-{% if replaced %}<span class="muted">Replaced by a newer offer</span>{% elif quote.expired %}<span class="state wait">Expired {{ quote.valid_until|date:"Y-m-d" }}</span>{% elif quote.valid_until %}<span class="state good">Until {{ quote.valid_until|date:"Y-m-d" }}</span>{% else %}<span class="state">No end date</span>{% endif %}

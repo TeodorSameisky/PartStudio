@@ -1,0 +1,19 @@
+{% extends "web/page.html" %}
+{% load static %}
+{% block title %}Security key{% endblock %}
+{% block content %}
+<h1>Security key</h1>
+<p>Connect your security key and touch it.</p>
+<form method="post" id="answer">{% csrf_token %}
+  <input type="hidden" name="credential">
+  <p class="error" role="alert" id="problem">{% for error in webauthn_form.credential.errors %}{{ error }}{% endfor %}</p>
+  <div class="actions">
+    <button type="button" id="again" hidden>Try again</button>
+    <button class="quiet" form="cancel">Cancel</button>
+  </div>
+</form>
+<form method="post" id="cancel" action="{% url 'account_logout' %}">{% csrf_token %}</form>
+<p class="muted">Lost it? Whoever runs the server can remove it.</p>
+{{ js_data.request_options.publicKey|json_script:"options" }}
+<script type="module" src="{% static 'web/security-key.js' %}"></script>
+{% endblock %}

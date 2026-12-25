@@ -1,2 +1,0 @@
-{# The products that need a part. Discontinued ones do not count. #}
-<span>{% for product in row.needed_by %}<a class="whole" href="{% url 'product_detail' product.pk %}">{{ product }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">{% if row %}Only discontinued products{% else %}No product{% endif %}</span>{% endfor %}</span>

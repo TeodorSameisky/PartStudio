@@ -1,0 +1,27 @@
+.cut {
+  display: grid;
+  gap: 0.25rem;
+  inline-size: 14rem;
+}
+
+.stage {
+  position: relative;
+  inline-size: 14rem;
+  block-size: 14rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--hover);
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.stage img {
+  position: absolute;
+  max-inline-size: none;
+}
+
+.cut label {
+  margin-block-start: 0.5rem;
+  color: var(--muted);
+}

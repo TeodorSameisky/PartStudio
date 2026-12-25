@@ -1,9 +1,0 @@
-<div class="table"><table>
-  <thead><tr><th>What</th><th>Status</th><th>{{ by }}</th><th>Since</th></tr></thead>
-  <tbody>
-  {% for row in rows %}
-  <tr><td><a href="{{ row.url }}">{{ row.subject }}</a></td><td>{% if row.move.action|slice:"-8:" == "returned" %}<span class="state bad">Returned</span>{% else %}{% include "reviews/_state.html" with item=row.subject pending=None %}{% endif %}</td><td>{% if row.move %}{% person row.move.actor row.move.actor_label %}{% endif %}</td><td class="kpn">{{ row.move.at|date:"Y-m-d" }}</td></tr>
-  {% empty %}<tr><td colspan="4">Nothing is waiting for you.</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div>

@@ -1,7 +1,14 @@
-.venv/
 .env
 .data/
-staticfiles/
+
+# Python
+.venv/
 __pycache__/
-.pytest_cache/
-.ruff_cache/
+.*_cache/
+/backend/staticfiles/
+
+# The app for the browser
+node_modules/
+/frontend/dist/
+/frontend/playwright-report/
+/frontend/test-results/

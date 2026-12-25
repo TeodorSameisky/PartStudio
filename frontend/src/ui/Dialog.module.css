@@ -1,0 +1,51 @@
+.backdrop {
+  position: fixed;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.35);
+  inset: 0;
+}
+
+.viewport {
+  position: fixed;
+  z-index: 21;
+  display: grid;
+  padding: 1rem;
+  overflow: auto;
+  inset: 0;
+  overscroll-behavior: contain;
+}
+
+.popup {
+  inline-size: min(30rem, 100%);
+  margin: 10vh auto auto;
+  padding: 1.25rem 1.5rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.wide {
+  inline-size: min(44rem, 100%);
+}
+
+.head {
+  display: flex;
+  gap: 1rem;
+  align-items: start;
+  justify-content: space-between;
+  margin-block-end: 0.75rem;
+}
+
+.title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin-block-end: 1rem;
+  color: var(--muted);
+}

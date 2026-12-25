@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ connection.name }}{% endblock %}
-{% block content %}
-<h1>What {{ connection.name }} may see</h1>
-<form method="post">{% csrf_token %}
-  {% include "connections/_choices.html" %}
-  <div class="actions"><button>Save</button><a href="{% url 'connections' %}">Cancel</a></div>
-</form>
-{% endblock %}

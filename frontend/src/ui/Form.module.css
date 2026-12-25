@@ -1,0 +1,23 @@
+.form {
+  display: grid;
+  gap: 1.1rem;
+  max-inline-size: 40rem;
+}
+
+.row {
+  display: grid;
+  gap: 1.1rem;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+
+.group {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.group > legend {
+  margin-block-end: 0.6rem;
+  font-size: var(--text-large);
+  font-weight: 600;
+}
