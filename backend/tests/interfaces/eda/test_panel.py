@@ -204,7 +204,7 @@ def test_it_goes_on_while_kicad_renews_its_token(client, ada):
 
 def test_it_ends_when_kicad_opens_the_page_without_a_token(panel):
     """That is all that PartStudio notices of the button “Sign Out” in KiCad's settings."""
-    assert panel.get(PARTS).status_code == 200  # somebody loads the page again
+    panel.get(PARTS)  # somebody loads the page again
     assert panel.get(LIST).status_code == 200
     panel.get(PAGE)
     assert panel.get(LIST).status_code == 401

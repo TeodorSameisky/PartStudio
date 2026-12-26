@@ -1,6 +1,7 @@
 """The settings for tests, mypy and import-linter. They need nothing but PostgreSQL."""
 
 import os
+from pathlib import Path
 
 os.environ.update(
     BASE_URL="http://testserver",
@@ -24,4 +25,7 @@ from partstudio.config.settings import *  # noqa: F403
 
 # Never the files of the development server. Every test also gets a folder of its own.
 STORAGES["blobs"]["OPTIONS"]["location"] = "does-not-exist"  # noqa: F405
+# The same whether the app was built or not. A test that opens its pages brings its own.
+FRONTEND_DIR = Path("does-not-exist")
+STATICFILES_DIRS = []
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
