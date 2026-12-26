@@ -64,6 +64,8 @@ erDiagram
 references: `current` is the approved revision, `shown` is what lists and BOMs show. For an
 approved part both are the same. For a new part, `current` is empty and `shown` is its draft.
 A part has at most one open revision, so two people cannot prepare different changes at once.
+If the draft of a new part is discarded, nothing of the part is valid. It then leaves the lists, but not the
+table, because its number is taken for ever.
 
 **An MPN exists once.** `ManufacturerPart` holds everything that is true wherever it is used: its
 status, RoHS and datasheet. Whether a certain part may use it is a separate record, `MpnUse`, with
@@ -241,8 +243,11 @@ erDiagram
   the calculated cost.
 - **Distributor prices** are a memory for a limited time (`CachedPrice`). They are the only prices
   that disappear again.
-- **`ExchangeRate`** holds the newest rate of each currency. Old rates are not needed, because no
-  calculated cost is stored.
+- **`ExchangeRate`** holds how much of a currency one euro buys, as the European Central Bank publishes it.
+  Old rates are not needed, because no calculated cost is stored.
+- **`CostSettings`** is a single row with the default currency. Offers, purchases and distributor prices keep
+  the currency they were entered in and are only converted to be shown, so another default currency changes
+  nothing that is stored. Until somebody chooses one, `COST_CURRENCY` counts.
 
 ## People, approval and evidence
 

@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import type { CategoryInfo, ParameterInfo, PartRow } from "@/api";
 import { useMay } from "@/app/session";
 import { PartLink, Sub } from "@/features/shared/Names";
+import { StateStatus } from "@/features/shared/States";
 import { partStatuses } from "@/labels";
 import { Button, IconLink } from "@/ui/Button";
 import { ErrorText, Loading } from "@/ui/Feedback";
@@ -271,6 +272,7 @@ function PartStatusText({ part }: { part: PartRow }) {
       </Status>
     );
   }
+  if (part.discarded) return <StateStatus state="discarded" />;
   if (!part.approved) {
     return part.open_state === "in_review" ? (
       <Status tone="wait">In review</Status>

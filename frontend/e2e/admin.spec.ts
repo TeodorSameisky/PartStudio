@@ -77,7 +77,7 @@ test("the audit log answers who changed what", async ({ as }) => {
   await admin.getByLabel("Person").selectOption({ label: "Ben Okafor" });
   await expect(admin).toHaveURL(/person=/);
   await expect(change.filter({ hasText: "Marked as do not use" })).toBeVisible();
-  await admin.getByLabel("Person").selectOption({ label: "Dana Weiss" });
+  await admin.getByLabel("Person").selectOption({ label: "Chris Moreau" });
   await expect(admin.getByText("Nothing matches.")).toBeVisible();
 });
 
@@ -98,6 +98,24 @@ test("providers say what is missing before they can be used", async ({ as }) => 
   );
   await button(admin, "Cancel").click();
   await expect(dialog).toHaveCount(0);
-  await admin.goto("/admin/exchange-rates");
-  await expect(admin.getByRole("table", { name: "Exchange rates" })).toBeVisible();
+});
+
+test("costs are shown in the default currency", async ({ as }) => {
+  const admin = await as("admin");
+  const rates = admin.getByRole("table", { name: "Exchange rates" });
+  const choose = async (currency: string) => {
+    await admin.goto("/admin/currency");
+    await button(admin, "Change the default currency").click();
+    await admin.getByLabel("Show all costs in").selectOption(currency);
+    await button(admin, "Save").click();
+    await expect(admin.getByText(`Costs are now shown in ${currency}.`)).toBeVisible();
+    await expect(rates).toContainText(`1 ${currency} is`);
+  };
+  await choose("USD");
+  await expect(row(admin, "EUR")).toContainText("0.92302"); // 1 ÷ 1.0834
+  await admin.goto("/products");
+  await admin.getByRole("link", { name: "MV 10" }).click();
+  await admin.getByRole("link", { name: "Cost" }).click();
+  await expect(admin.getByRole("table").first()).toContainText("USD");
+  await choose("EUR");
 });

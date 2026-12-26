@@ -269,6 +269,7 @@ Then turn the provider on under *Administration → Price providers* and check i
 PartStudio sends only the MPN, the country and the currency. It needs outgoing `https` to
 `api.digikey.com`, `api.mouser.com`, `api.element14.com`, `identity.nexar.com` and `api.nexar.com`.
 
+All costs are shown in euros until you choose another default currency under *Administration → Currency*.
 The worker loads exchange rates of the European Central Bank from `api.frankfurter.dev`.
 `EXCHANGE_RATES_URL` can name your own copy of that service, or be `off`. It also deletes expired prices.
 Nothing has to be scheduled in Coolify.

@@ -6,6 +6,7 @@ from django.middleware.csrf import get_token
 from ninja import File, Form, Router, UploadedFile
 from pydantic import BaseModel, Field
 
+from partstudio.domain.pricing.rates import company_currency
 from partstudio.interfaces.api.auth import Request
 from partstudio.interfaces.api.common import PersonRef, person
 from partstudio.interfaces.api.files import content_of
@@ -23,7 +24,7 @@ class Session(BaseModel):
     roles: list[str]
     privileges: list[Privilege]
     ai_clients: bool  # people can connect one
-    currency: str  # of calculated costs
+    currency: str  # of all calculated costs, and the first choice for a new offer
 
 
 @router.get("/session", response=Session)
@@ -40,7 +41,7 @@ def get_session(request: Request) -> Session:
         roles=list(dict.fromkeys(roles)),
         privileges=[privilege for privilege in Privilege if user.may(privilege)],
         ai_clients=settings.MCP_ENABLED,
-        currency=settings.COST_CURRENCY,
+        currency=company_currency(),
     )
 
 

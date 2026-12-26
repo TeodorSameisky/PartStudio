@@ -8,14 +8,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 
-from partstudio.core.text import match_key
 from partstudio.domain.cad.fitting import newest
 from partstudio.domain.cad.models import ItemVersion, PartCad, Tool
 from partstudio.domain.cad.values import parameters_of, value_of
 from partstudio.domain.parts.models import MpnUse, Part
-from partstudio.domain.parts.queries import values_for
+from partstudio.domain.parts.queries import has_words, values_for
 from partstudio.platform.reviews.models import State
 
 # Names that a tool has a meaning for, and the one of the part number.
@@ -56,13 +55,7 @@ def find_offered(query: str = "", category: str = "", tool: str = Tool.KICAD) ->
     parts = offered(tool).filter(do_not_use=False)
     if category:
         parts = parts.filter(category__code=category)
-    for word in query.split():
-        wanted = Q(kpn__icontains=word) | Q(shown__description__icontains=word)
-        if key := match_key(word):
-            uses = MpnUse.objects.filter(state=State.APPROVED, manufacturer_part__key__contains=key)
-            wanted |= Q(pk__in=uses.values("part"))
-        parts = parts.filter(wanted)
-    return parts.order_by("kpn_order", "kpn")
+    return parts.filter(has_words(query, [State.APPROVED])).order_by("kpn_order", "kpn")
 
 
 def entries(parts: Iterable[Part], tool: str = Tool.KICAD) -> list[Entry]:

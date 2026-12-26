@@ -127,6 +127,9 @@ class Workflow[T: Reviewable]:
         """What is decided together with it besides the records of `following`."""
         return ()
 
+    def submitted(self, actor: User, subject: T, to: User | None) -> None:
+        """Do what follows when the record was sent, in the same transaction."""
+
     def approved(self, actor: User, subject: T) -> Evidence:
         """Do what follows from the approval, in the same transaction."""
         return Evidence()

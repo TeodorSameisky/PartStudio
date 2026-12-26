@@ -34,7 +34,7 @@ query Prices($mpn: String!, $country: String!, $currency: String!) {
 
 
 def ask(item: Wanted) -> list[Found]:
-    wanted = settings.COST_CURRENCY
+    wanted = item.currency
     variables = {"mpn": item.mpn, "country": settings.PRICE_COUNTRY, "currency": wanted}
     answer = request_with_token(
         "https://identity.nexar.com/connect/token",

@@ -149,7 +149,9 @@ def _schema(arguments: type[Arguments]) -> Facts:
         if not isinstance(value, dict):
             return value
         if "$ref" in value:
-            value = definitions[value["$ref"].rsplit("/", 1)[1]]
+            # What the argument says itself, such as its default, stands beside the reference.
+            own = {key: one for key, one in value.items() if key != "$ref"}
+            value = definitions[value["$ref"].rsplit("/", 1)[1]] | own
         return {
             key: simple(one, names=key == "properties")
             for key, one in value.items()
@@ -200,7 +202,10 @@ def explain(error: DomainError) -> str:
     """Everything that is wrong, so that the AI model can correct its request at once."""
     lines = [error.message]
     if isinstance(error, NeedsConfirmation):
-        lines.append("Ask the user. If they are sure, call this again with confirmed: true.")
+        lines.append(
+            "Ask the user, unless they have already answered this. "
+            "If they are sure, call this again with confirmed: true."
+        )
     if isinstance(error, Invalid):
         found = [f"{name}: {text}" for name, texts in error.fields.items() for text in texts]
         found += error.rows

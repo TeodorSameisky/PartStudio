@@ -64,6 +64,48 @@ test("a part goes from the form through the approval", async ({ as }) => {
   await expect(ada.getByText(/approved on .* by Ben Okafor/)).toBeVisible();
 });
 
+test("a new part and its new MPN are prepared and sent in one go", async ({ as }) => {
+  const [ada, ben] = [await as("ada"), await as("ben")];
+  const kpn = await newResistor(ada, unique("Resistor"), "Save as draft");
+  const mpn = unique("RC0603").toUpperCase().replace(" ", "-");
+  await button(ada, "Add an MPN").click();
+  await ada.getByRole("dialog").getByLabel("MPN").fill(mpn);
+  await ada.getByRole("link", { name: `Create ${mpn}` }).click();
+  await expect(heading(ada, `New MPN for ${kpn}`)).toBeVisible();
+  await expect(ada.getByLabel("MPN", { exact: true })).toHaveValue(mpn);
+  await ada.getByLabel("Manufacturer").fill("Yageo");
+  await ada.getByLabel("Only allowed for").fill("Prototypes");
+  await button(ada, "Add to the part").click();
+  await expect(heading(ada, kpn)).toBeVisible();
+  await expect(row(ada, mpn)).toContainText("Prototypes");
+  await expect(row(ada, mpn)).toContainText("MPN is a draft");
+
+  await ada.getByRole("link", { name: "Review and send" }).click();
+  await expect(ada.getByText("MPNs that are drafts are sent for approval")).toBeVisible();
+  await button(ada, "Send for approval").click();
+  await expect(row(ada, mpn)).toContainText("MPN in review");
+
+  // The MPN has to be approved first. Until then, the part is not in the list of the approver.
+  await ben.goto("/reviews");
+  await expect(row(ben, mpn)).toBeVisible();
+  await expect(row(ben, kpn)).toHaveCount(0);
+  await ben.goto(`/parts/${kpn}`);
+  await ben.getByRole("link", { name: "Open review" }).first().click();
+  await expect(ben.getByText(`Yageo ${mpn} is not approved yet.`)).toBeVisible();
+  await expect(button(ben, "Return")).toBeVisible();
+  await expect(button(ben, "Approve")).toHaveCount(0);
+  await ben.getByRole("link", { name: "MPN in review" }).click();
+  await expect(ben.getByText(`Needed for ${kpn}`)).toBeVisible();
+  await button(ben, "Approve").click();
+  await row(ben, `${kpn} revision 1`).getByRole("link").first().click();
+  await button(ben, "Approve").click();
+  await expect(ben.getByText(`${kpn} revision 1 was approved.`)).toBeVisible();
+
+  await ada.goto(`/parts/${kpn}`);
+  await expect(row(ada, mpn)).toContainText("Approved");
+  await expect(row(ada, mpn)).not.toContainText("MPN in review");
+});
+
 test("a change is returned, corrected and approved", async ({ as }) => {
   const [ada, ben] = [await as("ada"), await as("ben")];
   const kpn = await newResistor(ada, unique("Resistor"));
@@ -114,6 +156,33 @@ test("a change is returned, corrected and approved", async ({ as }) => {
   await expect(ada.getByText("The old one is good enough").first()).toBeVisible();
 });
 
+test("a discarded part leaves the list, and its number can be used again", async ({ as }) => {
+  const ada = await as("ada");
+  const description = unique("Resistor");
+  const kpn = await newResistor(ada, description, "Save as draft");
+  await ada.getByRole("link", { name: "Review and send" }).click();
+  await button(ada, "Discard").click();
+  await ada.getByLabel("Why is it no longer needed?").fill("We have it already");
+  await ada.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+  await expect(ada.getByRole("dialog")).toHaveCount(0);
+
+  await ada.goto("/parts");
+  await ada.getByLabel("Number, description, MPN").fill(description);
+  await expect(ada.getByText("No part matches.")).toBeVisible();
+  await ada.getByLabel("Status").selectOption({ label: "Discarded" });
+  await expect(row(ada, kpn)).toContainText("Discarded");
+  await row(ada, kpn).getByRole("link").first().click();
+  const why = "This part was discarded by Ada Lindqvist: We have it already";
+  await expect(ada.getByText(why)).toBeVisible();
+  await expect(button(ada, "Add an MPN")).toHaveCount(0);
+
+  await ada.getByRole("link", { name: "Edit" }).click();
+  await ada.getByLabel("What do you change, and why?").fill("Needed after all");
+  await button(ada, "Save as draft").click();
+  await expect(ada.getByText(/This part is a draft/)).toBeVisible();
+  await expect(ada.getByText(why)).toHaveCount(0);
+});
+
 test("what somebody writes in a review can have images", async ({ as }) => {
   const [ada, ben] = [await as("ada"), await as("ben")];
   const kpn = await newResistor(ada, unique("Resistor"));
@@ -156,6 +225,17 @@ test("what somebody writes in a review can have images", async ({ as }) => {
   const wrong = complaints(full);
   await expect(full.locator("img")).toHaveJSProperty("naturalWidth", 1600);
   expect(wrong).toEqual([]);
+});
+
+test("a part is found by its MPN too", async ({ as }) => {
+  const dana = await as("dana");
+  await dana.goto("/parts/1102-001");
+  const listed = dana.getByRole("table", { name: "MPNs" }).getByRole("row").nth(1);
+  const mpn = await listed.getByRole("link").first().innerText();
+  await dana.goto("/parts");
+  await dana.getByLabel("Number, description, MPN").fill(mpn.toLowerCase());
+  await expect(row(dana, "1102-001")).toBeVisible();
+  await expect(dana.getByText("1 part", { exact: true })).toBeVisible();
 });
 
 test("the list keeps its filters in the address", async ({ as }) => {

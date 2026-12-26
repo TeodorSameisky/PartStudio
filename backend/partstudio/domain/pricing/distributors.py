@@ -20,6 +20,7 @@ from partstudio.domain.manufacturers.signals import manufacturer_changed
 from partstudio.domain.pricing.models import CachedPrice, Provider
 from partstudio.domain.pricing.providers import CONNECTIONS
 from partstudio.domain.pricing.providers.base import Found, Wanted
+from partstudio.domain.pricing.rates import company_currency
 from partstudio.platform.audit.log import record_change
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.models import User
@@ -76,7 +77,8 @@ def check(actor: User, provider: Provider) -> None:
     require(actor, Privilege.PRICE_MANAGE)
     if not can_connect(provider):
         raise Unavailable("The access keys of this provider are not set.")
-    answer = _ask(provider, Wanted("LM358DR", "Texas Instruments", ("Texas Instruments",)))
+    maker = "Texas Instruments"
+    answer = _ask(provider, Wanted("LM358DR", maker, (maker,), company_currency()))
     if answer.error:
         raise Unavailable(answer.error)
 
@@ -144,7 +146,7 @@ def _fetch(providers: Sequence[Provider], item: ManufacturerPart) -> list[Provid
     if not providers:
         return []
     names = tuple(item.manufacturer.names.values_list("name", flat=True))
-    wanted = Wanted(item.mpn, item.manufacturer.name, names)
+    wanted = Wanted(item.mpn, item.manufacturer.name, names, company_currency())
     # At the same time, so a slow provider does not add to the others.
     with ThreadPoolExecutor(max_workers=len(providers)) as pool:
         answers = list(pool.map(lambda provider: _ask(provider, wanted), providers))

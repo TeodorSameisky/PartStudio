@@ -218,6 +218,17 @@ def test_schemas_are_simple(ai) -> None:
     assert schemas["list_categories"]["properties"] == {}
 
 
+def test_schemas_say_all_about_an_argument(ai) -> None:
+    listed = ai.ask("tools/list").json()["result"]["tools"]
+    for one in listed:
+        arguments = tools[one["name"]].arguments
+        for name, field in arguments.model_fields.items():
+            shown = one["inputSchema"]["properties"][name]
+            assert field.description is None or shown["description"] == field.description
+            if not field.is_required() and field.default_factory is None:
+                assert shown["default"] == field.default, (one["name"], name)
+
+
 def test_empty_arguments_are_like_missing_ones(ada, signed_in) -> None:
     found = signed_in(ada).use("search_mpns", query=None, status=None, limit=None)
     assert found == {"total": 0, "rows": []}

@@ -2,7 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ReviewPanel, UsedMpn, ValueChange } from "@/api";
 import { partQueries } from "@/features/parts/queries";
 import { MpnName } from "@/features/shared/Names";
-import { MpnStatusText, RohsText } from "@/features/shared/States";
+import { MpnNotApproved, MpnStatusText, RohsText } from "@/features/shared/States";
 import { count } from "@/format";
 import { Muted } from "@/ui/Feedback";
 import { Section } from "@/ui/Page";
@@ -40,6 +40,14 @@ export function PartReview({ panel }: { panel: ReviewPanel }) {
   const same = revision.changes.filter((row) => !row.changed);
   const compared = revision.compared_with !== null;
   const { new_mpns, mpns_in_use } = revision;
+  const drafts = panel.state === "draft" && new_mpns.some(({ mpn }) => mpn.state === "draft");
+  const one = mpns_in_use.length === 1;
+  const stay =
+    compared &&
+    changed.length > 0 &&
+    mpns_in_use.length > 0 &&
+    `${count(mpns_in_use.length, "MPN")} already in use ${one ? "stays" : "stay"} approved. ` +
+      `Check that ${one ? "it still fits" : "they still fit"}.`;
 
   return (
     <>
@@ -83,21 +91,17 @@ export function PartReview({ panel }: { panel: ReviewPanel }) {
       )}
       <Section
         title="MPNs"
-        note={
-          compared &&
-          changed.length > 0 &&
-          mpns_in_use.length > 0 &&
-          `${count(mpns_in_use.length, "MPN")} already in use ${
-            mpns_in_use.length === 1 ? "stays" : "stay"
-          } approved. Check that ${mpns_in_use.length === 1 ? "it still fits" : "they still fit"}.`
-        }
+        note={drafts ? "MPNs that are drafts are sent for approval with the part." : stay}
       >
         <UsedMpns
           uses={[...new_mpns, ...mpns_in_use]}
           approval={(use) => {
-            const added = new_mpns.includes(use);
-            if (use.mpn.state !== "approved") return <Status tone="bad">MPN not approved</Status>;
-            return added ? <Status tone="wait">New</Status> : <Status tone="good">In use</Status>;
+            if (use.mpn.state !== "approved") return <MpnNotApproved mpn={use.mpn} />;
+            return new_mpns.includes(use) ? (
+              <Status tone="wait">New</Status>
+            ) : (
+              <Status tone="good">In use</Status>
+            );
           }}
         />
       </Section>

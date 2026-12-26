@@ -82,7 +82,7 @@ async function addresses(request: APIRequestContext): Promise<string[]> {
     "/admin/kicad",
     "/admin/ai-clients",
     "/admin/price-providers",
-    "/admin/exchange-rates",
+    "/admin/currency",
     "/admin/jobs",
     "/admin/audit-log",
   ];

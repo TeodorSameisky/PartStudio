@@ -261,7 +261,7 @@ def get_product_cost(request: Request, product_id: UUID, query: Query[CostQuery]
     require(request.user, Privilege.COST_VIEW)
     product = get(Product, pk=product_id)
     cost = _calculate(request.user, product_needs(product), query)
-    boards = purchases.last_purchases(request.user, boards_of(product))
+    boards = purchases.last_purchases(request.user, boards_of(product), cost)
     totals = [row.total for row in boards if row.total is not None]
     complete = bool(boards) and len(totals) == len(boards)
     return ProductCost(

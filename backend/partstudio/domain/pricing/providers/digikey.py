@@ -27,13 +27,13 @@ def ask(item: Wanted) -> list[Found]:
                 "X-DIGIKEY-Client-Id": settings.DIGIKEY_CLIENT_ID,
                 "X-DIGIKEY-Locale-Site": country,
                 "X-DIGIKEY-Locale-Language": "en",
-                "X-DIGIKEY-Locale-Currency": settings.COST_CURRENCY,
+                "X-DIGIKEY-Locale-Currency": item.currency,
             },
             json={"Keywords": item.mpn, "Limit": 20},
         ),
     ).usable()
     # DigiKey answers in another currency if the country's site does not offer this one.
-    currency = (data.get("SearchLocaleUsed") or {}).get("Currency") or settings.COST_CURRENCY
+    currency = (data.get("SearchLocaleUsed") or {}).get("Currency") or item.currency
     products = {
         product.get("ProductUrl"): product
         for name in ("ExactMatches", "Products")

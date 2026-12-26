@@ -158,6 +158,8 @@ def test_a_clear_match(ada, part, drive, approve_mpn):
     assert meant("x-hv-20") == ("products", str(drive.pk))
     assert meant("X-HV")[0] == "pcbs"  # the exact name wins over X-HV-20
     assert meant("X-H") is None and meant("") is None
+    # An MPN also shows the parts that may use it, but it is the MPN that was meant.
+    assert [hits.area for hits in search(ada, "crcw 0603", most=10)] == ["parts", "mpns"]
 
 
 def test_exact_matches_are_never_hidden(ada, ben, resistors):

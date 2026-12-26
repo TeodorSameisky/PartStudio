@@ -1,11 +1,19 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Pencil, RefreshCw } from "lucide-react";
-import { api, type CurrencyRate, type PriceProvider, read } from "@/api";
+import {
+  api,
+  type Currency,
+  type CurrencyRate,
+  type ExchangeRates,
+  type PriceProvider,
+  read,
+} from "@/api";
 import { count, listed } from "@/format";
+import { currencies } from "@/labels";
 import { Actions, Button, IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { ErrorText, Muted } from "@/ui/Feedback";
-import { CheckField, TextField } from "@/ui/Field";
+import { CheckField, optionsOf, SelectField, TextField } from "@/ui/Field";
 import { Form, FormError, useForm } from "@/ui/Form";
 import { notify } from "@/ui/Notices";
 import { Section } from "@/ui/Page";
@@ -128,8 +136,58 @@ function CheckConnection({ provider: { code, name } }: { provider: PriceProvider
   );
 }
 
-export function RatesTab() {
+export function CurrencyTab() {
   const { data } = useSuspenseQuery(adminQueries.rates());
+  return (
+    <>
+      <Section
+        title="Default currency"
+        note="All costs are shown in it, and new offers start with it. Existing offers keep theirs."
+        tools={
+          <Dialog
+            trigger={<IconButton icon={Pencil} label="Change the default currency" />}
+            title="Default currency"
+          >
+            {(close) => <CurrencyForm currency={data.base as Currency} close={close} />}
+          </Dialog>
+        }
+      >
+        <p>{data.base}</p>
+      </Section>
+      <Rates data={data} />
+    </>
+  );
+}
+
+function CurrencyForm({ currency, close }: { currency: Currency; close: () => void }) {
+  const form = useForm({
+    initial: { currency },
+    send: (body) => read(api.PUT("/api/v1/default-currency", { body })),
+    done: ({ base }) => {
+      notify(`Costs are now shown in ${base}.`);
+      close();
+    },
+  });
+  return (
+    <Form form={form} guard={false}>
+      <SelectField
+        {...form.field("currency")}
+        label="Show all costs in"
+        options={optionsOf(currencies)}
+        short
+      />
+      <FormError form={form} />
+      <Actions>
+        <Button type="submit" look="main" busy={form.busy}>
+          Save
+        </Button>
+        <Button onClick={close}>Cancel</Button>
+      </Actions>
+    </Form>
+  );
+}
+
+function Rates({ data }: { data: ExchangeRates }) {
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => read(api.POST("/api/v1/exchange-rates/refresh")),
     onSuccess: () => notify("The exchange rates are up to date."),
@@ -163,7 +221,7 @@ export function RatesTab() {
       title="Exchange rates"
       note={
         <>
-          Costs are shown in {data.base}. The rates come from the European Central Bank through{" "}
+          They come from the European Central Bank through{" "}
           <a href="https://frankfurter.dev/" target="_blank" rel="noreferrer">
             Frankfurter
           </a>{" "}

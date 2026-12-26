@@ -5,6 +5,7 @@ import { inAddress, type PartDetail } from "@/api";
 import { useMay } from "@/app/session";
 import { PartCadSection } from "@/features/cad/PartCad";
 import { Offers } from "@/features/pricing/Offers";
+import { Discarded } from "@/features/reviews/Move";
 import { OpenWork } from "@/features/reviews/OpenWork";
 import { PartLink, Several } from "@/features/shared/Names";
 import { StateStatus } from "@/features/shared/States";
@@ -44,7 +45,7 @@ export function PartPage() {
           {part.can_edit && (
             <IconLink to="/parts/$kpn/edit" params={{ kpn }} icon={Pencil} label="Edit" />
           )}
-          {may("part.draft") && !part.do_not_use && (
+          {may("part.draft") && !part.do_not_use && !part.discarded && (
             <DoNotUse kpn={kpn} trigger={<IconButton icon={Ban} label="Do not use any more" />} />
           )}
           {part.number_is_final && <CopyLink kpn={part.kpn} />}
@@ -63,6 +64,12 @@ export function PartPage() {
             )}
           </Status>
           {part.do_not_use_reason && <p>{part.do_not_use_reason}</p>}
+        </Banner>
+      )}
+      {part.discarded && (
+        <Banner>
+          <Discarded what="This part" decision={part} />
+          {part.can_edit && <Muted>Edit the part to use its number again.</Muted>}
         </Banner>
       )}
       {part.open_revision && (
@@ -98,6 +105,7 @@ function CopyLink({ kpn }: { kpn: string }) {
 
 function PartState({ part }: { part: PartDetail }) {
   if (part.approved) return <StateStatus state="approved" />;
+  if (part.discarded) return <StateStatus state="discarded" />;
   return <Status tone="none">Not approved</Status>;
 }
 
@@ -138,14 +146,14 @@ function PartFacts({ part }: { part: PartDetail }) {
           <p style={{ whiteSpace: "pre-line" }}>{part.notes}</p>
         </Section>
       )}
-      {part.approved && part.approved_at && (
+      {part.approved && part.decided_at && (
         <Section title="Approval">
           <p>
             <Link to="/reviews/$kind/$id" params={{ kind: "part_revision", id: part.revision_id }}>
               Revision {part.revision}
             </Link>
-            , approved on <Day at={part.approved_at} />
-            {part.approved_by && ` by ${part.approved_by.name}`}
+            , approved on <Day at={part.decided_at} />
+            {part.decided_by && ` by ${part.decided_by.name}`}
           </p>
         </Section>
       )}

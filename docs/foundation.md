@@ -123,7 +123,8 @@ Hundreds of resistors use one 0603 footprint. Symbols and footprints are therefo
 | `manufacturer_part` | exact MPN, unique per manufacturer; description, datasheet link, RoHS, custom made, current status |
 | `status_record` | each status check: status, last order date, source, who; cannot be changed |
 | `mpn_use` | KPN to MPN, approval, restriction |
-| `offer`, `offer_price`, `purchase`, `exchange_rate` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards; exchange rates of the European Central Bank |
+| `offer`, `offer_price`, `purchase` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards |
+| `cost_settings`, `exchange_rate` | the default currency; exchange rates of the European Central Bank |
 | `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
 | `product`, `tag` | product name, any number of tags |
 | `pcb` | name, repository address; can be used by several products |
@@ -161,7 +162,7 @@ Every part has one number, the KPN. It exists once in PartStudio, never changes 
 Two questions stay separate. The **MPN status** (can we still buy it?) exists once and shows on every KPN using the MPN. The **approval** (may we use it for this part?) belongs to one KPN.
 
 - Status values: unknown, preliminary, active, not recommended for new designs, last time buy, obsolete. People set them by hand, with a source. A change counts at once and creates no part revision.
-- An MPN is approved on its own first. Then it can be proposed for a KPN, which someone else approves (section 4.9).
+- An MPN is approved on its own. It can be proposed for a KPN before that, but the KPN can only be approved with approved MPNs (section 4.9).
 - Each manufacturer exists once, with every spelling that means it. Capitals, accents, punctuation and company forms such as Inc. or GmbH make no difference. If a new name only looks similar, for example Vishay Dale or TI, PartStudio offers the known manufacturer and a person decides.
 - Duplicates can be merged by someone who approves MPNs, with a reason. Their MPNs and spellings move. If both have the same MPN, the merge is refused.
 - A distributor's other name for a manufacturer can be saved as a spelling from the MPN page.
@@ -187,6 +188,7 @@ Each category defines its own parameters, for example resistance, tolerance and 
 - A required parameter must be filled in before a part can be sent for approval. A draft may be incomplete.
 - Once a part has a value, the parameter's kind and unit are fixed. A parameter in use cannot be deleted, only taken out of use.
 - Choosing a category on the Parts page shows a filter and a sortable column for each parameter. Number filters take a value (`4k7`), a range (`1k..10k`) or a limit (`<=1`).
+- The text search finds a part if every word is part of its number, its description or one of its MPNs.
 - The search uses the approved revision. Parts without one are found by their latest revision.
 
 ### 4.7 History
@@ -223,9 +225,9 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 **Nothing is deleted, but it can be put away.**
 
 - A part can be marked as **do not use**, with a reason and optionally the KPN that replaces it. Anyone who may edit parts can do this without an approval, and undo it. The BOM pages, BOM health and the enhanced BOM then warn about it, it is no longer offered for products, and it stays in every BOM that has it. The replacing part must be approved and usable itself.
-- An **MPN** that was never approved can be **discarded** with a reason. It disappears from lists and searches, and can be restored. An approved MPN gets the status obsolete or is removed from its parts instead.
+- An **MPN** that was never approved can be **discarded** with a reason. It disappears from lists and searches, and can be restored. An MPN that is proposed for a part has to be removed there first. An approved MPN gets the status obsolete or is removed from its parts instead.
 - A **PCB revision** that was never released can be discarded with a reason. Its name can then be used again. This is refused if a product would lose the only revision of its PCB.
-- An open **part revision** can be discarded with a reason.
+- An open **part revision** can be discarded with a reason. A part that was never approved then disappears from lists and searches. Its number stays taken: the whole number, or the status *Discarded*, still finds the part, and editing it begins a new draft.
 
 **The review**
 
@@ -247,7 +249,9 @@ Part revisions, changes of CAD data, MPNs, the use of an MPN in a part, and PCB 
 **MPNs are approved twice, for different questions.**
 
 1. *Is this MPN correct and acceptable?* The MPN itself is approved on its own, from its own page. Then its manufacturer and MPN are fixed. Its status, RoHS value and other details can still be updated without an approval, with a reason in the history.
-2. *May this part use it?* Only approved MPNs can be added to a part. A new part, or a revision in review, is approved together with its new MPNs, which needs the right to approve both. An MPN added to an approved part without a revision in review is decided separately, so the part needs no new revision.
+2. *May this part use it?* A new part, or a revision in review, is approved together with its new MPNs, which needs the right to approve both. An MPN added to an approved part without a revision in review is decided separately, so the part needs no new revision.
+
+**Both are prepared in one go.** An engineer can add an MPN to a part while the MPN is still a draft or in review, and can create it from there. Sending the part also sends the MPNs that are still drafts. But the first question has to be answered first: nobody can approve the part before its MPNs are approved. The review names the MPN that is missing and leads to it, and until then the part is not among the things that an approver has to do.
 
 Adding or withdrawing an MPN during a review changes the version, so nobody approves a list they did not see.
 
@@ -267,6 +271,7 @@ Prices come from three places, and each is kept where it belongs:
 - The price really paid to the EMS for assembled boards is stored per released PCB revision, with order date and quantity. The cost page shows it beside the calculated parts cost. The difference covers the bare PCB, assembly, testing and margin.
 - The same part on several PCBs of a product is bought together.
 - The cost is calculated each time and not stored, because distributor prices may not be.
+- The **default currency** is a setting under *Administration → Currency*, for the whole installation. All costs are shown in it. Offers, purchases and distributor prices keep their own currency and are converted with the newest rate, so another default currency changes nothing that was entered.
 - **Exchange rates** come from the European Central Bank through the [Frankfurter API](https://frankfurter.dev/), so nobody enters them. The worker asks every six hours and sends only currency codes. If the service cannot be reached, the last rates stay in use with their date shown. `EXCHANGE_RATES_URL` can point to your own copy or turn this off.
 - Prices are confidential: `cost.view` shows them, `cost.edit` enters them. The audit log names an offer but not its prices.
 
@@ -299,7 +304,7 @@ Any approved MPN may be fitted, so RoHS looks at all of them. A part without an 
 
 ### 4.13 Finding things
 
-- **One search**, opened from the sidebar, finds parts, MPNs, symbols, footprints, products and PCBs. It shows only what the user may see. An exact name, or the only match, comes first, so that Enter opens it.
+- **One search**, opened from the sidebar, finds parts, MPNs, symbols, footprints, products and PCBs. It shows only what the user may see. An MPN also leads to the parts that may use it. An exact name, or the only match, comes first, so that Enter opens it.
 - PartStudio opens with the **reviews** that wait for the user. People without any privilege see their account instead.
 - **Sustaining** lists parts without an approved MPN and parts with discontinued MPNs, each with the products that need them. Discontinued products do not count.
 - The BOM of a PCB revision can be reduced to the lines with one kind of problem, such as an unknown number or only obsolete MPNs.
@@ -399,7 +404,7 @@ allowed = the user's current privileges
 - A client can **read** with `part.view`, `product.view` and `cost.view`, and **prepare** with `part.draft`, `source.draft`, `cad.edit` and `product.edit`. At the start only reading parts and products is allowed. Administrators must allow the rest first: costs, because everything a client reads is sent to the company behind it, and preparing, because a company should decide that.
 - **An AI client prepares, people decide.** What it writes is a draft that its user checks and sends for approval. Sending, approving, releasing, discarding, commenting, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
 - Whatever would count at once is not available either: the status of an approved MPN, offers and price lists, the mark "do not use", and products.
-- Three things do not wait for their user. A new manufacturer or PCB exists as soon as its first draft does, so the client has to ask its user first. And an MPN proposed for an *approved* part waits for the approvers at once, because such a proposal has no draft.
+- Three things do not wait for their user. A new manufacturer or PCB exists as soon as its first draft does, so the client has to ask its user first. And an MPN proposed for an *approved* part waits for the approvers at once, because such a proposal has no draft. If the MPN itself is a draft, its user has to send it.
 - The audit log records connecting, changing and disconnecting, and for each change also the client: "Teo via Claude", not just "Teo". A review names the clients that prepared it.
 - A user can have at most 100 open drafts of a kind that clients prepared. Nobody checks more than that, and a client that goes astray must not use up part numbers.
 - Users can see, limit and revoke their connections. Administrators can revoke any of them.
@@ -526,7 +531,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 - RustFS: [project](https://github.com/rustfs/rustfs), [releases](https://github.com/rustfs/rustfs/releases), [security advisories](https://github.com/rustfs/rustfs/security/advisories). Only the first of six advisory pages was read.
 - Azure: [S3 to Blob migration](https://learn.microsoft.com/azure/storage-mover/on-premises-s3-compatible-migration), [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), [versioning and soft delete](https://learn.microsoft.com/azure/storage/blobs/soft-delete-vs-versioning-options), [django-storages Azure backend](https://django-storages.readthedocs.io/en/latest/backends/azure.html)
 - MCP: [authorization rules](https://modelcontextprotocol.io/specification/latest/basic/authorization), [django-oauth-toolkit changelog](https://django-oauth-toolkit.readthedocs.io/en/3.4.0/changelog.html)
-- MCP sign-in and all tools are tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected to the proof of concept on 2026-12-22 and answered questions with the tools. The tools that prepare drafts were tried on 2026-12-26 with the official client, from the sign-in to the approval by a second person. **Open:** an AI model that uses them on its own.
+- MCP sign-in and all tools are tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected to the proof of concept on 2026-12-22 and answered questions with the tools. The tools that prepare drafts were tried on 2026-12-26 with the official client, from the sign-in to the approval by a second person. On the same day an AI model used them on its own, in Claude Code with a real server: it prepared a part and an MPN, and named what it found unclear in the descriptions, which was then corrected.
 - KiCad: the sources, and what was tried with KiCad 11, are in [kicad.md](architecture/kicad.md#what-was-tried). Also [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
 - Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from those about KiCad, these sources were read as search summaries.
 - Tried on a real server on 2026-12-26: the deployment with Coolify 4.7, the storage, and the sign-in with Authentik 2025.10. **Open:** the sign-in with Entra ID, and restoring a backup.

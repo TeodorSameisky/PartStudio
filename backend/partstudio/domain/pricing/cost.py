@@ -8,7 +8,6 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -17,7 +16,7 @@ from partstudio.domain.parts.avl import approved_mpns
 from partstudio.domain.parts.models import Part
 from partstudio.domain.pricing.distributors import kept_prices
 from partstudio.domain.pricing.models import Offer, OfferPrice
-from partstudio.domain.pricing.rates import exchange_rates
+from partstudio.domain.pricing.rates import company_currency, exchange_rates
 from partstudio.domain.products.bom import parts_by_kpn
 from partstudio.domain.products.usage import Need
 from partstudio.platform.identity.access import require
@@ -121,21 +120,24 @@ def calculate(
 ) -> Cost:
     """The cost of buying everything for this many units."""
     require(user, Privilege.COST_VIEW)
-    lines, no_rate = _with_options(user, needs)
+    currency = company_currency()
+    lines, no_rate = _with_options(user, needs, exchange_rates(currency))
     for line in lines:
         line.choices = line.choose(units, sources)
     # Lines without a price first, then the most expensive.
     lines.sort(key=lambda line: (bool(line.best), -line.best.total if line.best else 0))
-    return Cost(units, lines, tuple(sources), settings.COST_CURRENCY, sorted(no_rate))
+    return Cost(units, lines, tuple(sources), currency, sorted(no_rate))
 
 
-def _with_options(user: User, needs: Iterable[Need]) -> tuple[list[CostLine], set[str]]:
+def _with_options(
+    user: User, needs: Iterable[Need], rates: dict[str, Decimal]
+) -> tuple[list[CostLine], set[str]]:
     """Every price that can be used now, and the currencies without an exchange rate."""
     needs = list(needs)
     parts = parts_by_kpn(need.kpn for need in needs)
     items = approved_mpns(part.pk for part in parts.values())
     every = {item.pk: item for found in items.values() for item in found}
-    rates, no_rate = exchange_rates(), set[str]()
+    no_rate = set[str]()
     by_part, by_item = _offered(parts.values(), every, rates, no_rate)
     _add_kept(user, every, by_item, rates, no_rate)
     lines = []

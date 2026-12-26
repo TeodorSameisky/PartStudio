@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from partstudio.core.errors import Denied
 from partstudio.domain.cad.models import CadRevision, LibraryItem
 from partstudio.domain.manufacturers.models import Manufacturer, ManufacturerPart
 from partstudio.domain.parts.models import MpnUse, Part, PartRevision
@@ -14,7 +15,7 @@ from partstudio.platform.audit.models import AuditEvent
 from partstudio.platform.identity.models import RoleAssignment
 from partstudio.platform.reviews import workflow
 from partstudio.platform.reviews.models import Entry
-from partstudio.platform.reviews.steps import submit
+from partstudio.platform.reviews.steps import approve, discard, submit
 from partstudio.platform.reviews.workflow import clients_of, is_own_work
 from tests import cad_files as kicad
 from tests import world
@@ -55,6 +56,7 @@ def test_a_new_part_from_nothing_to_its_approval(ada, ben, values, ai) -> None:
     assert made["state"].startswith("Draft: the user has to check it")
     assert made["part"]["values"] == {"Resistance": "10 kΩ"}
     assert made["part"]["required_values_missing"] == []
+    assert made["part"]["still_without"] == ["MPN", "symbol", "footprint"]
     assert part.current is None and part.created_by == ada
 
     mpn = {"manufacturer": "Vishay", "mpn": "CRCW060310K0FKEA"}
@@ -63,10 +65,9 @@ def test_a_new_part_from_nothing_to_its_approval(ada, ben, values, ai) -> None:
         "create_mpn", **mpn, status="active", status_source="vishay.com", confirmed=True
     )
     assert entered["mpn"]["status"] == "Active" and entered["state"].startswith("Draft")
-    assert "is not approved yet" in ai.refused("propose_mpn", kpn="1102-001", **mpn)
-    world.approve_it(ada, ben, ManufacturerPart.objects.get())
     proposed = ai.use("propose_mpn", kpn="1102-001", **mpn, reason="All values fit")
-    assert proposed["check_and_send"] == page  # it is decided with the part
+    assert proposed["check_and_send"] == page  # both are sent with the part
+    assert proposed["part"]["still_without"] == ["symbol", "footprint"]
 
     drawn = ai.use(
         "upload_cad_data",
@@ -80,12 +81,19 @@ def test_a_new_part_from_nothing_to_its_approval(ada, ben, values, ai) -> None:
     change = drawn["cad_data"]["open_change"]
     assert (change["symbol"], change["footprint"], change["errors"]) == ("R", "R_0603", [])
     assert change["reason"] == "Drawn from the datasheet"
+    assert part_of(ai)["still_without"] == []
 
-    kinds = (PartRevision, MpnUse, CadRevision)
+    kinds = (PartRevision, MpnUse, CadRevision, ManufacturerPart)
     assert not any(kind.objects.filter(state="approved").exists() for kind in kinds)
     assert is_own_work(ada, revision)  # so she cannot approve what her client wrote
-    world.approve_it(ada, ben, revision)
-    assert [kind.objects.get().state for kind in kinds] == ["approved"] * 3
+    revision.refresh_from_db()
+    revision = submit(ada, revision, revision.version)
+    with pytest.raises(Denied, match="Approve the MPN itself first"):
+        approve(ben, revision, revision.version)
+    item = ManufacturerPart.objects.get()  # it was sent with the part
+    approve(ben, item, item.version)
+    approve(ben, revision, revision.version)
+    assert [kind.objects.get().state for kind in kinds] == ["approved"] * 4
     (known,) = ai.use("search_parts", in_kicad=True)["rows"]
     assert known["kpn"] == "1102-001"
 
@@ -136,6 +144,22 @@ def test_an_approved_part_stays_as_it_is(ada, part, values, ai) -> None:
     assert Part.objects.get().shown.number == 1
 
 
+def test_the_answer_says_what_keeps_the_user_from_sending(values, ai) -> None:
+    made = ai.use("create_part", category="1102", description="Resistor")
+    assert made["state"] == (
+        "Draft: the user cannot send it for approval yet. Fill in first: Resistance."
+    )
+    made = ai.use(
+        "upload_cad_data",
+        kpn="1102-001",
+        edit_version="none",
+        symbol=kicad.library(kicad.symbol("Header", ("1", "2", "3"))).decode(),
+        footprint=FOOTPRINT,
+    )
+    assert made["done"] == "The CAD data of 1102-001 was saved."
+    assert made["state"].endswith("Resistance. The footprint has no pad for pin 3.")
+
+
 def test_only_what_was_read_can_be_changed(ada, part, values, ai) -> None:
     before = part_of(ai)["edit_version"]
     draft = world.change(ada, part, description="Changed by a person")
@@ -175,6 +199,16 @@ def test_a_part_that_probably_exists(ada, draft_part, ai) -> None:
     text = ai.refused("create_part", **wanted)
     assert "1102-001 has exactly this description." in text and "confirmed: true" in text
     assert ai.use("create_part", **wanted, confirmed=True)["part"]["kpn"] == "1102-002"
+
+
+def test_a_discarded_part_does_not_count(ada, draft_part, ai) -> None:
+    discard(ada, draft_part.shown, 1, text="Not needed")
+    assert ai.use("search_parts")["total"] == 0
+    assert [one["parts"] for one in ai.use("list_categories")["rows"]] == [0]
+    (row,) = ai.use("search_parts", query="1102-001")["rows"]
+    assert row["discarded"] and part_of(ai)["state"] == "Discarded"
+    made = ai.use("create_part", category="1102", description="Resistor")
+    assert made["part"]["kpn"] == "1102-002"
 
 
 def test_a_part_of_one_of_several_organisations(boss, resistors, ai) -> None:
@@ -248,6 +282,18 @@ def test_an_mpn_for_an_approved_part_waits_at_once(ada, ben, part, ai) -> None:
     assert "There is no MPN X9 of Vishay" in ai.refused(
         "propose_mpn", kpn="1102-001", manufacturer="Vishay", mpn="X9"
     )
+
+
+def test_only_a_person_sends_the_mpn_itself(ada, part, ai) -> None:
+    wanted = {"manufacturer": "Vishay", "mpn": "NEW-1"}
+    ai.use("create_mpn", **wanted, confirmed=True)
+    done = ai.use("propose_mpn", kpn="1102-001", **wanted)
+    item = ManufacturerPart.objects.get()
+    assert item.state == "draft" and MpnUse.objects.get().state == "in_review"
+    assert done["state"].startswith("Draft: the user has to check it")
+    assert done["check_and_send"] == f"{HERE}/reviews/mpn/{item.pk}"
+    (use,) = done["part"]["mpns"]
+    assert (use["mpn_approval"], use["approval_for_this_part"]) == ("Draft", "In review")
 
 
 # --- CAD data --------------------------------------------------------------

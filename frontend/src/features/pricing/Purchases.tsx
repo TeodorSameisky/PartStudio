@@ -12,16 +12,16 @@ import { useMay, useSession } from "@/app/session";
 import { Sub } from "@/features/shared/Names";
 import { suppliersQuery } from "@/features/shared/queries";
 import { count, formatMoney, formatNumber, formatPrice, isoDay } from "@/format";
+import { currencies } from "@/labels";
 import { ActionDialog } from "@/ui/ActionDialog";
 import { Actions, Button, IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Muted } from "@/ui/Feedback";
-import { SelectField, TextField } from "@/ui/Field";
+import { optionsOf, SelectField, TextField } from "@/ui/Field";
 import { Form, FormError, FormRow, useForm } from "@/ui/Form";
 import { Section } from "@/ui/Page";
 import { type Column, Table } from "@/ui/Table";
 import { Day } from "@/ui/Time";
-import { currencies } from "./OfferForm";
 
 /** What was paid for assembled boards, beside what their parts cost today. */
 export function Purchases({
@@ -181,11 +181,7 @@ function PurchaseForm({ id, close }: { id: string; close: () => void }) {
       </FormRow>
       <FormRow>
         <TextField {...form.field("price")} label="Paid for one board" numeric />
-        <SelectField
-          {...form.field("currency")}
-          label="Currency"
-          options={currencies.map((code) => [code, code])}
-        />
+        <SelectField {...form.field("currency")} label="Currency" options={optionsOf(currencies)} />
       </FormRow>
       <FormError form={form} />
       <Actions>

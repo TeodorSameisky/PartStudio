@@ -220,7 +220,14 @@ const mpns = createRoute({
 const mpnNew = createRoute({
   getParentRoute: () => root,
   path: "/mpns/new",
-  validateSearch: (raw: Search): { mpn?: string | undefined } => ({ mpn: text(raw.mpn) }),
+  // The number of a part, if the MPN is for that part.
+  validateSearch: (raw: Search): { mpn?: string | undefined; part?: string | undefined } => ({
+    mpn: text(raw.mpn),
+    part: text(raw.part),
+  }),
+  loaderDeps: ({ search: { part } }) => ({ part }),
+  loader: ({ context: { queryClient }, deps: { part } }) =>
+    part && queryClient.fetchQuery(partQueries.one(part)),
   component: lazyRouteComponent(() => import("@/features/mpns/MpnForm"), "MpnNew"),
 });
 
@@ -610,11 +617,11 @@ const providers = createRoute({
   component: lazyRouteComponent(() => import("@/features/admin/PriceTabs"), "ProvidersTab"),
 });
 
-const rates = createRoute({
+const currency = createRoute({
   getParentRoute: () => admin,
-  path: "/exchange-rates",
+  path: "/currency",
   loader: ({ context: { queryClient } }) => queryClient.fetchQuery(adminQueries.rates()),
-  component: lazyRouteComponent(() => import("@/features/admin/PriceTabs"), "RatesTab"),
+  component: lazyRouteComponent(() => import("@/features/admin/PriceTabs"), "CurrencyTab"),
 });
 
 const jobs = createRoute({
@@ -739,7 +746,7 @@ export const routeTree = root.addChildren([
     categories,
     organisations,
     providers,
-    rates,
+    currency,
     kicad,
     clients,
     jobs,

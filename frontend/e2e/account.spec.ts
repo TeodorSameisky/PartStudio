@@ -33,7 +33,8 @@ test("a portrait is cut with the keyboard and removed again", async ({ as }) => 
   await expect(dialog).toHaveCount(0);
   const own = dana.getByRole("link", { name: "Dana Weiss" }).locator("img");
   await expect(own).toBeVisible();
-  expect(await own.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const width = () => own.evaluate((image: HTMLImageElement) => image.naturalWidth);
+  await expect.poll(width).toBeGreaterThan(0); // it is loaded a moment later
 
   await button(dana, "Change your picture").click();
   await button(dana, "Remove picture").click();

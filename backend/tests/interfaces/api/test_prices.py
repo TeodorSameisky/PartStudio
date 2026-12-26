@@ -1,11 +1,12 @@
-"""Offers, price lists, costs, purchases, distributors and exchange rates."""
+"""Offers, price lists, costs, purchases, distributors and currencies."""
 
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
 from partstudio.domain.pricing import rates
-from partstudio.domain.pricing.models import Provider
+from partstudio.domain.pricing.models import ExchangeRate, Provider
 from partstudio.domain.pricing.providers import CONNECTIONS
 from partstudio.domain.pricing.providers.base import Found
 from partstudio.domain.products.products import ProductDetails, add_pcb, create_product
@@ -191,3 +192,19 @@ def test_exchange_rates(boss, settings, monkeypatch) -> None:
     assert found["base"] == "EUR" and {row["rate"] for row in found["rates"]} == {None}
     monkeypatch.setattr(rates, "refresh", lambda actor: None)
     assert person.post("/exchange-rates/refresh") == found
+
+
+def test_the_default_currency(ada, boss) -> None:
+    ExchangeRate.objects.create(currency="USD", rate="1.1", published_on=date(2026, 12, 21))
+    person, usd = Api(boss), {"currency": "USD"}
+    Api(ada).put("/default-currency", usd, expect=403)
+    person.put("/default-currency", {"currency": "XXX"}, expect=422)
+    assert Api(ada).get("/session")["currency"] == "EUR"
+    found = person.put("/default-currency", usd)
+    assert found == person.get("/exchange-rates") and found["base"] == "USD"
+    euro, *others = found["rates"]
+    assert euro["currency"] == "EUR" and euro["published_on"] == "2026-12-21"
+    assert euro["rate"] == "0.909091" and {row["rate"] for row in others} == {None}
+    assert Api(ada).get("/session")["currency"] == "USD"
+    (event,) = person.get("/audit-events", area="pricing")["items"]
+    assert (event["action"], event["link"]) == ("Settings changed", "/admin/currency")

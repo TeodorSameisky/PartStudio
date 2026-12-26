@@ -1,16 +1,25 @@
 """Rules for the MPNs that a part may use, its approved vendor list (AVL)."""
 
 from collections.abc import Iterable
+from typing import Any
 from uuid import UUID
 
 from django.db import transaction
 from django.db.models import F, Q, QuerySet
+from django.dispatch import receiver
 
+from partstudio.core.context import ai_client
 from partstudio.core.errors import Conflict
 from partstudio.core.models import lock
 from partstudio.domain.manufacturers.models import ManufacturerPart
+from partstudio.domain.manufacturers.signals import mpn_discarding
 from partstudio.domain.parts.models import MpnUse, Part, PartRevision
-from partstudio.domain.parts.revisions import new_uses
+from partstudio.domain.parts.revisions import (
+    new_uses,
+    not_approved,
+    refuse_discarded,
+    send_if_draft,
+)
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
@@ -70,9 +79,7 @@ class MpnUseWorkflow(Workflow[MpnUse]):
         return records.exclude(pk__in=with_a_part.values("pk"))
 
     def obstacle(self, actor: User, subject: MpnUse) -> str:
-        if not subject.manufacturer_part.is_approved:
-            return "This MPN is not approved yet. Approve the MPN itself first."
-        return ""
+        return not_approved(subject.manufacturer_part)
 
     def blocked(self, actor: User) -> Q:
         return ~Q(manufacturer_part__state=State.APPROVED)
@@ -91,17 +98,38 @@ def _look_again(part: Part) -> None:
 def propose_mpn(
     actor: User, part: Part, item: ManufacturerPart, *, restriction: str = "", reason: str = ""
 ) -> MpnUse:
-    """Ask to use an approved MPN for a part."""
+    """Ask to use an MPN for a part.
+
+    The MPN may still be a draft. Nobody can approve the proposal before the MPN itself is
+    approved, so the draft is sent as soon as somebody waits for it: now, or with the part.
+    """
     require(actor, Privilege.SOURCE_DRAFT)
     part, item = lock(part), lock(item)
-    if not item.is_approved:
-        raise Conflict(f"{item} is not approved yet. Approve the MPN itself first.")
+    refuse_discarded(part)
+    if item.state == State.DISCARDED:
+        raise Conflict(f"{item} was discarded. Restore it first.")
     if part.uses.filter(manufacturer_part=item, state__in=LISTED).exists():
         raise Conflict(f"{item} is already listed for {part.kpn}.")
     use = MpnUse(part=part, manufacturer_part=item, restriction=restriction.strip())
     begin(actor, use, in_review=True, text=reason)
     _look_again(part)
+    if waits_now(use) and not ai_client.get():  # only a person sends something for approval
+        send_if_draft(actor, item, part)
     return use
+
+
+def waits_now(use: MpnUse) -> bool:
+    """Whether it waits for a decision, and not for its part to be sent."""
+    decided_with = MpnUseWorkflow().belongs_to(use) or use
+    return decided_with.state == State.IN_REVIEW
+
+
+@receiver(mpn_discarding)
+def _keep_what_is_proposed(item: ManufacturerPart, **_: Any) -> None:
+    """Whoever proposed the MPN for a part has to choose another one, or none."""
+    parts = Part.objects.filter(uses__manufacturer_part=item, uses__state__in=LISTED)
+    if kpns := list(parts.values_list("kpn", flat=True)[:5]):
+        raise Conflict(f"{item} is proposed for {', '.join(kpns)}. Remove it there first.")
 
 
 def listed_uses(part: Part) -> QuerySet[MpnUse]:

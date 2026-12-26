@@ -25,7 +25,7 @@ from partstudio.domain.parts.models import (
     Part,
     PartRevision,
 )
-from partstudio.domain.pricing.models import Offer, Provider, Purchase
+from partstudio.domain.pricing.models import CostSettings, Offer, Provider, Purchase
 from partstudio.domain.products.models import Pcb, PcbRevision, Product
 from partstudio.platform.identity.models import Role, User
 from partstudio.platform.identity.privileges import Privilege
@@ -152,6 +152,9 @@ _PLACES = {
     "pcb_revision": _Place(PcbRevision, "pk", pcb_revision, Privilege.PRODUCT_VIEW),
     "offer": _Place(Offer, "pk", offer, Privilege.COST_VIEW, {"removed_at": None}),
     "purchase": _Place(Purchase, "revision", pcb_cost, Privilege.COST_VIEW),
+    "cost_settings": _Place(
+        CostSettings, "pk", lambda _: "/admin/currency", Privilege.PRICE_MANAGE
+    ),
     "price_provider": _Place(
         Provider, "pk", lambda _: "/admin/price-providers", Privilege.PRICE_MANAGE
     ),

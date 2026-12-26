@@ -14,13 +14,13 @@ from partstudio.domain.pricing.providers import CONNECTIONS, base
 from partstudio.domain.pricing.providers.base import Wanted, local_number
 from tests import world
 
-ITEM = Wanted("LM358DR", "Texas Instruments", ("Texas Instruments", "TI"))
+ITEM = Wanted("LM358DR", "Texas Instruments", ("Texas Instruments", "TI"), "EUR")
 TOKEN = {"access_token": "secret-token", "expires_in": 599}
 
 
 @pytest.fixture(autouse=True)
 def keys(settings):
-    settings.COST_CURRENCY, settings.PRICE_COUNTRY = "EUR", "DE"
+    settings.PRICE_COUNTRY = "DE"
     for connection in CONNECTIONS.values():
         for name in connection.keys:
             setattr(settings, name, f"secret-{name}")
@@ -111,6 +111,7 @@ def test_digikey(web):
     sent = web.asked[1][1]
     assert sent["json"] == {"Keywords": "LM358DR", "Limit": 20}
     assert sent["headers"]["X-DIGIKEY-Locale-Site"] == "DE"
+    assert sent["headers"]["X-DIGIKEY-Locale-Currency"] == "EUR"
 
 
 def test_a_refused_token_is_replaced_once(web):

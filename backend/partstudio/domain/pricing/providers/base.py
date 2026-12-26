@@ -24,6 +24,7 @@ class Wanted:
     mpn: str
     manufacturer: str
     names: tuple[str, ...]  # every known spelling of the manufacturer
+    currency: str  # the company's. A provider may answer in another one.
 
 
 @dataclass(frozen=True)

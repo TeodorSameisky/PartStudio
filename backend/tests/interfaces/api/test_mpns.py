@@ -35,6 +35,20 @@ def test_nothing_is_stored_if_one_step_fails(ada) -> None:
     assert not ManufacturerPart.objects.exists() and not Manufacturer.objects.exists()
 
 
+def test_a_new_mpn_can_be_proposed_for_a_part_in_one_step(ada, draft_part) -> None:
+    person = Api(ada)
+    data = {"manufacturer": "Vishay", "mpn": "CRCW0603", "for_part": "1102-404"}
+    person.post("/mpns", {**data, "confirmed": True}, expect=404)
+    assert not ManufacturerPart.objects.exists()
+    data |= {"for_part": draft_part.kpn, "restriction": "Only 1 %"}
+    assert person.post("/mpns", data, expect=409)["code"] == "needs_confirmation"
+    made = person.post("/mpns", {**data, "confirmed": True})
+    assert made["state"] == "draft"  # it is sent with the part
+    (use,) = made["parts"]
+    assert (use["kpn"], use["restriction"]) == (draft_part.kpn, "Only 1 %")
+    assert (use["review"]["kind"], use["review"]["state"]) == ("part_revision", "draft")
+
+
 def test_changing_details_and_status(ada, ben, part) -> None:
     item = world.approved_mpn(ada, ben)
     world.use_mpn(ada, ben, part, item)

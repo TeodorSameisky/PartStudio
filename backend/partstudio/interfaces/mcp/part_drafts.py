@@ -13,6 +13,7 @@ from partstudio.domain.manufacturers.mpns import MpnDetails, set_status, update_
 from partstudio.domain.manufacturers.mpns import create_mpn as create_new_mpn
 from partstudio.domain.parts import avl, revisions
 from partstudio.domain.parts.models import Category, Organisation, Part
+from partstudio.domain.parts.queries import find_parts
 from partstudio.domain.parts.revisions import PartContent, PartIdentity, editable_revision
 from partstudio.interfaces import links
 from partstudio.interfaces.mcp.facts import (
@@ -42,6 +43,7 @@ from partstudio.interfaces.mcp.registry import (
 )
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
+from partstudio.platform.reviews.models import State
 
 VALUES = (
     'Parameter name to value, such as {"Resistance": "10k"}. Numbers are in the unit of the '
@@ -60,7 +62,10 @@ MPN_NAMES = {"datasheet_url": "datasheet", "source": "status_source"}
 
 class CreatePart(Arguments):
     category: Text = Field(description="Code or name of the category.")
-    description: Text = Field(min_length=1, description="Short, like those of similar parts.")
+    description: Text = Field(
+        min_length=1,
+        description="Short, like those of similar parts. For example: Resistor 10k 1% 0402",
+    )
     values: dict[Text, Text] = Field(default_factory=dict, max_length=50, description=VALUES)
     notes: Notes = ""
     organisation: Text = Field(
@@ -78,9 +83,11 @@ def create_part(user: User, wanted: CreatePart) -> Facts:
     """Create a new internal part as a draft. It gets the next free number (KPN).
 
     First call search_parts with its values, because the company may have the part already, and a
-    number exists for ever. "required_values_missing" in the answer has to be filled in before
-    the user can send the part. Then add its MPNs with propose_mpn, and its symbol and footprint
-    with choose_cad_data. All of it is approved together.
+    number exists for ever. Then add its MPNs with propose_mpn, and its symbol and footprint with
+    choose_cad_data or upload_cad_data. The user sends all of it for approval together.
+
+    "required_values_missing" in the answer has to be filled in before. "still_without" names what
+    most parts have and this one does not yet: it can be sent like that, but tell the user.
     """
     category, organisation = find_category(wanted.category), _organisation(wanted.organisation)
     _check_new(category, wanted)
@@ -111,7 +118,7 @@ def _organisation(name: str) -> Organisation:
 def _check_new(category: Category, wanted: CreatePart) -> None:
     """Two parts with the same text are nearly always one part."""
     text = wanted.description.strip()
-    same = Part.objects.filter(category=category, shown__description__iexact=text)
+    same = find_parts(category=category).filter(shown__description__iexact=text)
     if not wanted.confirmed and (kpns := list(same.values_list("kpn", flat=True)[:5])):
         raise NeedsConfirmation([f"{', '.join(kpns)} has exactly this description."])
 
@@ -175,7 +182,7 @@ class CreateMpn(_Status):
     mpn: Text = Field(description="The complete order number, as the manufacturer writes it.")
     description: Text = ""
     datasheet: WebAddress = Field("", description="Address of the datasheet.")
-    rohs: Rohs = Rohs.UNKNOWN
+    rohs: Rohs = Field(Rohs.UNKNOWN, description="Only if you know it from a source.")
     custom_made: bool = Field(False, description="Made to our specification.")
     notes: Notes = ""
     confirmed: bool = CONFIRMED
@@ -185,8 +192,11 @@ class CreateMpn(_Status):
 def create_mpn(user: User, wanted: CreateMpn) -> Facts:
     """Enter a manufacturer part number that search_mpns does not find, as a draft.
 
-    An MPN is approved on its own. After that, propose_mpn can add it to a part. An unknown
-    manufacturer or an MPN that looks like another one needs the user's confirmation.
+    propose_mpn can add it to a part right away. Nobody has to approve it before.
+
+    An unknown manufacturer or an MPN that looks like another one needs the user's confirmation.
+    The name of a manufacturer counts as confirmed if the user wrote it exactly like this and it
+    looks like no other one.
     """
     details = MpnDetails(
         manufacturer=wanted.manufacturer,
@@ -286,12 +296,17 @@ class ProposeMpn(Arguments):
 
 @tool("Propose an MPN", Privilege.PART_VIEW, Privilege.SOURCE_DRAFT, effect=Effect.ADDS)
 def propose_mpn(user: User, wanted: ProposeMpn) -> Facts:
-    """Propose that a part may use an MPN. The MPN itself must be approved already.
+    """Propose that a part may use an MPN. The MPN itself can still be a draft.
 
-    For an approved part, this asks the approvers at once, so do it only if the user wants that.
-    For a new part, it is decided together with the part. Compare every value of the part with
-    the datasheet first.
+    For a new part, the user sends the part and its MPNs for approval together. For an approved
+    part, this asks the approvers at once, so do it only if the user wants that. In both cases
+    they have to approve the MPN itself first.
+
+    Compare every value of the part with the datasheet before, or tell the user that you had none.
     """
     part, item = find_part(wanted.kpn), find_mpn(wanted.manufacturer, wanted.mpn)
     use = avl.propose_mpn(user, part, item, restriction=wanted.restriction, reason=wanted.reason)
-    return prepared(f"{item} was proposed for {part.kpn}.", use, part=part_facts(user, part))
+    # If the approvers were asked now, a person has to send them the MPN too.
+    alone = item.state == State.DRAFT and avl.waits_now(use)
+    done = f"{item} was proposed for {part.kpn}."
+    return prepared(done, item if alone else use, part=part_facts(user, part))

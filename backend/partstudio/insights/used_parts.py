@@ -12,7 +12,7 @@ from uuid import UUID
 from django.db.models import Exists, OuterRef
 
 from partstudio.domain.parts.models import Category, MpnUse, Part
-from partstudio.domain.parts.queries import find_parts
+from partstudio.domain.parts.queries import has_words
 from partstudio.domain.pricing.cost import Choice, calculate
 from partstudio.domain.products.models import (
     BomLine,
@@ -86,8 +86,8 @@ def used_parts(
         if kpn not in numbers
     ]
     wanted = {category.pk for category in categories}
-    for word in query.split():
-        matching = set(find_parts(query=word).values_list("pk", flat=True))
+    if query.strip():
+        matching = set(Part.objects.filter(has_words(query)).values_list("pk", flat=True))
         rows = [row for row in rows if row[0] in matching]
     found.parts = [
         UsedPart(pk, kpn, has_mpn, [InProduct(known[p], n) for p, n in pieces[kpn].items()])

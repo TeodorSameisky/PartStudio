@@ -14,7 +14,7 @@ from partstudio.core.models import get
 from partstudio.domain.manufacturers import mpns
 from partstudio.domain.manufacturers.models import ManufacturerPart, MpnStatus, Rohs
 from partstudio.domain.manufacturers.queries import find_mpns
-from partstudio.domain.parts.avl import SHOWN
+from partstudio.domain.parts.avl import SHOWN, propose_mpn
 from partstudio.domain.parts.models import MpnUse
 from partstudio.domain.parts.queries import events_of_mpn
 from partstudio.interfaces.api.audit import AuditEntry, history
@@ -28,6 +28,7 @@ from partstudio.interfaces.api.common import (
     person_or_none,
 )
 from partstudio.interfaces.api.paging import Page, PageQuery, page_of_rows
+from partstudio.interfaces.api.parts import find_part
 from partstudio.interfaces.api.reviews import Move, SendForApproval, move, send_if_wanted
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.models import User
@@ -200,13 +201,19 @@ class MpnData(BaseModel):
     notes: str = ""
 
 
-class NewMpn(MpnData):
+class MpnEntry(MpnData):
     confirmed: bool = False  # the person has seen the doubts
     check: NewStatusCheck | None = None
     send: SendForApproval | None = None
 
 
-class MpnChange(NewMpn):
+class NewMpn(MpnEntry):
+    # The number of a part, to propose the MPN for it in the same step.
+    for_part: str = ""
+    restriction: str = ""
+
+
+class MpnChange(MpnEntry):
     version: int
     reason: str = ""
 
@@ -223,7 +230,7 @@ def _details(data: MpnData) -> mpns.MpnDetails:
     )
 
 
-def _finish(user: User, item: ManufacturerPart, data: NewMpn) -> None:
+def _finish(user: User, item: ManufacturerPart, data: MpnEntry) -> None:
     if data.check:
         item = mpns.set_status(user, item, **dict(data.check))
     send_if_wanted(user, item, data.send)
@@ -235,6 +242,9 @@ def create_mpn(request: Request, data: NewMpn) -> MpnDetail:
     with transaction.atomic():
         item = mpns.create_mpn(request.user, _details(data), confirmed=data.confirmed)
         _finish(request.user, item, data)
+        if data.for_part:
+            part = find_part(data.for_part)
+            propose_mpn(request.user, part, item, restriction=data.restriction)
     return _detail(request.user, item.pk)
 
 

@@ -12,13 +12,14 @@ class PricingConfig(AppConfig):
         describe(
             "pricing",
             "Offers, purchases and prices",
-            types={"offer", "purchase", "price_provider", "exchange_rate"},
+            types={"offer", "purchase", "cost_settings", "price_provider", "exchange_rate"},
             actions={
                 "offer.added": "Offer added",
                 "offer.imported": "Price list imported",
                 "offer.removed": "Offer removed",
                 "purchase.added": "Purchase added",
                 "purchase.removed": "Purchase removed",
+                "cost_settings.changed": "Settings changed",
                 "price_provider.changed": "Price provider changed",
                 # In the first version people entered the rates.
                 "exchange_rate.changed": "Exchange rate changed",

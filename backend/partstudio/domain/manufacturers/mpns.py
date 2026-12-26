@@ -22,6 +22,7 @@ from partstudio.domain.manufacturers.models import (
     Rohs,
     StatusRecord,
 )
+from partstudio.domain.manufacturers.signals import mpn_discarding
 from partstudio.platform.audit.log import record, record_change
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.models import User
@@ -45,6 +46,9 @@ class MpnWorkflow(Workflow[ManufacturerPart]):
 
     def about(self, subject: ManufacturerPart) -> str:
         return subject.description
+
+    def check_discard(self, subject: ManufacturerPart) -> None:
+        mpn_discarding.send(sender=ManufacturerPart, item=subject)
 
 
 @dataclass(frozen=True)

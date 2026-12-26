@@ -93,13 +93,13 @@ def list_part_mpns(request: Request, kpn: str) -> list[UsedMpn]:
 
 class MpnSuggestions(BaseModel):
     items: list[MpnInfo]
-    known: MpnRef | None  # exactly this MPN exists, but it cannot be added
+    known: MpnRef | None  # exactly this MPN, if it was discarded or is listed already
     known_state: State | None
 
 
 @router.get("/parts/{number:kpn}/mpn-suggestions", response=MpnSuggestions)
 def suggest_part_mpns(request: Request, kpn: str, q: str = "") -> MpnSuggestions:
-    """Approved MPNs that are not listed for the part yet."""
+    """MPNs that are not listed for the part yet, also those that are not approved."""
     require(request.user, Privilege.SOURCE_DRAFT)
     items = [mpn_info(item) for item in suggest_mpns(find_part(kpn), q)]
     known = None
@@ -128,6 +128,7 @@ def _chosen(data: NewPartMpn) -> ManufacturerPart:
     if not match_key(text):
         raise Invalid(fields={"mpn": "Enter an MPN."})
     found = list(items.filter(key=match_key(text)))
+    found = [item for item in found if item.state != State.DISCARDED] or found
     exact = [item for item in found if item.mpn == text]
     found = exact if len(exact) == 1 else found
     if not found:
@@ -139,7 +140,7 @@ def _chosen(data: NewPartMpn) -> ManufacturerPart:
 
 @router.post("/parts/{number:kpn}/mpns", response={201: list[UsedMpn]})
 def propose_part_mpn(request: Request, kpn: str, data: NewPartMpn) -> list[UsedMpn]:
-    """Ask to use an MPN for the part. Somebody else approves it."""
+    """Ask to use an MPN for the part. Somebody else approves it, after the MPN itself."""
     require(request.user, Privilege.SOURCE_DRAFT)
     avl.propose_mpn(
         request.user,

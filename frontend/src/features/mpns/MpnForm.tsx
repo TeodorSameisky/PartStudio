@@ -1,7 +1,9 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue } from "react";
-import { api, type MpnDetail, type Rohs, read } from "@/api";
+import { api, type MpnDetail, type Rohs, read, type SendForApproval } from "@/api";
+import { RestrictionField, waitsAtOnce } from "@/features/parts/PartMpns";
+import { partQueries } from "@/features/parts/queries";
 import { manufacturerNames } from "@/features/shared/queries";
 import { everyone, SEND, SendFields, type SendValues, sendFrom } from "@/features/shared/Send";
 import { rohs } from "@/labels";
@@ -29,27 +31,86 @@ interface Details {
 const newRoute = getRouteApi("/mpns/new");
 const editRoute = getRouteApi("/mpns/$id/edit");
 
+const blank: Details & CheckValues = {
+  manufacturer: "",
+  mpn: "",
+  description: "",
+  datasheet_url: "",
+  rohs: "unknown",
+  custom_made: false,
+  notes: "",
+  confirmed: false,
+  ...noCheck,
+};
+
+function enter(
+  { status, source, last_buy_date, ...details }: Details & CheckValues,
+  send: SendForApproval | null,
+  part = { for_part: "", restriction: "" },
+) {
+  const check = status === "unknown" ? null : checkFrom({ status, source, last_buy_date });
+  return read(api.POST("/api/v1/mpns", { body: { ...details, check, send, ...part } }));
+}
+
 export function MpnNew() {
+  const { part } = newRoute.useSearch();
+  return part ? <NewForPart kpn={part} /> : <NewForList />;
+}
+
+/** One button enters the MPN and proposes it for the part, and leads back there. */
+function NewForPart({ kpn }: { kpn: string }) {
+  const navigate = useNavigate();
+  const { mpn = "" } = newRoute.useSearch();
+  const { data: part } = useSuspenseQuery(partQueries.one(kpn));
+  const atOnce = waitsAtOnce(part);
+  const form = useForm({
+    initial: { ...blank, mpn, restriction: "" },
+    // The server sends both for approval, as soon as the part is.
+    send: ({ restriction, ...values }) => enter(values, null, { for_part: kpn, restriction }),
+    done: (made) => {
+      notify(atOnce ? `${made.mpn} was sent for approval.` : `${made.mpn} was added to ${kpn}.`);
+      navigate({ to: "/parts/$kpn", params: { kpn }, replace: true });
+    },
+  });
+  return (
+    <Page
+      title={`New MPN for ${kpn}`}
+      lead={part.description}
+      size="narrow"
+      trail={[
+        <Link key="parts" to="/parts">
+          Parts
+        </Link>,
+        <Link key="part" to="/parts/$kpn" params={{ kpn }}>
+          {kpn}
+        </Link>,
+      ]}
+    >
+      <Form form={form}>
+        <DetailFields form={form} />
+        <CheckFields form={form} />
+        <RestrictionField field={form.field("restriction")} />
+        {!atOnce && <p>The MPN is sent for approval with the part.</p>}
+        <Doubts form={form} />
+        <Actions>
+          <Button type="submit" look="main" busy={form.busy}>
+            {atOnce ? "Send for approval" : "Add to the part"}
+          </Button>
+          <ButtonLink to="/parts/$kpn" params={{ kpn }} look="quiet">
+            Cancel
+          </ButtonLink>
+        </Actions>
+      </Form>
+    </Page>
+  );
+}
+
+function NewForList() {
   const navigate = useNavigate();
   const { mpn = "" } = newRoute.useSearch();
   const form = useForm({
-    initial: {
-      manufacturer: "",
-      mpn,
-      description: "",
-      datasheet_url: "",
-      rohs: "unknown",
-      custom_made: false,
-      notes: "",
-      confirmed: false,
-      ...noCheck,
-      ...everyone,
-    } as Details & CheckValues & SendValues,
-    send: ({ status, source, last_buy_date, to, message, ...details }, button) => {
-      const check = status === "unknown" ? null : checkFrom({ status, source, last_buy_date });
-      const body = { ...details, check, send: sendFrom({ to, message }, button) };
-      return read(api.POST("/api/v1/mpns", { body }));
-    },
+    initial: { ...blank, mpn, ...everyone },
+    send: ({ to, message, ...values }, button) => enter(values, sendFrom({ to, message }, button)),
     done: (made, button) => {
       notify(
         button === SEND

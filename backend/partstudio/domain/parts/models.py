@@ -12,7 +12,7 @@ from partstudio.core.text import NaturalOrder
 from partstudio.domain.manufacturers.models import ManufacturerPart
 from partstudio.domain.parts.patterns import write
 from partstudio.domain.parts.units import show
-from partstudio.platform.reviews.models import Reviewable
+from partstudio.platform.reviews.models import Reviewable, State
 
 
 class Organisation(Record):
@@ -174,6 +174,11 @@ class Part(Record):
 
     def __str__(self) -> str:
         return self.kpn
+
+    @property
+    def is_discarded(self) -> bool:
+        """It was given up before its first approval. A new draft brings it back."""
+        return self.current_id is None and self.shown.state == State.DISCARDED
 
     @property
     def can_be_corrected(self) -> bool:

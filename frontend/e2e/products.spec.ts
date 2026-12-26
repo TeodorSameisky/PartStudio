@@ -40,8 +40,7 @@ test("a product gets its PCBs, other parts and a picture", async ({ as }) => {
   await button(ada, "Save").click();
   await expect(dialog).toHaveCount(0);
   const picture = ada.getByRole("img", { name: `${name}, open in full size` });
-  await expect(picture).toBeVisible();
-  expect(await picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(900);
+  await expect(picture).toHaveJSProperty("naturalWidth", 900);
 
   await button(ada, "Remove 1301-001").click();
   await dialog.getByLabel("Reason").fill("Comes with the housing");

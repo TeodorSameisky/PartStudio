@@ -7,6 +7,7 @@ import pytest
 from partstudio.domain.parts.models import MpnUse, Part, PartRevision
 from partstudio.domain.products.products import ProductDetails, add_part, add_pcb, create_product
 from partstudio.platform.reviews.models import Entry
+from partstudio.platform.reviews.steps import discard, restore
 from tests import world
 from tests.interfaces.api.client import Api
 
@@ -263,6 +264,22 @@ def test_the_list_filters_by_parameters(ada, resistors, resistance) -> None:
     person.get("/parts", category="9999", expect=404)
 
 
+def test_a_discarded_part_leaves_the_lists(ada, resistors) -> None:
+    person, gone = Api(ada), world.new_part(ada, resistors, "By mistake")
+    assert person.get("/categories")[0]["parts"] == person.get("/organisations")[0]["parts"] == 1
+    discard(ada, gone.shown, 1, text="It exists already")
+    assert person.get("/parts")["total"] == 0
+    assert person.get("/categories")[0]["parts"] == person.get("/organisations")[0]["parts"] == 0
+    (row,) = person.get("/parts", status="discarded")["items"]
+    assert row["discarded"] and not row["approved"] and row["open_state"] is None
+    found = person.get(f"/parts/{gone.kpn}")
+    assert found["discarded"] and not found["can_propose"] and found["can_edit"]
+    assert (found["decided_by"]["name"], found["decision_note"]) == (
+        str(ada),
+        "It exists already",
+    )
+
+
 def test_where_a_part_is_used(ada, ben, part) -> None:
     revision = world.released_board(ada, ben, "Control", "A", {part.kpn: 4})
     product = create_product(ada, ProductDetails("Drive"))
@@ -323,16 +340,34 @@ def test_a_proposal_for_a_draft_is_decided_with_it(ada, ben, draft_part) -> None
     assert MpnUse.objects.get().state == "approved"
 
 
+def test_an_mpn_that_is_not_approved_yet(ada, draft_part) -> None:
+    person, address = Api(ada), f"/parts/{draft_part.kpn}"
+    item = world.new_mpn(ada, "RC0603", "Yageo")
+    (found,) = person.get(f"{address}/mpn-suggestions", q="rc-0603")["items"]
+    assert (found["mpn"], found["state"]) == ("RC0603", "draft")
+    (use,) = person.post(f"{address}/mpns", {"mpn_id": str(item.pk)})
+    assert (use["mpn"]["state"], use["review"]["state"]) == ("draft", "draft")
+    step = {"action": "submit", "version": 1}
+    person.post_form(f"/reviews/part_revision/{draft_part.shown_id}/steps", step)
+    (use,) = person.get(f"{address}/mpns")
+    assert (use["mpn"]["state"], use["review"]["state"]) == ("in_review", "in_review")
+
+
 def test_typing_an_mpn_that_cannot_be_added(ada, part) -> None:
     person, address = Api(ada), f"/parts/{part.kpn}"
     unknown = person.post(f"{address}/mpns", {"mpn": "RC0603"}, expect=422)
     assert unknown["fields"]["mpn"] == ["RC0603 does not exist yet. Create the MPN first."]
     assert list(person.post(f"{address}/mpns", {}, expect=422)["fields"]) == ["mpn"]
-    world.new_mpn(ada, "RC0603", "Yageo")
+    item = discard(ada, world.new_mpn(ada, "RC0603", "Yageo"), 1, text="Typed wrong")
     found = person.get(f"{address}/mpn-suggestions", q="rc-0603")
     assert found["items"] == [] and found["known"]["manufacturer"] == "Yageo"
-    assert found["known_state"] == "draft"
-    assert person.post(f"{address}/mpns", {"mpn": "RC0603"}, expect=409)["code"] == "conflict"
+    assert found["known_state"] == "discarded"
+    refused = person.post(f"{address}/mpns", {"mpn": "RC0603"}, expect=409)
+    assert refused["detail"] == "Yageo RC0603 was discarded. Restore it first."
+    restore(ada, item, item.version)
+    person.post(f"{address}/mpns", {"mpn": "RC0603"})
+    found = person.get(f"{address}/mpn-suggestions", q="rc-0603")
+    assert found["items"] == [] and found["known_state"] == "in_review"  # it is listed already
 
 
 def test_the_same_number_of_two_manufacturers(ada, ben, part) -> None:

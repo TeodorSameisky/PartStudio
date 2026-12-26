@@ -3,10 +3,10 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { ClipboardCheck, History, Pencil } from "lucide-react";
 import { api, type MpnDetail, type PartOfMpn, read } from "@/api";
 import { useMay } from "@/app/session";
-import { RemoveUse, UseState } from "@/features/parts/PartMpns";
+import { isSentWithPart, RemoveUse, UseState } from "@/features/parts/PartMpns";
 import { DistributorPrices } from "@/features/pricing/DistributorPrices";
 import { Offers } from "@/features/pricing/Offers";
-import { MoveText, WaitsFor } from "@/features/reviews/Move";
+import { Discarded, MoveText, WaitsFor } from "@/features/reviews/Move";
 import { sendStep } from "@/features/reviews/steps";
 import { Datasheet, PartLink, Sub } from "@/features/shared/Names";
 import { StateStatus } from "@/features/shared/States";
@@ -98,9 +98,7 @@ function OpenMpn({ mpn }: { mpn: MpnDetail }) {
   if (mpn.state === "discarded") {
     return (
       <Banner tools={mpn.can_restore && <Restore mpn={mpn} />}>
-        This MPN was discarded
-        {mpn.decided_by && ` by ${mpn.decided_by.name}`}
-        {mpn.decision_note ? `: ${mpn.decision_note}` : "."}
+        <Discarded what="This MPN" decision={mpn} />
       </Banner>
     );
   }
@@ -113,7 +111,10 @@ function OpenMpn({ mpn }: { mpn: MpnDetail }) {
         </ButtonLink>
       }
     >
-      <p>{waiting ? "This MPN is in review." : "This MPN is a draft."}</p>
+      <p>
+        {waiting ? "This MPN is in review." : "This MPN is a draft."}
+        {isSentWithPart(mpn) && " It is sent for approval with its part."}
+      </p>
       <Muted>
         {waiting ? <WaitsFor people={mpn.pending} /> : mpn.move && <MoveText move={mpn.move} />}
       </Muted>

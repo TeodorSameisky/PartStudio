@@ -2,9 +2,11 @@ import json
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from importlib import import_module
 
 import pytest
 import requests
+from django.apps import apps
 from django.utils import timezone
 
 from partstudio.core.errors import Conflict, Denied, Invalid, Unavailable
@@ -25,6 +27,7 @@ from partstudio.domain.pricing.purchases import (
     remove_purchase,
 )
 from partstudio.domain.products.usage import Board, needs_of
+from partstudio.platform.audit.models import AuditEvent
 from tests import world
 from tests.domain.test_offers import offer, price_list
 
@@ -197,17 +200,57 @@ def test_a_bad_answer_keeps_the_last_rates(boss, bank, rows):
     bank.rows = rows
     with pytest.raises(Unavailable):
         rates.refresh(boss)
-    assert rates.exchange_rates()["USD"] == Decimal("1.1")
+    assert rates.exchange_rates("EUR") == {"EUR": 1, "USD": Decimal("1.1")}
 
 
 def test_old_rates_are_marked(boss, ada, bank):
     with pytest.raises(Denied):
         rates.refresh(ada)
     rates.refresh(boss)
-    ExchangeRate.objects.update(published_on=timezone.localdate())
-    assert not rates.is_old(ExchangeRate.objects.get())
-    ExchangeRate.objects.update(published_on=date(2026, 1, 1))
-    assert rates.is_old(ExchangeRate.objects.get())
+    today = timezone.localdate()
+    ExchangeRate.objects.update(published_on=today)
+    assert not rates.foreign_rates("EUR")["USD"].old
+    ExchangeRate.objects.create(currency="GBP", rate="0.88", published_on=date(2026, 1, 1))
+    found = rates.foreign_rates("USD")  # what a dollar buys, from two published rates
+    assert found["GBP"].rate == Decimal("0.8") and found["GBP"].old
+    assert found["EUR"].published_on == today and not found["EUR"].old
+    assert set(found) == {"EUR", "GBP"}
+
+
+def test_the_company_can_choose_another_currency(ada, boss, items, board, bank):
+    offer(ada, items[0], (1, "1"))
+    offer(ada, items[1], (1, "2.20"), currency="USD")
+    rates.refresh(boss)
+    found = cost(ada, board, 1)
+    assert (found.currency, found.total_for(1).total) == ("EUR", 4)  # 2 × 1 + 2.20 ÷ 1.1
+
+    with pytest.raises(Denied):
+        rates.choose_currency(ada, "USD")
+    rates.choose_currency(boss, "USD")
+    found = cost(ada, board, 1)
+    assert found.currency == "USD" and round(found.total_for(1).total, 8) == Decimal("4.4")
+    event = AuditEvent.objects.get(action="cost_settings.changed")
+    assert (event.before, event.after) == ({"currency": "EUR"}, {"currency": "USD"})
+
+    rates.choose_currency(boss, "CHF")  # its rate is not known
+    found = cost(ada, board, 1)
+    assert found.total_for(1).missing == 2 and found.no_rate == ["EUR", "USD"]
+
+
+def test_rates_for_another_currency_were_converted(db, settings):
+    """Before the company could choose its currency, the rates were for COST_CURRENCY."""
+    migration = import_module("partstudio.domain.pricing.migrations.0004_currency")
+    today = timezone.localdate()
+    settings.COST_CURRENCY = "USD"
+    ExchangeRate.objects.create(currency="GBP", rate="0.75", published_on=today)
+    ExchangeRate.objects.create(currency="EUR", rate="0.8", published_on=today)
+    migration.against_the_euro(apps, None)
+    assert dict(ExchangeRate.objects.values_list("currency", "rate")) == {
+        "GBP": Decimal("0.9375"),
+        "USD": Decimal("1.25"),
+    }
+    migration.against_the_euro(apps, None)  # without the euro there is nothing to go by
+    assert not ExchangeRate.objects.exists()
 
 
 # --- What was really paid --------------------------------------------------
@@ -232,7 +275,7 @@ def test_purchases_are_compared_with_the_parts(ada, ben, viewer, items, board):
     offer(ada, items[1], (1, "1"), (100, "0.5"))
     (row,) = compare_purchases(ada, board, cost(ada, board, 1))  # uses the 100 that were ordered
     assert (row.parts, row.difference) == (Decimal("2.5"), 7)
-    (paid,) = last_purchases(ada, [Board(board, 2)])
+    (paid,) = last_purchases(ada, [Board(board, 2)], cost(ada, board))
     assert (paid.purchase, paid.total) == (purchase, 19)
     remove_purchase(ada, purchase, reason="Typo")
     assert not compare_purchases(ada, board, cost(ada, board)) and Purchase.objects.exists()

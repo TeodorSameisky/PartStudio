@@ -1,6 +1,7 @@
 import pytest
 from django.db import DatabaseError, connection, transaction
 
+from partstudio.core.context import working_through
 from partstudio.core.errors import Conflict, Denied, Invalid, Outdated
 from partstudio.domain.manufacturers.makers import update_manufacturer
 from partstudio.domain.manufacturers.models import MpnStatus
@@ -14,8 +15,8 @@ from partstudio.domain.parts.avl import (
 )
 from partstudio.domain.parts.models import MpnUse
 from partstudio.domain.parts.queries import events_of_mpn, events_of_part, suggest_mpns
-from partstudio.platform.reviews.inbox import count_waiting, inbox, options
-from partstudio.platform.reviews.models import State
+from partstudio.platform.reviews.inbox import count_waiting, inbox, options, pending
+from partstudio.platform.reviews.models import Entry, State
 from partstudio.platform.reviews.steps import (
     approve,
     discard,
@@ -40,17 +41,40 @@ def waiting(person):
 # --- An approved part: every MPN is decided on its own ---------------------
 
 
-def test_an_mpn_is_approved_before_parts_can_use_it(ada, ben, part):
+def test_a_part_can_use_an_mpn_after_both_are_approved(ada, ben, part):
     item = world.new_mpn(ada)
-    with pytest.raises(Conflict, match="not approved yet"):
-        propose_mpn(ada, part, item)
-    item = world.approve_it(ada, ben, item)
     use = propose_mpn(ada, part, item)
+    assert waiting(ben) == [item]  # sent with the proposal, which has to wait for it
+    assert Entry.objects.get(subject_id=item.pk).text == "Needed for 1102-001"
+    with pytest.raises(Denied, match="Vishay CRCW0603 is not approved yet"):
+        approve(ben, use, use.version)
+    approve(ben, item, None)
     assert waiting(ben) == [use] and proposed_mpns([part.pk]) == {part.pk: [item]}
+    use = MpnUse.objects.get()
     with pytest.raises(Denied):
         approve(ada, use, use.version)
     assert approve(ben, use, use.version).state == State.APPROVED
     assert approved_mpns([part.pk]) == {part.pk: [item]}
+
+
+def test_an_mpn_that_is_proposed_cannot_be_discarded(ada, part):
+    item = world.new_mpn(ada)
+    use = propose_mpn(ada, part, item)
+    with pytest.raises(Conflict, match="is proposed for 1102-001"):
+        discard(ada, item, None, text="Wrong package")
+    take_back(ada, use, use.version)
+    item = discard(ada, item, None, text="Wrong package")
+    with pytest.raises(Conflict, match="was discarded"):
+        propose_mpn(ada, part, item)
+
+
+def test_an_ai_client_does_not_send_the_mpn(ada, ben, part):
+    item = world.new_mpn(ada)
+    with working_through("Claude"):
+        use = propose_mpn(ada, part, item)
+    item.refresh_from_db()
+    assert item.state == State.DRAFT and waiting(ben) == []
+    assert "It has to be sent and approved first" in why_not_approve(ben, use)
 
 
 def test_nobody_approves_their_own_proposal(make_user, part, item, settings):
@@ -129,6 +153,52 @@ def test_a_part_is_approved_together_with_its_new_mpns(ada, ben, draft_part, pro
     assert (proposal.decided_with, uses_decided_with(revision)) == (revision, [proposal])
 
 
+def test_a_part_is_sent_with_its_new_mpns_and_approved_after_them(ada, ben, draft_part):
+    item = world.new_mpn(ada)
+    propose_mpn(ada, draft_part, item)
+    item.refresh_from_db()
+    assert item.state == State.DRAFT  # the part is not ready either
+    revision = submit(ada, draft_part.shown, 1, to=ben, text="For the next board")
+    item.refresh_from_db()
+    assert item.state == State.IN_REVIEW and pending(item) == [ben]
+    assert "Vishay CRCW0603 is not approved yet" in options(ben, revision).obstacle
+    with pytest.raises(Denied, match="not approved yet"):
+        approve(ben, revision, revision.version)
+    approve(ben, item, item.version)
+    assert options(ben, revision).approve
+    approve(ben, revision, revision.version)
+    assert approved_mpns([draft_part.pk]) == {draft_part.pk: [item]}
+
+
+def test_a_returned_mpn_is_sent_again_with_its_part(ada, ben, draft_part):
+    item = world.new_mpn(ada)
+    propose_mpn(ada, draft_part, item)
+    revision = submit(ada, draft_part.shown, 1, to=ben)
+    item.refresh_from_db()
+    item = send_back(ben, item, item.version, text="The order number is not complete")
+    assert "It has to be sent and approved first" in options(ben, revision).obstacle
+    revision = send_back(ben, revision, revision.version, text="See the MPN")
+    update_mpn(ada, item, item.version, MpnDetails("Vishay", "CRCW060310K0FKEA"))
+    submit(ada, revision, revision.version)
+    item.refresh_from_db()
+    assert item.state == State.IN_REVIEW and pending(item) == [ben]  # asked by name before
+
+
+def test_an_mpn_is_only_sent_by_and_to_people_with_the_right(make_user, ada, draft_part):
+    item = world.new_mpn(ada)
+    propose_mpn(ada, draft_part, item)
+    eve = make_user("eve", "part.view", "part.submit")
+    pat = make_user("pat", "part.view", "part.approve")
+    with pytest.raises(Denied, match="Somebody who may maintain MPNs has to send it first"):
+        submit(eve, draft_part.shown, 1)
+    draft_part.shown.refresh_from_db()
+    assert draft_part.shown.state == State.DRAFT
+    revision = submit(ada, draft_part.shown, 1, to=pat)
+    item.refresh_from_db()
+    assert pending(revision) == [pat] and pending(item) == []
+    assert item.state == State.IN_REVIEW
+
+
 def test_approving_a_part_needs_the_right_for_its_mpns(make_user, ada, ben, draft_part, proposal):
     pat = make_user("pat", "part.view", "part.approve")
     revision = submit(ada, draft_part.shown, 1)
@@ -161,6 +231,8 @@ def test_giving_up_a_new_part_gives_up_its_mpns(ada, draft_part, proposal):
     revision = discard(ada, draft_part.shown, 1, text="Not needed")
     proposal.refresh_from_db()
     assert (proposal.state, proposal.decided_with) == (State.DISCARDED, revision)
+    with pytest.raises(Conflict, match="1102-001 was discarded"):
+        propose_mpn(ada, draft_part, proposal.manufacturer_part)
 
 
 def test_giving_up_a_change_keeps_the_proposals(ada, part, item):
@@ -178,13 +250,14 @@ def test_suggestions(ada, ben, part, resistors):
     for number, maker in (("CRCW0603-10K", "Vishay"), ("RC0603", "Yageo"), ("X-RC0603", "Yageo")):
         world.approved_mpn(ada, ben, number, maker, description="Chip resistor")
     propose_mpn(ada, part, world.approved_mpn(ada, ben, "RC0603-USED", "Yageo"))
+    discard(ada, world.new_mpn(ada, "RC0603-WRONG", "Yageo"), 1, text="Typed wrong")
     world.new_mpn(ada, "RC0603-DRAFT", "Yageo")
 
     def suggested(text):
         return [item.mpn for item in suggest_mpns(part, text)]
 
     assert suggested("crcw 0603 10k") == ["CRCW0603-10K"]
-    assert suggested("yageo") == ["RC0603", "X-RC0603"]
+    assert suggested("yageo") == ["RC0603", "RC0603-DRAFT", "X-RC0603"]
     assert suggested("chip vishay") == ["CRCW0603-10K"]
     assert suggested("rc0603")[-1] == "X-RC0603"  # those that start with the text come first
     assert suggested(" ") == suggested("--") == suggested("nothing") == []

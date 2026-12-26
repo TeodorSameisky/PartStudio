@@ -87,7 +87,7 @@ class PaidComparison:
 
 def compare_purchases(user: User, revision: PcbRevision, cost: Cost) -> list[PaidComparison]:
     require(user, Privilege.COST_VIEW)
-    rates, rows = exchange_rates(), []
+    rates, rows = exchange_rates(cost.currency), []
     for purchase in revision.purchases.filter(removed_at=None).select_related("created_by"):
         parts = cost.total_for(purchase.quantity)
         difference = None
@@ -106,9 +106,10 @@ class PaidBoard:
     total: Decimal | None  # for one product, in the company's currency
 
 
-def last_purchases(user: User, boards: Iterable[Board]) -> list[PaidBoard]:
+def last_purchases(user: User, boards: Iterable[Board], cost: Cost) -> list[PaidBoard]:
+    """What the boards of a product cost last time, in the currency of its other costs."""
     require(user, Privilege.COST_VIEW)
-    rates, rows = exchange_rates(), []
+    rates, rows = exchange_rates(cost.currency), []
     for board in boards:
         purchase = board.revision.purchases.filter(removed_at=None).first()
         total = None

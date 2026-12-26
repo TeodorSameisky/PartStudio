@@ -362,7 +362,10 @@ class PartsInProducts(Paged):
         max_length=50,
         description="Codes or names of categories, for example connectors. Empty means all.",
     )
-    query: Text = Field("", description="Words that the KPN or description must contain.")
+    query: Text = Field(
+        "",
+        description="Words. Each has to be part of the KPN, the description or an MPN of the part.",
+    )
     products: list[Text] = Field(
         default_factory=list,
         max_length=50,

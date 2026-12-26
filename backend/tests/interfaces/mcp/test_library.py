@@ -38,7 +38,8 @@ def test_one_search_for_every_name(ada, header, signed_in) -> None:
         return {one["area"]: [row["name"] for row in one["rows"]] for one in found}
 
     assert areas(everything, "r_0603") == {"library": ["R_0603"]}
-    assert areas(everything, "430450400") == {"mpns": ["43045-0400"]}
+    by_mpn = {"parts": ["1301-001"], "mpns": ["43045-0400"]}
+    assert areas(everything, "430450400") == by_mpn
     assert areas(everything, "control") == {"pcbs": ["Control"]}
     assert areas(signed_in(ada, ["part.view"]), "control") == {}
     (parts,) = everything.use("search_everything", query="1301-001")["areas"]

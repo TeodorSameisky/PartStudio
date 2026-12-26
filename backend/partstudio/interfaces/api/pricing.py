@@ -1,6 +1,7 @@
-"""Distributor prices, the settings of the distributors, and exchange rates."""
+"""Distributor prices, the settings of the distributors, and currencies."""
 
 from datetime import date, datetime
+from decimal import Context
 from typing import Literal
 from uuid import UUID
 
@@ -10,14 +11,16 @@ from ninja import Router
 from pydantic import BaseModel, Field
 
 from partstudio.core.models import get
+from partstudio.core.money import CURRENCIES
 from partstudio.core.text import plain
 from partstudio.domain.manufacturers.models import ManufacturerPart
 from partstudio.domain.pricing import distributors, rates
-from partstudio.domain.pricing.models import ExchangeRate, Provider
+from partstudio.domain.pricing.models import Provider
 from partstudio.domain.pricing.providers import CONNECTIONS
 from partstudio.domain.pricing.providers.base import Found
+from partstudio.domain.pricing.rates import Rate
 from partstudio.interfaces.api.auth import Request
-from partstudio.interfaces.api.offers import PriceBreak
+from partstudio.interfaces.api.offers import Currency, PriceBreak
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
@@ -151,38 +154,54 @@ def check_price_provider(request: Request, code: str) -> HttpResponse:
     return HttpResponse(status=204)
 
 
-# --- Exchange rates --------------------------------------------------------
+# --- Currencies ------------------------------------------------------------
 
 
 class CurrencyRate(BaseModel):
     currency: str
-    rate: str | None  # for one unit of the company's currency; nothing: not known
+    rate: str | None  # for one unit of the default currency; nothing: not known
     published_on: date | None
     old: bool
 
 
 class ExchangeRates(BaseModel):
-    base: str
+    base: str  # the default currency
     rates: list[CurrencyRate]
     turned_on: bool
 
 
+# As many digits as the bank publishes. A rate between two other currencies would have many more.
+DIGITS = Context(prec=6)
+
+
+def _rate(code: str, known: Rate | None) -> CurrencyRate:
+    return CurrencyRate(
+        currency=code,
+        rate=plain(DIGITS.create_decimal(known.rate)) if known else None,
+        published_on=known.published_on if known else None,
+        old=known is not None and known.old,
+    )
+
+
 def _rates() -> ExchangeRates:
-    known = ExchangeRate.objects.in_bulk()
-    found = [(code, known.get(code)) for code in rates.foreign_currencies()]
+    base = rates.company_currency()
+    known = rates.foreign_rates(base)
     return ExchangeRates(
-        base=settings.COST_CURRENCY,
-        rates=[
-            CurrencyRate(
-                currency=code,
-                rate=plain(rate.rate) if rate else None,
-                published_on=rate.published_on if rate else None,
-                old=rate is not None and rates.is_old(rate),
-            )
-            for code, rate in found
-        ],
+        base=base,
+        rates=[_rate(code, known.get(code)) for code in CURRENCIES if code != base],
         turned_on=bool(settings.EXCHANGE_RATES_URL),
     )
+
+
+class DefaultCurrency(BaseModel):
+    currency: Currency
+
+
+@router.put("/default-currency", response=ExchangeRates)
+def set_default_currency(request: Request, data: DefaultCurrency) -> ExchangeRates:
+    """All costs are shown in it, and new offers start with it. Existing offers keep theirs."""
+    rates.choose_currency(request.user, data.currency)
+    return _rates()
 
 
 @router.get("/exchange-rates", response=ExchangeRates)

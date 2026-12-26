@@ -217,7 +217,8 @@ def test_problems_of_the_lines(ada, ben, resistors):
     good, old, bare, bad = (
         world.approved_part(ada, ben, resistors, text) for text in ("Good", "Old", "Bare", "Bad")
     )
-    draft = world.new_part(ada, resistors, "Draft")
+    draft, gone = (world.new_part(ada, resistors, text) for text in ("Draft", "Discarded"))
+    discard(ada, gone.shown, 1, text="Not needed")
     world.use_mpn(ada, ben, good, world.approved_mpn(ada, ben, "GOOD", status="active"))
     world.use_mpn(ada, ben, old, world.approved_mpn(ada, ben, "OLD", status="obsolete"))
     stop_using(ada, bad, reason="Weak")
@@ -225,16 +226,17 @@ def test_problems_of_the_lines(ada, ben, resistors):
         f"{kpn},1,{ref}\n"
         for kpn, ref in (
             *((good.kpn, "R1"), (old.kpn, "R2"), (bare.kpn, "R3"), (bad.kpn, "R4")),
-            *((draft.kpn, "R5"), ("9999-001", "R6"), ("9999-002", "R7"), ("", "R8")),
+            *((draft.kpn, "R5"), (gone.kpn, "R9")),
+            *(("9999-001", "R6"), ("9999-002", "R7"), ("", "R8")),
         )
     )
     lines = known_lines(world.new_board(ada, "Control", "A", text))
     assert [line.problem for line in lines] == [
-        *(None, "obsolete", "no_mpn", "do_not_use", "not_approved"),
+        *(None, "obsolete", "no_mpn", "do_not_use", "not_approved", "not_approved"),
         *("unknown_number", "unknown_number", "no_number"),
     ]
     assert [line.description for line in lines[:2]] == ["Good", "Old"]
-    assert count_problems(lines)[0] == ("unknown_number", 2)
+    assert count_problems(lines)[:2] == [("not_approved", 2), ("unknown_number", 2)]
 
 
 def sheet_rows(download: BomDownload):

@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from django.db.models import Count, Exists, OuterRef
+from django.db.models import Exists, OuterRef
 from django.http import HttpResponse
 from ninja import Router
 from pydantic import BaseModel, Field
@@ -11,6 +11,7 @@ from partstudio.core.models import get
 from partstudio.domain.parts import categories
 from partstudio.domain.parts.models import Category, Parameter, ParameterKind, ParameterValue
 from partstudio.domain.parts.parameters import delete_parameter, save_parameter
+from partstudio.domain.parts.queries import find_parts, number_of_parts
 from partstudio.interfaces.api.auth import IN_KICAD, Request
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.privileges import Privilege
@@ -81,7 +82,7 @@ def list_categories(request: Request) -> list[CategoryInfo]:
             parts=category.size,
             parameters=[parameter_info(one) for one in category.parameters.all() if one.active],
         )
-        for category in found.annotate(size=Count("parts")).order_by("code")
+        for category in found.annotate(size=number_of_parts()).order_by("code")
     ]
 
 
@@ -93,7 +94,7 @@ def _detail(category: Category) -> CategoryDetail:
         name=category.name,
         description=category.description,
         active=category.active,
-        parts=category.parts.count(),
+        parts=find_parts(category=category).count(),
         parameters=[
             ParameterDetail(**dict(parameter_info(one)), has_values=one.filled)
             for one in parameters

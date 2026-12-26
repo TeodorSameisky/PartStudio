@@ -10,7 +10,6 @@ from django.db import models
 
 from partstudio.domain.manufacturers.models import MpnStatus
 from partstudio.domain.parts.models import MpnUse, Part
-from partstudio.domain.parts.queries import find_parts
 from partstudio.domain.products.models import BomLine, PcbRevision
 from partstudio.platform.reviews.models import State
 
@@ -53,7 +52,10 @@ class KnownLine:
 
 
 def parts_by_kpn(kpns: Iterable[str]) -> dict[str, Part]:
-    return {part.kpn: part for part in find_parts().filter(kpn__in=set(kpns))}
+    """Also those that were discarded, so that a BOM can say so."""
+    found = Part.objects.filter(kpn__in=set(kpns))
+    related = ("category", "organisation", "shown", "replaced_by")
+    return {part.kpn: part for part in found.select_related(*related)}
 
 
 def approved_uses(parts: Iterable[Part]) -> dict[UUID, list[MpnUse]]:

@@ -15,6 +15,7 @@ from uuid import UUID
 
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
+from django.conf import settings
 from django.db.models import Model
 
 from partstudio.core.text import match_key
@@ -383,7 +384,9 @@ class Import:
     # --- Prices
 
     def _prices(self) -> None:
-        if not ExchangeRate.objects.exists():  # the worker may have loaded newer ones already
+        # They say what one unit of COST_CURRENCY buys, and here they are always for one euro.
+        # The worker may have loaded newer ones already.
+        if settings.COST_CURRENCY == "EUR" and not ExchangeRate.objects.exists():
             insert(self._rows("costs_exchangerate", ExchangeRate, order="currency"))
         self._copy(
             "offers",

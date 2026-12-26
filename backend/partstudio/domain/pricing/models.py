@@ -120,8 +120,24 @@ class Purchase(Record):
         return f"{self.supplier} {self.reference or self.ordered_on} for {self.revision}"
 
 
+class CostSettings(models.Model):
+    """What people chose for all costs: one row, or none as long as nobody chose anything."""
+
+    AUDIT_TYPE: ClassVar[str] = "cost_settings"
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES)
+
+    class Meta:
+        verbose_name_plural = "cost settings"
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="cost_settings_have_one_row")]
+
+    def __str__(self) -> str:
+        return "Costs"
+
+
 class ExchangeRate(models.Model):
-    """How much of a currency one unit of the company's currency buys."""
+    """How much of a currency one euro buys, as the European Central Bank publishes it."""
 
     currency = models.CharField(max_length=3, choices=CURRENCY_CHOICES, primary_key=True)
     rate = models.DecimalField(

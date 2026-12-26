@@ -1,5 +1,6 @@
 /** Status words with their colours, the same on every page. */
-import type { Lifecycle, MpnStatus, Rohs, State } from "@/api";
+import { Link } from "@tanstack/react-router";
+import type { Lifecycle, MpnInfo, MpnStatus, Rohs, State } from "@/api";
 import { formatDay } from "@/format";
 import {
   lifecycles,
@@ -22,6 +23,17 @@ export function StateStatus({ state, replaced = false }: { state: State; replace
 export function ReleaseStatus({ state, replaced = false }: { state: State; replaced?: boolean }) {
   if (state === "approved" && !replaced) return <Status tone="good">Released</Status>;
   return <StateStatus state={state} replaced={replaced} />;
+}
+
+/** What needs an MPN has to wait until the MPN itself is approved. This leads to its review. */
+export function MpnNotApproved({ mpn }: { mpn: MpnInfo }) {
+  return (
+    <Status tone={stateTones[mpn.state]}>
+      <Link to="/reviews/$kind/$id" params={{ kind: "mpn", id: mpn.id }}>
+        MPN {mpn.state === "draft" ? "is a draft" : "in review"}
+      </Link>
+    </Status>
+  );
 }
 
 export function MpnStatusText({ status, until }: { status: MpnStatus; until: string | null }) {

@@ -2,7 +2,7 @@
 
 - `offers`       prices that people received, and price lists
 - `purchases`    what was paid for assembled boards
-- `rates`        exchange rates
+- `rates`        the company's currency and exchange rates
 - `providers`    connections to distributors, one module each
 - `distributors` asking them and keeping the answers for a while
 - `cost`         the cheapest way to buy everything a BOM needs

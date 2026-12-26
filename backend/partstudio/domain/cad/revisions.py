@@ -129,12 +129,10 @@ def _draft_for(actor: User, part: Part, version: int | None) -> tuple[CadRevisio
         return draft, draft.assignments.select_related("part", "symbol", "footprint").get()
     if version is not None:
         raise Outdated()
-    if part.current_id is None:
-        first = parts.open_revision(part)
-        if first is None:
-            raise Conflict("This part was given up.")
-        if first.state == State.IN_REVIEW:
-            raise Conflict("The part is waiting for its approval. Take it back to add CAD data.")
+    parts.refuse_discarded(part)
+    first = None if part.current_id else parts.open_revision(part)
+    if first and first.state == State.IN_REVIEW:
+        raise Conflict("The part is waiting for its approval. Take it back to add CAD data.")
     draft = begin(actor, CadRevision(part=part))
     known = approved_cad(part)
     assignment = Assignment(revision=draft, part=part)

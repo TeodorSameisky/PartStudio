@@ -2,15 +2,24 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { api, type MpnSuggestions, type PartDetail, read, type UsedMpn } from "@/api";
+import {
+  api,
+  type MpnDetail,
+  type MpnInfo,
+  type MpnSuggestions,
+  type PartDetail,
+  read,
+  type UsedMpn,
+} from "@/api";
 import { sendStep } from "@/features/reviews/steps";
 import { MpnName, Sub } from "@/features/shared/Names";
-import { MpnStatusText, RohsText, StateStatus } from "@/features/shared/States";
+import { MpnNotApproved, MpnStatusText, RohsText, StateStatus } from "@/features/shared/States";
+import { states } from "@/labels";
 import { ActionDialog } from "@/ui/ActionDialog";
 import { Actions, Button, IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Loaded } from "@/ui/Feedback";
-import { TextField } from "@/ui/Field";
+import { type Bound, TextField } from "@/ui/Field";
 import { Form, FormError, useForm } from "@/ui/Form";
 import { notify } from "@/ui/Notices";
 import { Section } from "@/ui/Page";
@@ -54,7 +63,12 @@ function mpnColumns(part: PartDetail): Column<UsedMpn>[] {
       cell: ({ mpn }) => <MpnStatusText status={mpn.status} until={mpn.last_buy_date} />,
     },
     { key: "rohs", header: "RoHS", cell: ({ mpn }) => <RohsText value={mpn.rohs} /> },
-    { key: "state", header: "Approval", cell: (use) => <UseState use={use} /> },
+    {
+      key: "state",
+      header: "Approval",
+      cell: (use) =>
+        use.mpn.state === "approved" ? <UseState use={use} /> : <MpnNotApproved mpn={use.mpn} />,
+    },
     {
       key: "actions",
       header: "Actions",
@@ -64,31 +78,22 @@ function mpnColumns(part: PartDetail): Column<UsedMpn>[] {
   ];
 }
 
-/** An MPN can be used when both the MPN and its use for the part are approved. */
+/** Whether the part may use the MPN. What was proposed for a new part is sent with that part. */
 export function UseState({ use }: { use: UsedMpn }) {
-  if (use.review) {
-    return (
-      <StateStatusLink use={use}>
-        <Link to={use.review.link}>Open review</Link>
-      </StateStatusLink>
-    );
-  }
-  return (
-    <StateStatusLink use={use}>
-      {use.decided_at && use.decided_by && (
-        <>
-          <Day at={use.decided_at} /> by {use.decided_by.name}
-        </>
-      )}
-    </StateStatusLink>
-  );
-}
-
-function StateStatusLink({ use, children }: { use: UsedMpn; children: React.ReactNode }) {
+  const { review, decided_at, decided_by } = use;
   return (
     <>
-      <StateStatus state={use.state} />
-      {children && <Sub>{children}</Sub>}
+      <StateStatus state={review?.state ?? use.state} />
+      {review?.state === "in_review" && (
+        <Sub>
+          <Link to={review.link}>Open review</Link>
+        </Sub>
+      )}
+      {!review && decided_at && decided_by && (
+        <Sub>
+          <Day at={decided_at} /> by {decided_by.name}
+        </Sub>
+      )}
     </>
   );
 }
@@ -127,7 +132,7 @@ function ProposeMpn({ part }: { part: PartDetail }) {
 
 function ProposeForm({ part, close }: { part: PartDetail; close: () => void }) {
   const { kpn, open_revision } = part;
-  const [picked, setPicked] = useState<{ id: string; mpn: string }>();
+  const [picked, setPicked] = useState<MpnInfo>();
   const form = useForm({
     initial: { mpn: "", restriction: "", reason: "" },
     send: (values) => {
@@ -163,6 +168,7 @@ function ProposeForm({ part, close }: { part: PartDetail; close: () => void }) {
         show={(item) => (
           <>
             {item.mpn}
+            {item.state !== "approved" && ` (${states[item.state].toLowerCase()})`}
             <Sub>
               {item.manufacturer}
               {item.description && `, ${item.description}`}
@@ -171,13 +177,11 @@ function ProposeForm({ part, close }: { part: PartDetail; close: () => void }) {
         )}
         onPick={(item) => setPicked(item)}
       />
-      {typed && data && data.items.length === 0 && <NoSuggestion typed={typed} found={data} />}
-      <TextField
-        {...form.field("restriction")}
-        label="Only allowed for"
-        hint="For example a revision of the board or a maximum temperature."
-        optional
-      />
+      {typed && data && data.items.length === 0 && (
+        <NoSuggestion kpn={kpn} typed={typed} found={data} />
+      )}
+      {picked && picked.mpn === form.values.mpn && <NotApproved mpn={picked} part={part} />}
+      <RestrictionField field={form.field("restriction")} />
       <TextField {...form.field("reason")} label="Reason" optional />
       <FormError form={form} />
       <Actions>
@@ -190,26 +194,66 @@ function ProposeForm({ part, close }: { part: PartDetail; close: () => void }) {
   );
 }
 
-/** Why nothing is suggested, and what helps. */
-function NoSuggestion({ typed, found }: { typed: string; found: MpnSuggestions }) {
-  const { known, known_state } = found;
-  if (known && known_state === "approved") {
-    return <p>This MPN is already listed for this part.</p>;
+/** Whether a proposal is sent for approval at once. Otherwise it is sent with its part. */
+export function waitsAtOnce(part: PartDetail): boolean {
+  return part.approved || part.open_revision?.state === "in_review";
+}
+
+/** Whether nobody has to send this draft, because it was proposed for a part that is one too. */
+export function isSentWithPart({ state, parts }: MpnDetail): boolean {
+  return state === "draft" && parts.some(({ review }) => review?.state === "draft");
+}
+
+export function RestrictionField({ field }: { field: Bound<string> }) {
+  return (
+    <TextField
+      {...field}
+      label="Only allowed for"
+      hint="For example a revision of the board or a maximum temperature."
+      optional
+    />
+  );
+}
+
+/** What happens with an MPN that is not approved yet. */
+function NotApproved({ mpn, part }: { mpn: MpnInfo; part: PartDetail }) {
+  if (mpn.state === "approved") return null;
+  if (mpn.state === "in_review") {
+    return <p>This MPN is in review. It has to be approved before the part can use it.</p>;
   }
-  if (known) {
+  return (
+    <p>
+      This MPN is a draft. It is sent for approval {waitsAtOnce(part) ? "too" : "with the part"}.
+    </p>
+  );
+}
+
+/** Why nothing is suggested, and what helps. */
+function NoSuggestion({
+  kpn,
+  typed,
+  found,
+}: {
+  kpn: string;
+  typed: string;
+  found: MpnSuggestions;
+}) {
+  const { known, known_state } = found;
+  if (known && known_state === "discarded") {
     return (
       <p>
-        {known.manufacturer} {known.mpn} is not approved yet.{" "}
+        {known.manufacturer} {known.mpn} was discarded.{" "}
         <Link to="/mpns/$id" params={{ id: known.id }}>
           Open it
         </Link>
       </p>
     );
   }
+  if (known) return <p>This MPN is already listed for this part.</p>;
   return (
     <p>
-      No approved MPN matches.{" "}
-      <Link to="/mpns/new" search={{ mpn: typed }}>
+      No MPN matches.{" "}
+      <Link to="/mpns/new" search={{ mpn: typed, part: kpn }}>
         Create {typed}
       </Link>
     </p>

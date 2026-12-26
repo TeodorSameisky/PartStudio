@@ -757,7 +757,7 @@ export interface paths {
         put?: never;
         /**
          * Propose Part Mpn
-         * @description Ask to use an MPN for the part. Somebody else approves it.
+         * @description Ask to use an MPN for the part. Somebody else approves it, after the MPN itself.
          */
         post: operations["propose_part_mpn"];
         delete?: never;
@@ -775,7 +775,7 @@ export interface paths {
         };
         /**
          * Suggest Part Mpns
-         * @description Approved MPNs that are not listed for the part yet.
+         * @description MPNs that are not listed for the part yet, also those that are not approved.
          */
         get: operations["suggest_part_mpns"];
         put?: never;
@@ -1939,6 +1939,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/default-currency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Default Currency
+         * @description All costs are shown in it, and new offers start with it. Existing offers keep theirs.
+         */
+        put: operations["set_default_currency"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exchange-rates": {
         parameters: {
             query?: never;
@@ -2625,11 +2645,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            state: components["schemas"]["State"];
             /** Link */
             link: string;
             /** About */
             about: string;
-            state: components["schemas"]["State"];
             /** Asked */
             asked: boolean;
             /**
@@ -2765,6 +2785,7 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            state: components["schemas"]["State"];
             /** Link */
             link: string;
         };
@@ -2862,7 +2883,7 @@ export interface components {
          * PartStatus
          * @enum {string}
          */
-        PartStatus: "approved" | "draft" | "in_review" | "do_not_use";
+        PartStatus: "approved" | "draft" | "in_review" | "do_not_use" | "discarded";
         /** NamedRef */
         NamedRef: {
             /**
@@ -2895,6 +2916,8 @@ export interface components {
             category: string;
             /** Approved */
             approved: boolean;
+            /** Discarded */
+            discarded: boolean;
             open_state: components["schemas"]["State"] | null;
             /** Do Not Use */
             do_not_use: boolean;
@@ -2945,9 +2968,13 @@ export interface components {
             revision: number;
             /** Approved */
             approved: boolean;
-            /** Approved At */
-            approved_at: string | null;
-            approved_by: components["schemas"]["PersonRef"] | null;
+            /** Discarded */
+            discarded: boolean;
+            /** Decided At */
+            decided_at: string | null;
+            decided_by: components["schemas"]["PersonRef"] | null;
+            /** Decision Note */
+            decision_note: string;
             /** Description */
             description: string;
             /** Notes */
@@ -4147,6 +4174,16 @@ export interface components {
             confirmed: boolean;
             check?: components["schemas"]["NewStatusCheck"] | null;
             send?: components["schemas"]["SendForApproval"] | null;
+            /**
+             * For Part
+             * @default
+             */
+            for_part: string;
+            /**
+             * Restriction
+             * @default
+             */
+            restriction: string;
         };
         /** NewStatusCheck */
         NewStatusCheck: {
@@ -5606,6 +5643,10 @@ export interface components {
             /** Turned On */
             turned_on: boolean;
         };
+        /** DefaultCurrency */
+        DefaultCurrency: {
+            currency: components["schemas"]["Currency"];
+        };
         /** SearchQuery */
         SearchQuery: {
             /**
@@ -6465,6 +6506,7 @@ export type PriceProvider = components['schemas']['PriceProvider'];
 export type PriceProviderChange = components['schemas']['PriceProviderChange'];
 export type CurrencyRate = components['schemas']['CurrencyRate'];
 export type ExchangeRates = components['schemas']['ExchangeRates'];
+export type DefaultCurrency = components['schemas']['DefaultCurrency'];
 export type SearchQuery = components['schemas']['SearchQuery'];
 export type SearchAnswer = components['schemas']['SearchAnswer'];
 export type SearchArea = components['schemas']['SearchArea'];
@@ -11018,6 +11060,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_default_currency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultCurrency"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRates"];
+                };
             };
             /** @description It was not possible. The answer says why. */
             default: {

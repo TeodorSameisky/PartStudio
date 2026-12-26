@@ -52,13 +52,15 @@ from partstudio.interfaces.mcp.registry import (
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 
-EDIT_VERSION = "cad_data.edit_version from get_part."
+EDIT_VERSION = 'cad_data.edit_version from get_part. For a part without CAD data it is "none".'
 FORMAT = "It has to be in the format of KiCad 10 or newer, so with (version {}) or higher."
-REASON = "What is new. Needed if the part, or the symbol or footprint, has an approved version."
+NEEDED = "Needed if the part, or the symbol or footprint, has an approved version."
+REASON = f"What is new. {NEEDED}"
+SOURCE = f"Which datasheet you followed, and what is new. {NEEDED}"
 
 
 def _cad_prepared(user: User, part: Part, revision: CadRevision) -> Facts:
-    done = f"The CAD data of {part.kpn} was changed."
+    done = f"The CAD data of {part.kpn} was saved."
     return prepared(done, revision, cad_data=cad_facts(user, part))
 
 
@@ -137,7 +139,7 @@ class UploadCadData(Arguments):
             "all parts. keep: the part gets what the library has. Ask the user before you choose."
         ),
     )
-    reason: Reason = Field("", description=REASON)
+    reason: Reason = Field("", description=SOURCE)
     only_check: bool = Field(False, description="true: only say what is wrong, and save nothing.")
 
 
@@ -147,10 +149,13 @@ def upload_cad_data(user: User, wanted: UploadCadData) -> Facts:
 
     First call search_library, because many parts can share a symbol or footprint, and then
     choose_cad_data is enough. Call it with only_check first, and correct "errors" and what the
-    convention says must be different. Pins and pads must be as in the datasheet: say which one
-    you used. A file of an older KiCad has to be saved again by the user in KiCad, because a new
-    version number alone would change its meaning. The user also uploads a 3D model, on the page
-    of the part.
+    convention says must be different. Pins and pads must be as in the datasheet: say in "reason"
+    which one you used, and tell the user.
+
+    KiCad's own library has the usual symbols and footprints, such as those for 0402 resistors.
+    They are files on the user's computer: take their text instead of drawing them again. A file
+    of an older KiCad has to be saved again by the user in KiCad, because a new version number
+    alone would change its meaning. The user also uploads a 3D model, on the page of the part.
     """
     part = find_part(wanted.kpn)
     files = _files(wanted)

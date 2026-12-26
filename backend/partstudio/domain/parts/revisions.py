@@ -9,9 +9,10 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
 
-from partstudio.core.errors import Conflict, Invalid, Missing, Outdated, need_reason
+from partstudio.core.errors import Conflict, Denied, Invalid, Missing, Outdated, need_reason
 from partstudio.core.models import lock
 from partstudio.core.text import one_line
+from partstudio.domain.manufacturers.models import ManufacturerPart
 from partstudio.domain.parts.models import (
     Category,
     MpnUse,
@@ -33,7 +34,7 @@ from partstudio.platform.identity.access import require
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.models import OPEN, Contributor, State, Step
-from partstudio.platform.reviews.steps import begin, decide_along
+from partstudio.platform.reviews.steps import begin, candidates, decide_along, submit
 from partstudio.platform.reviews.workflow import Evidence, Workflow, rows_about, workflow_of
 
 
@@ -149,6 +150,12 @@ def open_revision(part: Part) -> PartRevision | None:
     return part.revisions.filter(state__in=OPEN).first()
 
 
+def refuse_discarded(part: Part) -> None:
+    """Nothing can be added to it, because nobody would send or approve that."""
+    if part.is_discarded:
+        raise Conflict(f"{part.kpn} was discarded. Edit the part first to use its number again.")
+
+
 def editable_revision(part: Part) -> PartRevision:
     """What the edit page starts from: the draft, else the approved or the latest content."""
     return open_revision(part) or part.shown
@@ -219,11 +226,11 @@ def _start_revision(
     begin(actor, revision)
     copy_values(source, revision)
     set_values(revision, content.values)
-    if part.current is None:
+    before = {**content_of(source), "revision": revision.number}
+    if part.current is None:  # it was discarded, so that it is back is change enough
         part.shown = revision
         part.save(update_fields=["shown"])
-    before = {**content_of(source), "revision": revision.number}
-    if before == content_of(revision):
+    elif before == content_of(revision):
         raise Invalid("Nothing was changed.")
     old, new = differing(content_of(source), content_of(revision))
     record(actor, "part_revision.started", revision, before=old, after=new, reason=reason)
@@ -238,6 +245,26 @@ def new_uses(part: Part) -> QuerySet[MpnUse]:
     return part.uses.filter(state=State.IN_REVIEW).select_related(
         "part", "manufacturer_part__manufacturer"
     )
+
+
+def send_if_draft(actor: User, item: ManufacturerPart, part: Part, to: User | None = None) -> None:
+    """Send an MPN for its own approval, because this part waits for it."""
+    if item.state != State.DRAFT:
+        return
+    if not actor.may(Privilege.SOURCE_DRAFT):
+        raise Denied(f"{item} is a draft. Somebody who may maintain MPNs has to send it first.")
+    if to and to not in candidates(workflow_of(item), item).approvers:
+        to = None  # then everyone who can approve MPNs sees it
+    submit(actor, item, None, to=to, text=f"Needed for {part.kpn}")
+
+
+def not_approved(item: ManufacturerPart) -> str:
+    """Why no part can get this MPN yet, or nothing."""
+    if item.is_approved:
+        return ""
+    if item.state == State.DRAFT:
+        return f"{item} is a draft. It has to be sent and approved first."
+    return f"{item} is not approved yet. Approve the MPN itself first."
 
 
 class PartWorkflow(Workflow[PartRevision]):
@@ -267,8 +294,8 @@ class PartWorkflow(Workflow[PartRevision]):
         if not actor.may(Privilege.SOURCE_APPROVE):
             return "It uses new MPNs, which you may not approve."
         for use in uses:
-            if not use.manufacturer_part.is_approved:
-                return f"{use.manufacturer_part} is not approved yet. Approve the MPN itself first."
+            if reason := not_approved(use.manufacturer_part):
+                return reason
         if not settings.ALLOW_SELF_APPROVAL and any(use.created_by_id == actor.pk for use in uses):
             return "You proposed one of its MPNs, so someone else must approve it."
         return ""
@@ -285,6 +312,11 @@ class PartWorkflow(Workflow[PartRevision]):
 
     def along(self, subject: PartRevision) -> Iterable[MpnUse]:
         return new_uses(subject.part) if subject.is_open else ()
+
+    def submitted(self, actor: User, subject: PartRevision, to: User | None) -> None:
+        """Its new MPNs have to be approved first, so nobody should have to send them too."""
+        for use in new_uses(subject.part):
+            send_if_draft(actor, use.manufacturer_part, subject.part, to)
 
     def approved(self, actor: User, subject: PartRevision) -> Evidence:
         """The revision becomes the valid one, and the part may use its new MPNs."""

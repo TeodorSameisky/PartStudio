@@ -58,7 +58,7 @@ class Rohs(models.TextChoices):
 class ManufacturerPart(Reviewable):
     """One MPN. Its status exists once and shows on every part that uses it.
 
-    It is approved on its own. After that parts can use it, which is approved per part.
+    It is approved on its own. Whether a part may use it is approved for each part.
     """
 
     AUDIT_TYPE: ClassVar[str] = "mpn"

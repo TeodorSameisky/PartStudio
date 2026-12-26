@@ -146,6 +146,7 @@ def submit[T: Reviewable](
     _write(actor, subject, Step.SUBMITTED, text=text, images=images)
     if to:
         ask(actor, subject, to)
+    flow.submitted(actor, subject, to)
     return subject
 
 

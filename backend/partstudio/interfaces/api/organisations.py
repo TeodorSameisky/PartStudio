@@ -2,7 +2,6 @@
 
 from uuid import UUID
 
-from django.db.models import Count
 from django.http import HttpResponse
 from ninja import Router
 from pydantic import BaseModel, Field
@@ -10,6 +9,7 @@ from pydantic import BaseModel, Field
 from partstudio.core.models import get
 from partstudio.domain.parts import numbering
 from partstudio.domain.parts.models import Category, NumberReservation, Organisation
+from partstudio.domain.parts.queries import find_parts, number_of_parts
 from partstudio.interfaces.api.auth import Request
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.privileges import Privilege
@@ -54,14 +54,14 @@ def _info(organisation: Organisation, parts: int) -> OrganisationInfo:
 def list_organisations(request: Request) -> list[OrganisationInfo]:
     require(request.user, Privilege.PART_VIEW)
     # A sum leaves out the usual order.
-    found = Organisation.objects.annotate(size=Count("parts")).order_by("name")
+    found = Organisation.objects.annotate(size=number_of_parts()).order_by("name")
     return [_info(one, one.size) for one in found]
 
 
 def _detail(organisation: Organisation) -> OrganisationDetail:
     used = numbering.parts_in_ranges(organisation)
     return OrganisationDetail(
-        **dict(_info(organisation, organisation.parts.count())),
+        **dict(_info(organisation, find_parts(organisation=organisation).count())),
         ranges=[
             ReservedRange(
                 id=one.pk,

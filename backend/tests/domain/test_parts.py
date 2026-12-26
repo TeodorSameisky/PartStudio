@@ -4,9 +4,10 @@ import pytest
 from django.db import DatabaseError, connection, transaction
 
 from partstudio.core.errors import Conflict, Denied, Invalid, Missing, Outdated
+from partstudio.domain.parts.avl import propose_mpn
 from partstudio.domain.parts.comparison import compare_part
-from partstudio.domain.parts.models import Part, PartRevision
-from partstudio.domain.parts.queries import events_of_part, find_parts
+from partstudio.domain.parts.models import Category, Part, PartRevision
+from partstudio.domain.parts.queries import events_of_part, find_parts, number_of_parts
 from partstudio.domain.parts.revisions import (
     PartContent,
     change_part,
@@ -16,7 +17,7 @@ from partstudio.domain.parts.revisions import (
 )
 from partstudio.platform.audit.models import AuditEvent
 from partstudio.platform.reviews.models import State
-from partstudio.platform.reviews.steps import approve, discard, send_back, submit
+from partstudio.platform.reviews.steps import approve, discard, send_back, submit, take_back
 from tests import world
 
 
@@ -128,6 +129,41 @@ def test_search_finds_numbers_and_descriptions(ada, ben, part):
     submit(ada, draft, draft.version)
     assert part in find_parts(status="in_review") and part not in find_parts(status="draft")
     assert not find_parts(query="better")  # lists show the approved content
+
+
+def test_every_word_of_a_search_has_to_match(ada, ben, resistors, part):
+    other = world.approved_part(ada, ben, resistors, "Resistor 10k 1% 0603")
+    proposed = world.approved_mpn(ada, ben, "CRCW0603-10K0", "Vishay")
+    propose_mpn(ada, other, proposed)
+    for query in ("0603 resistor", "10k 1102", "crcw0603 10k0", "1% RESISTOR"):
+        assert list(find_parts(query=query)) == [other], query
+    assert not find_parts(query="resistor 47k")
+    assert len(find_parts(query="k0")) == 0  # too short for an MPN
+    take_back(ada, other.uses.get(), None)
+    assert not find_parts(query="crcw0603")
+
+
+def test_a_discarded_part_only_shows_when_it_is_asked_for(ada, ben, resistors, part):
+    gone = world.new_part(ada, resistors, "Resistor by mistake")
+    assert gone in find_parts() and gone in find_parts(usable=True)
+    discard(ada, gone.shown, 1, text="Not needed")
+    gone.refresh_from_db()
+    assert gone.is_discarded and not part.is_discarded
+    assert list(find_parts()) == list(find_parts(query="resistor")) == [part]
+    assert list(find_parts(status="discarded")) == [gone]
+    # Its number stays taken, so whoever enters it learns why.
+    assert list(find_parts(query=gone.kpn)) == [gone]
+    assert not find_parts(query=gone.kpn, usable=True)
+    sizes = Category.objects.annotate(size=number_of_parts()).values_list("code", "size")
+    assert dict(sizes)["1102"] == 1
+
+    # An approved part is still there when a change of it is discarded.
+    draft = world.change(ada, part, description="Better")
+    discard(ada, draft, draft.version, text="Not better")
+    assert list(find_parts()) == [part]
+    same = PartContent(gone.shown.description)
+    change_part(ada, gone, gone.shown.pk, gone.shown.version, same, reason="Needed after all")
+    assert gone in find_parts() and not find_parts(status="discarded")
 
 
 # --- Do not use ------------------------------------------------------------

@@ -5,14 +5,12 @@ import { api, type Currency, type NewOffer, type OfferKind, read } from "@/api";
 import { useSession } from "@/app/session";
 import { suppliersQuery } from "@/features/shared/queries";
 import { isoDay } from "@/format";
-import { offerKinds } from "@/labels";
+import { currencies, offerKinds } from "@/labels";
 import { Actions, Button, IconButton } from "@/ui/Button";
 import { optionsOf, SelectField, TextField } from "@/ui/Field";
 import fields from "@/ui/Field.module.css";
 import { Form, FormError, FormRow, type FormState, useForm } from "@/ui/Form";
 import styles from "./Prices.module.css";
-
-export const currencies: Currency[] = ["EUR", "USD", "GBP", "CHF", "CNY", "JPY"];
 
 export interface OfferValues {
   supplier: string;
@@ -51,11 +49,7 @@ export function OfferFields({ form }: { form: FormState<OfferValues> }) {
         <TextField {...form.field("valid_until")} label="Valid until" type="date" optional />
       </FormRow>
       <FormRow>
-        <SelectField
-          {...form.field("currency")}
-          label="Currency"
-          options={currencies.map((code) => [code, code])}
-        />
+        <SelectField {...form.field("currency")} label="Currency" options={optionsOf(currencies)} />
         <TextField {...form.field("per")} label="Prices are for how many pieces" numeric />
       </FormRow>
     </>

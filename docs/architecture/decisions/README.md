@@ -21,3 +21,4 @@ If a decision changes, a new record replaces it and the old one says so.
 | [0014](0014-our-own-pictures-of-cad-data.md) | Our own pictures of symbols, footprints and 3D models | Accepted |
 | [0015](0015-our-own-check-of-the-library-convention.md) | Our own check of the KiCad Library Convention | Accepted |
 | [0016](0016-ai-clients-prepare-and-people-decide.md) | AI clients prepare, people decide | Accepted |
+| [0017](0017-propose-an-mpn-before-it-is-approved.md) | Propose an MPN before it is approved | Accepted |

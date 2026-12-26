@@ -64,20 +64,26 @@ A reason has to be written, because the audit log and the page of the part show 
 
 | Kind | Record | Prepared with | Approved with | What is special |
 |---|---|---|---|---|
-| `mpn` | `ManufacturerPart` | `source.draft` | `source.approve` | A discarded MPN can be restored, because the same MPN cannot be entered twice. |
+| `mpn` | `ManufacturerPart` | `source.draft` | `source.approve` | A discarded MPN can be restored, because the same MPN cannot be entered twice. It cannot be discarded while it is proposed for a part. |
 | `part_revision` | `PartRevision` | `part.draft`, sent with `part.submit` | `part.approve` | All required values must be there. New MPNs of the part are approved along, which also needs `source.approve`. |
 | `cad_revision` | `CadRevision` | `cad.edit` | `cad.approve` | Symbol, footprint and 3D model together, for a part or for the library. The CAD data of a new part [go along](#records-that-go-along) with it. |
 | `mpn_use` | `MpnUse` | `source.draft` | `source.approve` | There is no draft: a proposal waits at once. Taken back it is discarded, not agreed it is rejected. An approved use can be ended. |
 | `pcb_revision` | `PcbRevision` | `product.edit` | `product.release` | Needs a BOM. The approval is called release. |
 
 An MPN and its use in a part are two decisions. “This MPN is real and its data is right” is said
-once. “This part may use it” is said for each part. Only an approved MPN can be proposed for a part.
+once. “This part may use it” is said for each part, and never before the first.
 
 **Proposals join the review of their part.** If a revision of the part is in review, or the part was
 never approved, the waiting proposals are shown in that review and decided with it. Nobody has to
 approve a new part in three steps. Otherwise a proposal is a small review of its own. When the list
 of MPNs changes during a review, the version of the revision goes up, so that the reviewer looks
 again.
+
+**An MPN that is new can be proposed right away**, see
+[decision 0017](decisions/0017-propose-an-mpn-before-it-is-approved.md). It is sent for its own approval as soon
+as somebody waits for it: with the new part (`submitted`), or at once if the part is approved or in review.
+Nobody can approve the part before the MPN is approved. An MPN that was returned is a draft again: its author
+sends it, or it goes along when the part is sent again. What an AI client proposed is never sent by itself.
 
 ## Records that go along
 
@@ -94,9 +100,10 @@ The part does not know about this. `CadWorkflow` names the kind that takes its r
   symbol, cannot approve the part, and the page says why.
 - **The page shows both**, and the audit log has an entry for each.
 
-**One thing may wait for another.** If a part uses a footprint that is still in review for another part, it cannot
-be approved before that. The page then names the review that has to come first (`obstacle`). Unless somebody was
-asked by name, such a review is not in the list “Waiting for you” until it can be decided (`blocked`).
+**One thing may wait for another.** If a part uses a footprint that is still in review for another part, or an MPN
+that is not approved yet, it cannot be approved before that. The page then names the review that has to come
+first (`obstacle`). Unless somebody was asked by name, such a review is not in the list “Waiting for you” until
+it can be decided (`blocked`).
 
 ## The inbox
 

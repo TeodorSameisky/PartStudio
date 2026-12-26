@@ -2811,7 +2811,7 @@
             }
           }
         },
-        "description": "Ask to use an MPN for the part. Somebody else approves it.",
+        "description": "Ask to use an MPN for the part. Somebody else approves it, after the MPN itself.",
         "tags": [
           "Parts"
         ],
@@ -2879,7 +2879,7 @@
             }
           }
         },
-        "description": "Approved MPNs that are not listed for the part yet.",
+        "description": "MPNs that are not listed for the part yet, also those that are not approved.",
         "tags": [
           "Parts"
         ],
@@ -7728,6 +7728,54 @@
         ]
       }
     },
+    "/api/v1/default-currency": {
+      "put": {
+        "operationId": "set_default_currency",
+        "summary": "Set Default Currency",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRates"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "All costs are shown in it, and new offers start with it. Existing offers keep theirs.",
+        "tags": [
+          "Prices"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultCurrency"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/exchange-rates": {
       "get": {
         "operationId": "get_exchange_rates",
@@ -9892,6 +9940,9 @@
             "title": "Name",
             "type": "string"
           },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
           "link": {
             "title": "Link",
             "type": "string"
@@ -9899,9 +9950,6 @@
           "about": {
             "title": "About",
             "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/State"
           },
           "asked": {
             "title": "Asked",
@@ -9927,9 +9975,9 @@
           "kind",
           "id",
           "name",
+          "state",
           "link",
           "about",
-          "state",
           "asked",
           "since",
           "move"
@@ -10282,6 +10330,9 @@
             "title": "Name",
             "type": "string"
           },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
           "link": {
             "title": "Link",
             "type": "string"
@@ -10291,6 +10342,7 @@
           "kind",
           "id",
           "name",
+          "state",
           "link"
         ],
         "title": "ReviewRef",
@@ -10496,7 +10548,8 @@
           "approved",
           "draft",
           "in_review",
-          "do_not_use"
+          "do_not_use",
+          "discarded"
         ],
         "title": "PartStatus",
         "type": "string"
@@ -10572,6 +10625,10 @@
             "title": "Approved",
             "type": "boolean"
           },
+          "discarded": {
+            "title": "Discarded",
+            "type": "boolean"
+          },
           "open_state": {
             "anyOf": [
               {
@@ -10611,6 +10668,7 @@
           "organisation",
           "category",
           "approved",
+          "discarded",
           "open_state",
           "do_not_use",
           "replaced_by",
@@ -10704,7 +10762,11 @@
             "title": "Approved",
             "type": "boolean"
           },
-          "approved_at": {
+          "discarded": {
+            "title": "Discarded",
+            "type": "boolean"
+          },
+          "decided_at": {
             "anyOf": [
               {
                 "format": "date-time",
@@ -10714,9 +10776,9 @@
                 "type": "null"
               }
             ],
-            "title": "Approved At"
+            "title": "Decided At"
           },
-          "approved_by": {
+          "decided_by": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PersonRef"
@@ -10725,6 +10787,10 @@
                 "type": "null"
               }
             ]
+          },
+          "decision_note": {
+            "title": "Decision Note",
+            "type": "string"
           },
           "description": {
             "title": "Description",
@@ -10796,8 +10862,10 @@
           "revision_id",
           "revision",
           "approved",
-          "approved_at",
-          "approved_by",
+          "discarded",
+          "decided_at",
+          "decided_by",
+          "decision_note",
           "description",
           "notes",
           "values",
@@ -13936,6 +14004,16 @@
                 "type": "null"
               }
             ]
+          },
+          "for_part": {
+            "default": "",
+            "title": "For Part",
+            "type": "string"
+          },
+          "restriction": {
+            "default": "",
+            "title": "Restriction",
+            "type": "string"
           }
         },
         "required": [
@@ -17599,6 +17677,18 @@
           "turned_on"
         ],
         "title": "ExchangeRates",
+        "type": "object"
+      },
+      "DefaultCurrency": {
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          }
+        },
+        "required": [
+          "currency"
+        ],
+        "title": "DefaultCurrency",
         "type": "object"
       },
       "SearchQuery": {

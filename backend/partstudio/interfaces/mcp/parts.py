@@ -3,7 +3,7 @@
 from collections import defaultdict
 from typing import Literal
 
-from django.db.models import Count, Q
+from django.db.models import Q
 from pydantic import Field
 
 from partstudio.core.errors import Conflict, Invalid
@@ -19,7 +19,12 @@ from partstudio.domain.parts.models import (
     PartRevision,
 )
 from partstudio.domain.parts.parameters import missing_values, value_rows
-from partstudio.domain.parts.queries import PartStatus, find_parts, values_for
+from partstudio.domain.parts.queries import (
+    PartStatus,
+    find_parts,
+    number_of_parts,
+    values_for,
+)
 from partstudio.domain.parts.revisions import editable_revision
 from partstudio.domain.pricing.distributors import get_prices
 from partstudio.insights import sustaining
@@ -65,7 +70,7 @@ _KPN = "For example 1102-001."
 def list_categories(user: User, wanted: Arguments) -> Facts:
     """List all part categories, such as resistors or connectors, with their parameters. Parts
     need a value for each required one. "organisations" give the parts their numbers."""
-    counted = Category.objects.annotate(size=Count("parts")).order_by("code")
+    counted = Category.objects.annotate(size=number_of_parts()).order_by("code")
     return {
         "rows": [
             {
@@ -103,7 +108,10 @@ def list_categories(user: User, wanted: Arguments) -> Facts:
 
 
 class SearchParts(Paged):
-    query: Text = Field("", description="Part of a KPN or description.")
+    query: Text = Field(
+        "",
+        description="Words. Each has to be part of the KPN, the description or an MPN of the part.",
+    )
     category: Text = Field(
         "", description="Code or name of one category. Needed to filter by values."
     )
@@ -121,8 +129,8 @@ class SearchParts(Paged):
     status: PartStatus | None = Field(
         None,
         description=(
-            "Only parts that are approved, that have an open draft or a revision in review, or "
-            "that should not be used any more."
+            "Only parts that are approved, that have an open draft or a revision in review, that "
+            "should not be used any more, or that were discarded before their first approval."
         ),
     )
     in_kicad: bool | None = Field(
@@ -136,10 +144,10 @@ class SearchParts(Paged):
 
 @tool("Search parts", Privilege.PART_VIEW)
 def search_parts(user: User, wanted: SearchParts) -> Facts:
-    """Search internal parts (KPN) by text, category and parameter values.
-    To find the part for a manufacturer part number, call search_mpns.
+    """Search internal parts (KPN) by words, category and parameter values.
 
-    Shows the approved revision of each part, or the latest one if none is approved.
+    Shows the approved revision of each part, or the latest one if none is approved. Discarded
+    parts are only listed for that status, or if the query is the whole KPN.
     """
     category = find_category(wanted.category) if wanted.category.strip() else None
     if wanted.values and category is None:
@@ -168,6 +176,7 @@ def search_parts(user: User, wanted: SearchParts) -> Facts:
                 "category": str(part.category),
                 "organisation": part.organisation.name,
                 "approved": part.current_id is not None,
+                "discarded": part.is_discarded,
                 **warning_facts(part),
                 "values": {
                     one.name: values[part.pk][one.pk]
@@ -194,6 +203,8 @@ def get_part(user: User, wanted: GetPart) -> Facts:
     The values are those of the approved revision. "newer_revision" is a change of it that is not
     approved yet. An MPN is approved on its own (mpn_approval) and then for this part.
     decided_with_revision names the part revision whose review also decides about the MPN.
+    "still_without" names what most parts have and this one does not. It can be sent for approval
+    like that, but the user should know.
 
     "in_kicad" is what KiCad gets for the part, for whoever draws a schematic. None: KiCad does
     not offer it. distributor_prices are only those fetched recently. None there does not mean
@@ -207,6 +218,8 @@ def part_facts(user: User, part: Part) -> Facts:
     shown, uses = part.shown, list(listed_uses(part))
     editable = editable_revision(part)
     prices = prices_of(user, [use.manufacturer_part for use in uses])
+    cad = cad_facts(user, part)
+    chosen = cad["open_change"] or cad["approved"] or {}
     facts: Facts = {
         "kpn": part.kpn,
         "category": str(part.category),
@@ -219,6 +232,10 @@ def part_facts(user: User, part: Part) -> Facts:
         "values": _values(shown),
         "notes": shown.notes,
         "required_values_missing": [one.name for one in missing_values(editable)],
+        "still_without": [
+            *([] if uses else ["MPN"]),
+            *(kind for kind in ("symbol", "footprint") if not chosen.get(kind)),
+        ],
         "newer_revision": {
             "revision": editable.number,
             "state": State(editable.state).label,
@@ -240,7 +257,7 @@ def part_facts(user: User, part: Part) -> Facts:
             }
             for use in uses
         ],
-        "cad_data": cad_facts(user, part),
+        "cad_data": cad,
         "offers_for_the_part": offers_of(user, [part])(part),
         "page": address(links.part(part.kpn)),
     }

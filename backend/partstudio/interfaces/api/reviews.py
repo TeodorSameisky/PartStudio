@@ -61,13 +61,19 @@ class ReviewRef(BaseModel):
     kind: str
     id: UUID
     name: str
+    state: State
     link: str  # to the review page
 
 
 def review_ref(subject: Reviewable) -> ReviewRef:
     kind = workflow_of(subject).kind
-    link = links.review(kind, subject.pk)
-    return ReviewRef(kind=kind, id=subject.pk, name=str(subject), link=link)
+    return ReviewRef(
+        kind=kind,
+        id=subject.pk,
+        name=str(subject),
+        state=State(subject.state),
+        link=links.review(kind, subject.pk),
+    )
 
 
 # --- Inbox -----------------------------------------------------------------
@@ -75,7 +81,6 @@ def review_ref(subject: Reviewable) -> ReviewRef:
 
 class ReviewItem(ReviewRef):
     about: str
-    state: State
     asked: bool  # this person was asked by name
     since: datetime
     move: Move | None
@@ -92,7 +97,6 @@ def _item(found: inbox.Item) -> ReviewItem:
     return ReviewItem(
         **dict(review_ref(subject)),
         about=found.workflow.about(subject),
-        state=State(subject.state),
         asked=found.asked,
         since=subject.submitted_at or subject.created_at,
         move=move(found.move),

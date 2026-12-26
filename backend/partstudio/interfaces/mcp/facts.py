@@ -25,7 +25,7 @@ from partstudio.interfaces.mcp.registry import Facts
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.models import Reviewable, State
-from partstudio.platform.reviews.workflow import workflow_of
+from partstudio.platform.reviews.workflow import followers, workflow_of
 
 NO_PRICES = "This connection may not see prices."
 
@@ -59,11 +59,25 @@ def check_version(expected: str, given: str) -> None:
 def prepared(what: str, subject: Reviewable, **facts: Any) -> Facts:
     """The answer of every tool that writes. Nobody must take it for something approved."""
     decided_with = workflow_of(subject).belongs_to(subject) or subject
-    waits = "In review: it waits for the approval of another person."
-    if decided_with.state == State.DRAFT:
+    if decided_with.state != State.DRAFT:
+        waits = "In review: it waits for the approval of another person."
+    elif problems := _not_ready(decided_with):
+        waits = f"Draft: the user cannot send it for approval yet. {problems}"
+    else:
         waits = "Draft: the user has to check it on this page and send it for approval."
     page = links.review(decided_with.AUDIT_TYPE, decided_with.pk)
     return {"done": what, "state": waits, "check_and_send": address(page), **facts}
+
+
+def _not_ready(subject: Reviewable) -> str:
+    """What has to be corrected first, in it and in everything that is sent with it."""
+    problems = []
+    for one in [subject, *followers(subject)]:
+        try:
+            workflow_of(one).check_ready(one)
+        except Invalid as error:
+            problems += error.rows or [error.message]
+    return " ".join(problems)
 
 
 # --- Parts and MPNs --------------------------------------------------------

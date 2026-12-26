@@ -158,7 +158,7 @@ function CostNotes({ cost }: { cost: PartsCost }) {
       {cost.without_rate.length > 0 && (
         <Status tone="wait">
           Prices in {listed(cost.without_rate)} are left out, because there is no exchange rate.{" "}
-          {may("price.manage") && <Link to="/admin/exchange-rates">Exchange rates</Link>}
+          {may("price.manage") && <Link to="/admin/currency">Exchange rates</Link>}
         </Status>
       )}
       <p>

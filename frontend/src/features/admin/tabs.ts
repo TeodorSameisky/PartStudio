@@ -8,7 +8,7 @@ export const tabs = [
   ["/admin/categories", "Categories", "category.manage"],
   ["/admin/organisations", "Organisations", "kpn.manage"],
   ["/admin/price-providers", "Price providers", "price.manage"],
-  ["/admin/exchange-rates", "Exchange rates", "price.manage"],
+  ["/admin/currency", "Currency", "price.manage"],
   ["/admin/kicad", "KiCad", "user.manage"],
   ["/admin/ai-clients", "AI clients", "user.manage"],
   ["/admin/jobs", "Jobs", "user.manage"],

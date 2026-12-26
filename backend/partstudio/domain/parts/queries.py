@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from django.db import models
-from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, Subquery, When
+from django.db.models import Case, Count, Exists, F, OuterRef, Q, QuerySet, Subquery, When
 
 from partstudio.core.errors import Invalid
 from partstudio.core.text import match_key
@@ -14,6 +14,7 @@ from partstudio.domain.manufacturers.queries import manufacturer_events
 from partstudio.domain.parts.avl import LISTED
 from partstudio.domain.parts.models import (
     Category,
+    MpnUse,
     Organisation,
     Parameter,
     ParameterKind,
@@ -28,6 +29,8 @@ from partstudio.platform.audit.models import AuditEvent
 from partstudio.platform.reviews.models import OPEN, State
 
 SUGGESTIONS = 10
+MOST_WORDS = 8
+SHORTEST_MPN = 3  # fewer letters and digits are part of nearly every MPN
 
 
 class PartStatus(models.TextChoices):
@@ -35,6 +38,29 @@ class PartStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     IN_REVIEW = "in_review", "In review"
     DO_NOT_USE = "do_not_use", "Do not use"
+    DISCARDED = "discarded", "Discarded"
+
+
+def _discarded(prefix: str = "") -> Q:
+    """The same as `Part.is_discarded`."""
+    return Q(**{f"{prefix}current": None, f"{prefix}shown__state": State.DISCARDED})
+
+
+def number_of_parts() -> Count:
+    """For a query about categories or organisations. It leaves out discarded parts."""
+    return Count("parts", filter=~_discarded("parts__"))
+
+
+def has_words(text: str, uses: Iterable[State] = LISTED) -> Q:
+    """Every word is part of the number, the description or an MPN of the part."""
+    wanted = Q()
+    for word in text.split()[:MOST_WORDS]:
+        found = Q(kpn__icontains=word) | Q(shown__description__icontains=word)
+        if len(key := match_key(word)) >= SHORTEST_MPN:
+            listed = MpnUse.objects.filter(state__in=uses, manufacturer_part__key__contains=key)
+            found |= Q(pk__in=listed.values("part"))
+        wanted &= found
+    return wanted
 
 
 def find_parts(
@@ -47,19 +73,26 @@ def find_parts(
     sort: str = "",
     usable: bool = False,
 ) -> QuerySet[Part]:
-    """Parts by number or description, and by parameter values within a category.
+    """Parts by the words of the query, and by parameter values within a category.
 
     `values` holds conditions such as 10k, 1k..10k or <=1 by the ID of the parameter. `sort` is
     kpn, description or the ID of a parameter, with a minus for the other direction. `usable`
     leaves out parts that are marked “do not use”.
+
+    Discarded parts only appear when they are asked for: by their status, or by the whole number,
+    because no other part can get it.
     """
     parts = Part.objects.select_related("category", "organisation", "shown", "replaced_by")
     if organisation:
         parts = parts.filter(organisation=organisation)
     if usable:
-        parts = parts.filter(do_not_use=False)
+        parts = parts.filter(do_not_use=False).exclude(_discarded())
     if query:
-        parts = parts.filter(Q(kpn__icontains=query) | Q(shown__description__icontains=query))
+        parts = parts.filter(has_words(query))
+    if status == PartStatus.DISCARDED:
+        parts = parts.filter(_discarded())
+    else:
+        parts = parts.exclude(_discarded() & ~Q(kpn__iexact=query))
     if status == PartStatus.APPROVED:
         parts = parts.filter(current__isnull=False)
     elif status == PartStatus.DO_NOT_USE:
@@ -126,12 +159,12 @@ def values_for(parts: Iterable[Part]) -> dict[UUID, dict[UUID, str]]:
 
 
 def suggest_mpns(part: Part, text: str) -> QuerySet[ManufacturerPart]:
-    """Approved MPNs not listed for the part. Every word must match MPN, maker or description."""
-    words = text.split()[:8]
+    """MPNs not listed for the part. Every word must match the MPN, maker or description."""
+    words = text.split()[:MOST_WORDS]
     if not any(match_key(word) for word in words):
         return ManufacturerPart.objects.none()
     listed = part.uses.filter(state__in=LISTED).values("manufacturer_part")
-    found = ManufacturerPart.objects.filter(state=State.APPROVED).exclude(pk__in=listed)
+    found = ManufacturerPart.objects.exclude(state=State.DISCARDED).exclude(pk__in=listed)
     for word in words:
         wanted = Q(description__icontains=word)
         if key := match_key(word):

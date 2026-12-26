@@ -64,6 +64,7 @@ class PartRow(BaseModel):
     organisation: NamedRef
     category: str  # its code
     approved: bool
+    discarded: bool  # before its first approval
     open_state: State | None  # there is a draft, or a revision in review
     do_not_use: bool
     replaced_by: str | None
@@ -83,6 +84,7 @@ def part_rows(parts: Sequence[Part]) -> list[PartRow]:
             organisation=organisation_ref(part.organisation),
             category=part.category.code,
             approved=part.current_id is not None,
+            discarded=part.is_discarded,
             open_state=State(states[part.pk]) if part.pk in states else None,
             do_not_use=part.do_not_use,
             replaced_by=part.replaced_by.kpn if part.replaced_by else None,
@@ -93,13 +95,13 @@ def part_rows(parts: Sequence[Part]) -> list[PartRow]:
 
 
 class PartQuery(PageQuery):
-    q: str = ""
+    q: str = ""  # words from the number, the description or an MPN
     organisation: UUID | None = None
     category: str = ""  # its code
     status: PartStatus | None = None
     value: list[str] = Field(default_factory=list)  # <parameter ID>:<condition>, such as 1k..10k
     sort: str = ""  # kpn, description or the ID of a parameter; a minus turns the order round
-    usable: bool = False  # without parts that are marked “do not use”
+    usable: bool = False  # without parts that are marked “do not use”, and without discarded ones
 
 
 def _conditions(texts: Sequence[str]) -> dict[UUID, str]:
@@ -167,8 +169,10 @@ class PartDetail(BaseModel):
     revision_id: UUID
     revision: int
     approved: bool
-    approved_at: datetime | None
-    approved_by: PersonRef | None
+    discarded: bool  # before its first approval
+    decided_at: datetime | None  # when it was approved or discarded, by whom, and why
+    decided_by: PersonRef | None
+    decision_note: str
     description: str
     notes: str
     values: list[PartValue]
@@ -223,8 +227,10 @@ def part_detail(user: User, kpn: str) -> PartDetail:
         revision_id=shown.pk,
         revision=shown.number,
         approved=part.current_id is not None,
-        approved_at=shown.decided_at if part.current_id else None,
-        approved_by=person_or_none(shown.decided_by) if part.current_id else None,
+        discarded=part.is_discarded,
+        decided_at=shown.decided_at,
+        decided_by=person_or_none(shown.decided_by),
+        decision_note=shown.decision_note,
         description=shown.description,
         notes=shown.notes,
         values=part_values(value_rows(shown)),
@@ -235,7 +241,7 @@ def part_detail(user: User, kpn: str) -> PartDetail:
         replaces=list(part.replaces.order_by("kpn").values_list("kpn", flat=True)),
         can_edit=user.may(Privilege.PART_DRAFT)
         and not (opened and opened.state == State.IN_REVIEW),
-        can_propose=user.may(Privilege.SOURCE_DRAFT),
+        can_propose=user.may(Privilege.SOURCE_DRAFT) and not part.is_discarded,
     )
 
 

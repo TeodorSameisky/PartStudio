@@ -3,6 +3,7 @@
  * a new value, the type check fails here and not in front of a person.
  */
 import type {
+  Currency,
   HealthTopic,
   ItemKind,
   Lifecycle,
@@ -20,6 +21,16 @@ import type {
 } from "@/api";
 import type { MpnState } from "@/features/mpns/queries";
 import type { Tone } from "@/ui/tone";
+
+/** Everybody who reads an offer knows the codes. */
+export const currencies: Record<Currency, string> = {
+  EUR: "EUR",
+  USD: "USD",
+  GBP: "GBP",
+  CHF: "CHF",
+  CNY: "CNY",
+  JPY: "JPY",
+};
 
 export const states: Record<State, string> = {
   draft: "Draft",
@@ -42,6 +53,7 @@ export const partStatuses: Record<PartStatus, string> = {
   draft: "Has a draft",
   in_review: "In review",
   do_not_use: "Do not use",
+  discarded: "Discarded",
 };
 
 export const mpnStatuses: Record<MpnStatus, string> = {
