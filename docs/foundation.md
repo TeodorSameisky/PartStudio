@@ -457,7 +457,7 @@ All checks happen in the rules of each module, so the app, KiCad and AI clients 
 | PostgreSQL | Coolify-managed database, separate from the application |
 | File storage | RustFS on Coolify, from `compose.storage.yaml` |
 
-- **Deployment:** Coolify builds the branch `main`, when somebody presses *Deploy* or with every push. Merge only after tests pass, because `main` goes live.
+- **Deployment:** what is pushed to `main` goes live by itself, but only after all tests passed. The CI then tells Coolify to deploy.
 - **Migrations:** run as one explicit step before the new version starts, never from each container.
 - **RustFS version:** pin 1.1.0 or later, not `latest`. Two high-severity access-control advisories affect 1.0.7 and earlier. The project publishes advisories often, so check them when updating.
 - **RustFS access:** ports 9000 and 9001 stay on the internal network, because PartStudio is the only client. `compose.storage.yaml` replaces the default login and makes a key limited to the one bucket.

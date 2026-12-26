@@ -115,3 +115,22 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked
       - run: uv run python -m tests.image
+
+  # Tells Coolify to deploy what passed all of the above. Without the two secrets it does nothing.
+  deploy:
+    needs: [backend, frontend, end-to-end, image]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Coolify always takes the newest commit. If there is a newer one, its own tests come first.
+      - if: env.COOLIFY_WEBHOOK
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$newest" != "$GITHUB_SHA" ]; then echo "A newer commit follows."; exit; fi
+          curl --fail --silent --show-error --request POST "$COOLIFY_WEBHOOK" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN"

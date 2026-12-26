@@ -29,8 +29,10 @@ COPY --from=packages /app/backend/.venv .venv
 COPY --from=app /app/frontend/dist /app/frontend/dist
 COPY backend/manage.py ./
 COPY backend/partstudio partstudio
-# Placeholder values: collecting the static files needs settings, but no services.
-RUN BASE_URL=https://build.invalid SECRET_KEY=only-to-build-the-image-never-used-to-run-it \
+# Placeholder values: collecting the static files needs settings, but no services. "env -i" keeps
+# out the real ones, which a platform such as Coolify may pass as build arguments.
+RUN env -i PATH="$PATH" \
+    BASE_URL=https://build.invalid SECRET_KEY=only-to-build-the-image-never-used-to-run-it \
     DATABASE_URL=postgres://build/build STORAGE_BACKEND=azure AZURE_CONNECTION_STRING=build \
     AZURE_CONTAINER=build python manage.py collectstatic --noinput \
     && python -m compileall -q partstudio

@@ -249,16 +249,23 @@ Nothing has to be scheduled in Coolify.
 
 ## 9. Updates
 
-With a public repository, nothing changes until somebody presses *Deploy*.
+GitHub tests every push to `main`. If everything passed, it can tell Coolify to deploy, so that a mistake which
+a test finds never goes live. Once PartStudio runs, set this up:
 
-1. Look whether the tests of the newest commit passed on GitHub.
-2. Check that the last backup of the database is fresh.
-3. Deploy. `migrate` changes the database, then the new version starts. During that time PartStudio cannot be
-   reached.
-4. Look at *Administration → Jobs*. It says whether the worker runs and how its jobs went.
+1. In Coolify, switch on the API under *Settings → Advanced → API access*. Under *Keys & Tokens → API Tokens*,
+   create a token with the permission *deploy* and no other.
+2. In the resource of PartStudio, copy the address under *Webhooks → Deploy Webhook*.
+3. On GitHub, open the settings of the repository, then *Secrets and variables → Actions*. Add the address as
+   `COOLIFY_WEBHOOK` and the token as `COOLIFY_TOKEN`.
 
-To deploy with every push instead, connect the repository through Coolify's GitHub App or a webhook, and choose
-*Deploy on push* under *Advanced → Deployment*. Then merge only what passed the tests.
+Without these secrets, or if GitHub cannot reach your Coolify, press *Deploy* there after the tests passed.
+
+For each update:
+
+1. Check that the last backup of the database is fresh.
+2. Push or merge to `main`. When Coolify deploys, `migrate` changes the database, then the new version starts.
+   During that time PartStudio cannot be reached.
+3. Look at *Administration → Jobs*. It says whether the worker runs and how its jobs went.
 
 ## 10. Backups
 
