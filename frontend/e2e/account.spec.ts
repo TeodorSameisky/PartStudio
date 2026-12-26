@@ -1,7 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { button, drawing, everybodyCanUse, expect, heading, row, test, unique } from "./test";
+import {
+  button,
+  drawing,
+  everybodyCanUse,
+  expect,
+  heading,
+  row,
+  test,
+  unique,
+  waitingProgram,
+} from "./test";
 
 test("a portrait is cut with the keyboard and removed again", async ({ as }) => {
   const dana = await as("dana");
@@ -37,7 +47,8 @@ test("a portrait is cut with the keyboard and removed again", async ({ as }) => 
  * the person to the page where they choose what it may do. Returns its key.
  */
 async function connect(page: Page, name: string, choose: () => Promise<void>): Promise<string> {
-  const target = "http://127.0.0.1:48123/callback";
+  const program = await waitingProgram("/callback", "Connected");
+  const target = program.address;
   const server = await (await page.request.get("/.well-known/oauth-authorization-server")).json();
   const registered = await page.request.post(server.registration_endpoint, {
     data: { client_name: name, redirect_uris: [target], token_endpoint_auth_method: "none" },
@@ -57,9 +68,9 @@ async function connect(page: Page, name: string, choose: () => Promise<void>): P
   await page.goto(`${server.authorization_endpoint}?${query}`);
   await expect(heading(page, `Connect ${name}?`)).toBeVisible();
   await choose();
-  await page.route(`${target}**`, (route) => route.fulfill({ body: "Connected" }));
   await button(page, "Connect").click();
   await expect(page.getByText("Connected")).toBeVisible();
+  program.stop();
   const back = new URL(page.url());
   expect(back.searchParams.get("state")).toBe("42");
   const answer = await page.request.post(server.token_endpoint, {

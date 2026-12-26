@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import {
@@ -146,6 +148,17 @@ export async function pasteDrawing(field: Locator, width: number, height: number
     },
     { name, mimeType, content: buffer.toString("base64") },
   );
+}
+
+/**
+ * A program on this computer, such as KiCad or Claude Code. It waits until the browser comes back
+ * from the page where a person agreed. Playwright cannot play it, because it leaves redirects alone.
+ */
+export async function waitingProgram(path: string, answer: string) {
+  const server = createServer((_request, response) => response.end(answer));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address() as AddressInfo;
+  return { address: `http://127.0.0.1:${port}${path}`, stop: () => server.close() };
 }
 
 export function csv(name: string, ...lines: string[]) {

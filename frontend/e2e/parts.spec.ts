@@ -235,16 +235,19 @@ test("nobody loses typed text by accident", async ({ as }) => {
 
 test("the search finds a part from every page", async ({ as }) => {
   const dana = await as("dana");
+  const search = async (text: string) => {
+    await dana.keyboard.press("ControlOrMeta+k");
+    await expect(dana.getByRole("combobox")).toBeFocused(); // nobody types within that moment
+    await dana.keyboard.type(text);
+  };
   await dana.goto("/products");
   await expect(heading(dana, "Products")).toBeVisible();
-  await dana.keyboard.press("ControlOrMeta+k");
-  await dana.keyboard.type("1102-008");
+  await search("1102-008");
   await expect(dana.getByRole("option", { name: /1102-008/ })).toBeVisible();
   await dana.keyboard.press("Enter");
   await expect(heading(dana, "1102-008")).toBeVisible();
 
-  await dana.keyboard.press("ControlOrMeta+k");
-  await dana.keyboard.type("gate driver");
+  await search("gate driver");
   // A name that fits completely comes first, whatever kind of thing it is.
   await expect(dana.getByRole("option").first()).toContainText("Drives two half bridges");
   await dana.getByRole("option", { name: "Show all results" }).click();
