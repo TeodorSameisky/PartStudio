@@ -1,5 +1,5 @@
 # The storage for the files of PartStudio: RustFS, with a bucket and a key that can use only this
-# bucket. In Coolify, paste it as a resource "Docker Compose Empty". Coolify makes up the values
+# bucket. In Coolify, paste it as a resource "Docker Compose". Coolify makes up the values
 # whose names begin with SERVICE_. See docs/deployment.md.
 
 services:

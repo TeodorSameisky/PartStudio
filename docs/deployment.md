@@ -4,6 +4,9 @@ This guide uses [Coolify](https://coolify.io) 4. In one project you make three r
 storage for the files, and PartStudio. Enter passwords and keys only in Coolify, never in this repository. How
 the running system works is described in [operations.md](architecture/operations.md).
 
+The names of pages and buttons are those of Coolify 4.7 and Authentik 2025.10. Coolify keeps what you
+entered only after you pressed *Save changes*.
+
 You already use the first version of PartStudio? Read
 [Moving from the first version](#moving-from-the-first-version) before you deploy anything.
 
@@ -18,22 +21,28 @@ You need:
 - **2 GB of free memory**: one for PartStudio, its database and the storage, and one more for the minutes in which
   Coolify builds a new version.
 
+**First give Coolify itself an `https` address**, because its pages show passwords that you have to copy.
+Enter it under *Settings → General → URL*. A name that your hoster gave the server is enough. Then close the
+ports 8000, 6001 and 6002 to the internet. Coolify needs them only as long as it has no address.
+
 ## 1. PostgreSQL
 
-1. Create a PostgreSQL 17 database resource and start it.
-2. Copy its **internal** address. Do not make it publicly available.
+1. Create the resource **PostgreSQL** and choose version 17, which PartStudio is tested with. Coolify
+   suggests a newer one.
+2. Start it and copy the *Postgres URL (internal)*. Leave the access *Private*.
 
 ## 2. The storage for the files
 
 [compose.storage.yaml](../compose.storage.yaml) runs RustFS. It makes the bucket `partstudio`, and a key that can
 use nothing but this bucket. Nobody can reach it from outside.
 
-1. Create a resource **Docker Compose Empty** and paste the content of this file.
+1. Create the resource **Docker Compose**, paste the content of this file and press *Create Service*.
 2. In the section *Network*, set *Predefined network* to *Connect to the predefined Coolify network*. Without it,
    PartStudio cannot reach the storage.
-3. Deploy. In the end the log of `setup` says *Made the bucket and the key.*
+3. Deploy. In the end the log of `setup`, under *Runtime Logs*, says *Made the bucket and the key.*
 4. Coolify made up all passwords. Under *Environment Variables* you find the two that PartStudio needs:
-   `SERVICE_USER_PARTSTUDIO` and `SERVICE_PASSWORD_PARTSTUDIO`.
+   `SERVICE_USER_PARTSTUDIO` and `SERVICE_PASSWORD_PARTSTUDIO`. Do not take the two with `RUSTFS`. They
+   can do everything in the storage.
 5. Note the name of the container `files`. Coolify adds the ID of the resource to it, such as
    `files-vk8s4o0…`. The ID is also in the address of the page, after `service/`.
 
@@ -46,11 +55,16 @@ leave out the variables that begin with `S3_`.
 
 **Authentik:**
 
-1. Create an **OAuth2/OpenID** provider: confidential client, with a signing key selected.
-2. Set the redirect address, matched strictly:
+1. Under *Applications → Applications*, press *Create with Provider*. In newer versions it is
+   *New Application → with New Provider*. The address of the issuer contains the slug of the application, so
+   do not change the slug later.
+2. Choose *OAuth2/OpenID Provider*, the authorization flow with *implicit consent*, and the client type
+   *Confidential*. A signing key is not needed.
+3. Set the redirect address, matched strictly:
    `https://YOUR-ADDRESS/accounts/oidc/authentik/login/callback/`
-3. Create an application for it and limit it to the people who may use PartStudio.
-4. Copy the *OpenID Configuration Issuer*, client ID and client secret.
+4. Copy the client ID and the client secret. The *OpenID Configuration Issuer* is on the page of the
+   finished provider.
+5. Limit the application to the people who may use PartStudio.
 
 Authentik normally sends group names in the `profile` scope. PartStudio uses them under
 *Administration → Groups*.
@@ -62,15 +76,17 @@ Authentik normally sends group names in the `profile` scope. PartStudio uses the
 
 ## 4. PartStudio
 
-1. Create a resource **Public Repository** with the address of this repository on GitHub, and check it. The
-   branch is `main`.
+1. Create the resource **Public Git Repository** with the address of this repository on GitHub, and press
+   *Check Repository*. The branch is `main`.
 2. If Coolify offers to import `.env.example`, **do not do it**. Its values are for work on your own computer.
-3. Choose the build pack **Docker Compose** with the file `/compose.yaml`.
-4. Give the service `web` your address with port 8000, for example `https://parts.example.com:8000`. The
-   port tells Coolify where to send traffic; visitors do not see it.
+3. Choose the build pack **Docker Compose** with the file `/compose.yaml`, and press *Continue*.
+4. Under *Domains → Add Domain*, choose the service **`web`**. Coolify suggests `migrate`, which is wrong.
+   Enter your address, for example `https://parts.example.com`, and the port 8000. The port tells Coolify
+   where to send traffic; visitors do not see it. If Coolify adds the same address with `www.`, delete that
+   one.
 5. Under *Advanced → Docker compose*, set *Predefined network* to *Connect to the predefined Coolify network*,
    so PartStudio can reach the other two resources.
-6. Under *Environment Variables*, open the *Developer view*, replace everything there with these lines, and fill
+6. Under *Environment Variables*, open *Developer View*, replace everything there with these lines, and fill
    them in. Coolify adds the optional variables again by itself.
 
    ```sh
@@ -96,13 +112,16 @@ Authentik normally sends group names in the `profile` scope. PartStudio uses the
    |---|---|
    | `BASE_URL` | The address people open, without the port |
    | `SECRET_KEY` | A long random value, at least 32 characters, such as the output of `openssl rand -hex 32` |
-   | `DATABASE_URL` | The internal address of PostgreSQL |
+   | `DATABASE_URL` | The *Postgres URL (internal)* from step 1 |
    | `S3_ENDPOINT_URL` | The name of the container `files` from step 2, with port 9000 |
    | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SERVICE_USER_PARTSTUDIO` and `SERVICE_PASSWORD_PARTSTUDIO` of the storage |
    | `OIDC_…` | From the sign-in provider. Leave them empty if you have none yet. |
 
 7. Deploy. The service `migrate` prepares the database, then `web` and `worker` start. If it fails, they
    do not start, and its log says why.
+
+If the newest lines are missing under *Runtime Logs*, set *Lines* to 30. Coolify cuts off the end of a long
+log.
 
 All other settings are optional and explained in [.env.example](../.env.example). Two that you may want:
 
@@ -116,21 +135,28 @@ of the server.
 
 ## 5. First use
 
-Open a terminal in the `web` container:
+Under *Terminal*, choose the container `web-…`:
 
 ```sh
 python manage.py check_storage
-python manage.py createsuperuser
+python manage.py check_worker
+python manage.py createsuperuser --username emergency --email ""
 ```
 
-The superuser is the emergency administrator, for the day when the sign-in provider does not work. Keep
-its password in a password manager. Then:
+The last command makes the emergency administrator, for the day when the sign-in provider does not work.
+It asks for a password of at least 14 characters, and shows nothing while you type or paste it. Keep the
+password in a password manager. If the terminal does not react any more, load the page again. Then:
 
-1. Sign in once with your own account.
-2. Sign in as the emergency administrator and give your account the role *Administrator*.
+1. Sign in once with your own account. Authentik takes the account that is already signed in there, often
+   its built-in administrator. The name of the account appears in approvals and in the audit log, so it
+   should be your own. Change it in Authentik, or sign out there and take another account.
+2. Sign in as the emergency administrator and give your account the role *Administrator* under
+   *Administration → People*. People appear there after their first sign-in.
 3. If you have a YubiKey or another security key (FIDO2, or the older U2F), protect the emergency
    administrator with it now, as described below.
-4. Use your own account from then on. Give roles to the others, one by one or by group.
+4. Use your own account from then on. Give roles to the others, one by one or by group. *Administrator* is
+   only for managing: who prepares parts also needs *Engineer* or *Librarian*, and who approves them
+   *Approver*.
 5. Under *Administration → Organisations*, rename the first organisation and check how it numbers its
    parts. Add more if parts of your company have numbers of their own. While there is only one, nobody
    sees it on the other pages.
@@ -254,11 +280,12 @@ a test finds never goes live. Once PartStudio runs, set this up:
 
 1. In Coolify, switch on the API under *Settings → Advanced → API access*. Under *Keys & Tokens → API Tokens*,
    create a token with the permission *deploy* and no other.
-2. In the resource of PartStudio, copy the address under *Webhooks → Deploy Webhook*.
+2. In the resource of PartStudio, copy the address under *Webhooks → Deploy webhook*.
 3. On GitHub, open the settings of the repository, then *Secrets and variables → Actions*. Add the address as
    `COOLIFY_WEBHOOK` and the token as `COOLIFY_TOKEN`.
 
-Without these secrets, or if GitHub cannot reach your Coolify, press *Deploy* there after the tests passed.
+Without these secrets, or if GitHub cannot reach your Coolify, press *Redeploy* there after the tests
+passed.
 
 For each update:
 

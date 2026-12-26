@@ -510,9 +510,7 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 
 | Question | Needed before |
 |---|---|
-| Which address will PartStudio use for the next years? The links in schematics contain it. | The first part is placed in KiCad |
 | Which organisations are there, and what do their numbers look like? | Their parts are entered |
-| Is Authentik already running, and at which address? | Milestone 1 |
 | Who creates the access keys for DigiKey, Mouser, Farnell and Octopart? | Prices are used in BOM costs |
 | Which SiliconExpert data does the contract cover, and may it be stored? | SiliconExpert is connected |
 | Which external location receives the backups? | Real data is entered |
@@ -531,5 +529,5 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 - MCP sign-in and all tools are tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected to the proof of concept on 2026-12-22 and answered questions with the tools. The tools that prepare drafts were tried on 2026-12-26 with the official client, from the sign-in to the approval by a second person. **Open:** an AI model that uses them on its own.
 - KiCad: the sources, and what was tried with KiCad 11, are in [kicad.md](architecture/kicad.md#what-was-tried). Also [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
 - Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from those about KiCad, these sources were read as search summaries.
-- Not tested yet with the rebuilt version: a real Coolify deployment, sign-in with a real Authentik or Entra ID, and restoring a backup.
+- Tried on a real server on 2026-12-26: the deployment with Coolify 4.7, the storage, and the sign-in with Authentik 2025.10. **Open:** the sign-in with Entra ID, and restoring a backup.
 - Not tested yet with KiCad: a real repository on GitHub, a slow network, and other systems than Windows.
