@@ -44,6 +44,7 @@ class Problem(BaseModel):
     rows: list[str]  # what is wrong in an uploaded file
     doubts: list[str]  # what the person has to confirm
     similar: list[NamedRef]  # known items that may be meant instead
+    choices: list[str]  # names in an uploaded file, one of which has to be chosen
 
 
 STATUS: dict[type[DomainError], int] = {
@@ -64,6 +65,7 @@ def answer(
     rows: Iterable[str] = (),
     doubts: Iterable[str] = (),
     similar: Iterable[NamedRef] = (),
+    choices: Iterable[str] = (),
 ) -> HttpResponse:
     problem = Problem(
         title=HTTPStatus(status).phrase,
@@ -75,6 +77,7 @@ def answer(
         rows=list(rows),
         doubts=list(doubts),
         similar=list(similar),
+        choices=list(choices),
     )
     return HttpResponse(
         problem.model_dump_json(), status=status, content_type="application/problem+json"
@@ -96,6 +99,7 @@ def _of_rule(request: HttpRequest, error: DomainError) -> HttpResponse:
             NamedRef(id=UUID(maker["id"]), name=maker["name"])
             for maker in (unsure.details.get("manufacturers", []) if unsure else [])
         ],
+        choices=unsure.details.get("symbols", ()) if unsure else (),
     )
 
 

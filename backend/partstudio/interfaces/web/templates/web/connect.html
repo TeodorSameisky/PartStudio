@@ -5,12 +5,12 @@
 <h1>The client cannot be connected</h1>
 <p class="error" role="alert">{{ error.description|default:error.error }}</p>
 <p>Start again in your AI client.</p>
-{% elif not choices %}
+{% elif not reading %}
 <h1>Connect {{ client.name }}</h1>
 <p>You have no privileges that an AI client could use. Ask an administrator.</p>
 {% else %}
 <h1>Connect {{ client.name }}?</h1>
-<p>It can then read PartStudio in your name. It can never change or approve anything.</p>
+<p>It then works in PartStudio in your name, but only with what you choose here. It can never approve or release anything.</p>
 <dl>
   <dt>Published by</dt><dd>{% if client.publisher %}{{ client.publisher }}{% else %}<span class="unverified">Not verified</span>{% endif %}</dd>
   <dt>Connects to</dt><dd>{{ client.target|default:"An app on this computer" }}</dd>
@@ -18,12 +18,21 @@
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
-  <fieldset class="field"><legend>It may</legend>
-  {% for privilege in choices %}
-    <label class="check"><input type="checkbox" name="privileges" value="{{ privilege.value }}"{% if privilege.value in chosen %} checked{% endif %}> {{ privilege.label }}</label>
+  <fieldset class="field" aria-describedby="about-reading"><legend>It may read</legend>
+  {% for choice in reading %}
+    <label class="check"><input type="checkbox" name="privileges" value="{{ choice.privilege.value }}"{% if choice.privilege.value in chosen %} checked{% endif %}> {{ choice.name }}</label>
   {% endfor %}
+  <p class="muted" id="about-reading">Everything it reads is sent to the company behind the client.</p>
   </fieldset>
-  <p class="muted">Everything the client reads is sent to the company behind it. Only continue if you started this yourself.</p>
+  {% if preparing %}
+  <fieldset class="field" aria-describedby="about-preparing"><legend>It may prepare</legend>
+  {% for choice in preparing %}
+    <label class="check"><input type="checkbox" name="privileges" value="{{ choice.privilege.value }}"{% if choice.privilege.value in chosen %} checked{% endif %}> {{ choice.name }}</label>
+  {% endfor %}
+  <p class="muted" id="about-preparing">These are drafts and proposals. None of it counts until a person approves it.</p>
+  </fieldset>
+  {% endif %}
+  <p>Only continue if you started this yourself.</p>
   <div class="actions"><button name="allow" value="True">Connect</button><button class="quiet">Cancel</button></div>
 </form>
 {% endif %}

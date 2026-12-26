@@ -68,11 +68,14 @@ function UsedBy({ role }: { role: RoleDetail }) {
 type RoleValues = Pick<RoleDetail, "name" | "description" | "privileges">;
 
 function RoleFields({ form }: { form: FormState<RoleValues> }) {
+  const { data: privileges } = useSuspenseQuery(privilegesQuery);
+  const areas = Map.groupBy(privileges, (one) => one.area);
+  const groups = [...areas].map(([title, choices]) => ({ title, choices }));
   return (
     <>
       <TextField {...form.field("name")} label="Name" />
       <TextField {...form.field("description")} label="Description" optional />
-      <PrivilegeFields {...form.field("privileges")} />
+      <PrivilegeFields {...form.field("privileges")} groups={groups} />
       <FormError form={form} />
       <Actions>
         <Button type="submit" look="main" busy={form.busy}>

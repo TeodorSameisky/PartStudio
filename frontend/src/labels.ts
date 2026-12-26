@@ -4,6 +4,7 @@
  */
 import type {
   HealthTopic,
+  ItemKind,
   Lifecycle,
   LineProblem,
   MpnStatus,
@@ -174,4 +175,11 @@ export const reviewKinds: Record<string, string> = {
   part_revision: "Part",
   mpn_use: "MPN of a part",
   pcb_revision: "PCB",
+  cad_revision: "CAD data",
+};
+
+/** What the library has. */
+export const itemKinds: Record<ItemKind, string> = {
+  symbol: "Symbol",
+  footprint: "Footprint",
 };

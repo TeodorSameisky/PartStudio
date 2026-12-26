@@ -43,8 +43,8 @@ Authentik normally sends group names in the `profile` scope. PartStudio uses the
 
 ## 4. PartStudio
 
-**Choose an address that can stay for many years.** The links of parts contain it, and they will be
-stored in EDA symbols and schematics.
+**Choose an address that can stay for many years.** The links of parts contain it, and KiCad stores them
+in schematics.
 
 1. Create a resource from this GitHub repository through Coolify's GitHub App, branch `main`.
 2. Choose the build pack **Docker Compose** with the file `/compose.yaml`.
@@ -109,24 +109,81 @@ python manage.py remove_security_keys <username>
 
 Keys only work at the host name in `BASE_URL`, so add them when the address is final.
 
-## 6. AI clients
+## 6. KiCad
+
+It has to be KiCad 11 or newer. Nothing has to be switched on in PartStudio:
+
+1. Give everyone who uses KiCad a role with the privilege *Use the library in an EDA tool*. Engineers,
+   librarians and approvers have it from the start.
+2. Each of them opens their account, then *KiCad*, and follows the steps there: once for every computer, and
+   once for the panel beside the schematic. [kicad-setup.md](kicad-setup.md) shows every step with a picture.
+3. Look at *Administration → KiCad*. It shows whether the package was built, and who uses it.
+
+Every computer must be able to open PartStudio, and for the panel KiCad insists on `https`. The addresses
+for the package manager contain a key that belongs to one computer, and **the log of your proxy contains
+these addresses too**. Keep that log short, or leave the path `/kicad/` out of it. What such a key can do is
+described in [security.md](architecture/security.md#kicad).
+
+Three settings that you may want:
+
+- `KICAD_SIGN_IN_DAYS`: KiCad gets no more data if its user has not signed in to PartStudio for 30 days. The
+  reason is the same as for the AI clients below.
+- `KLC_EXCEPT`: rules of the KiCad Library Convention that nobody has to follow in your company, such as
+  `S3.3 F5.4`.
+- `KICAD_VERSION`: the oldest version that somebody still uses, 11 at the start. Files of a newer KiCad are
+  refused until you raise it, because the others could not open them.
+
+### A copy in a Git repository
+
+KiCad does not need it. It gives you a readable history and a second copy of the approved symbols and
+footprints. On GitHub:
+
+1. Create a private repository only for this. Nobody else should write there: PartStudio puts its files back
+   with its next copy.
+2. Create a [fine-grained
+   token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+   for *Only select repositories* with this one repository, and the permission *Contents: Read and write*.
+   It needs no other. If the repository belongs to an organisation, one of its owners may have to approve
+   the token.
+3. Set `KICAD_GIT_URL` to the address of the repository, such as `https://github.com/company/library.git`, and
+   `KICAD_GIT_TOKEN` to the token. The branch is `main`, unless you set `KICAD_GIT_BRANCH`.
+4. Restart PartStudio and run the job *Copy the library to the Git repository* under *Administration → KiCad*.
+
+**The token can expire.** GitHub limits it to 366 days for organisations, unless they decide otherwise. Then
+the job fails and says so, and everything else goes on. The next copy after you replaced the token brings
+all that was missed.
+
+If a rule protects the branch, the owner of the token must be allowed to push to it without a pull request.
+
+## 7. AI clients
 
 Set `MCP_ENABLED` to `true` to let people connect AI clients through MCP. Everything a client reads is
 sent to the company behind it, so agree on that first.
 
-1. Under *Administration → AI clients*, choose what clients may see at most. Prices are off at the start.
+1. Under *Administration → AI clients*, choose what clients may do at most. At the start they can only read
+   parts and products. Costs, and everything under *Prepare*, are off.
 2. Each person opens their account, then *AI clients*, and adds the address shown there to their client.
+   PartStudio then asks them what this client may do.
+
+With *Prepare*, a client can make drafts of parts, MPNs, CAD data and PCB revisions. Its person checks them and
+sends them for approval. A client can never approve or release anything. The audit log shows what clients did:
+choose *Anybody via an AI client* there.
+
+After an update, clients may still know the old tools. Connect again in the client if a new one is missing. To
+give a client more than before, use *Account → AI clients*.
 
 A connection pauses when its person has not signed in to PartStudio for 7 days. PartStudio only learns
 at a sign-in that someone was disabled in Authentik or Entra ID, so this is the longest time their AI
 client can go on reading. `MCP_SIGN_IN_DAYS` changes the number of days. To stop a client at once,
 disable the person in PartStudio or disconnect the client.
 
-A client on somebody's computer, such as Claude Code, must be able to open PartStudio from there.
+A client on somebody's computer, such as Claude Code, must be able to open PartStudio from there. The Claude
+app opens the page for the sign-in only over `https`, so it refuses a PartStudio without it, for example one
+that runs on your own computer to develop it.
 Clients that run in the cloud, such as connectors on claude.ai, need an address that is reachable from
 the internet. PartStudio itself needs outgoing `https` to read the public description of a client.
 
-## 7. Prices and exchange rates
+## 8. Prices and exchange rates
 
 Each distributor needs its own access key. Create it with a company account, set it in Coolify and
 restart PartStudio:
@@ -148,7 +205,7 @@ The worker loads exchange rates of the European Central Bank from `api.frankfurt
 `EXCHANGE_RATES_URL` can name your own copy of that service, or be `off`. It also deletes expired prices.
 Nothing has to be scheduled in Coolify.
 
-## 8. Updates
+## 9. Updates
 
 Coolify deploys whenever `main` is pushed. So merge only what passed the tests.
 
@@ -156,13 +213,14 @@ Coolify deploys whenever `main` is pushed. So merge only what passed the tests.
 2. Merge. `migrate` changes the database, then the new version starts.
 3. Look at *Administration → Jobs*. It says whether the worker runs and how its jobs went.
 
-## 9. Backups
+## 10. Backups
 
 If all services share one server, both backups must leave it.
 
 - **Database:** in the PostgreSQL resource, schedule a daily backup to an external S3 provider.
 - **Files:** copy the `partstudio` bucket daily to an external location, for example with `rclone copy`.
-  Files are never changed, so a copy that only adds is safe. Do not use a mode that deletes.
+  Files are never changed, so a copy that only adds is safe. Do not use a mode that deletes. The folder
+  `packages/` can be left out, because the worker builds the packages for KiCad again.
 
 Run the file copy **after** the database backup. A newer copy of the files is harmless, an older one can
 miss files that the database expects.
@@ -174,10 +232,11 @@ miss files that the database expects.
    `pg_restore --no-owner --exit-on-error -d DATABASE_URL backup.dump`
 3. Run `python manage.py migrate`, in case the application is newer than the backup.
 4. Run `python manage.py verify_files`. It must report 0 missing and 0 damaged.
+5. Run the job *Build the package for KiCad* under *Administration → Jobs*.
 
 Practise this before you enter real data, and again now and then.
 
-## 10. Checks
+## 11. Checks
 
 | Address or command | Meaning |
 |---|---|
@@ -226,8 +285,8 @@ What is different afterwards:
   give it back under *Administration → Roles*.
 - All parts belong to one organisation, called *Main*. Rename it under *Administration → Organisations*,
   and add the others there.
-- Privileges for CAD data, parity and export are gone, because nothing used them yet. They come back with
-  the connection of the EDA tools.
+- The privileges for CAD data did nothing in the first version. Now they do, so check which roles have them.
+  Those for parity and export are gone.
 - PCB revisions, MPNs and part revisions that were *withdrawn* or *removed* are now called *discarded*.
 
 **Going back:** set `DATABASE_URL` to the old database again and deploy commit `3091d33`. What was entered

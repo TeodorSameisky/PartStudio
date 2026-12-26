@@ -3,7 +3,8 @@
     uv run python -m tests.image        (CONTAINER_TOOL=podman if there is no Docker)
 
 Shows what the other tests cannot: that the image is complete, that all its services start, and
-that files, the worker, security keys and the rules for https work when DEBUG is off.
+that files, the worker, the library for KiCad, security keys and the rules for https work when
+DEBUG is off.
 """
 
 import json
@@ -36,6 +37,15 @@ keys = {"aws_access_key_id": options["access_key"], "aws_secret_access_key": opt
 client = boto3.client("s3", endpoint_url=options["endpoint_url"], region_name="us-east-1", **keys)
 client.create_bucket(Bucket=options["bucket_name"])
 """
+NEW_REPOSITORY = """
+import subprocess
+from django.conf import settings
+from partstudio.domain.cad.git_copy import copy_to_git
+subprocess.run(["git", "init", "--bare", "--quiet", "/tmp/library.git"], check=True)
+settings.KICAD_GIT_URL = "file:///tmp/library.git"
+print(len(copy_to_git().changes), "files in the repository")
+assert copy_to_git() is None
+"""
 
 
 def main() -> None:
@@ -49,6 +59,7 @@ def main() -> None:
         check_https(server)
         check_app(server)
         check_worker(server)
+        check_kicad(server)
         check_security_key(server)
         print("The image works.")
     except Exception:
@@ -103,27 +114,44 @@ def check_https(server: Server) -> None:
 
 
 def check_app(server: Server) -> None:
-    files = re.findall(r'"(/static/app/[^"]+)"', server.get("/").text)
-    assert any(file.endswith(".js") for file in files)
-    assert any(file.endswith(".css") for file in files)
-    for file in files:
-        answer = server.get(file)
-        assert answer.headers["Cache-Control"] == "max-age=315360000, public, immutable", file
-        assert answer.headers["Content-Encoding"] == "gzip" or file.endswith(".svg"), file
+    for page in ("/", "/kicad/panel", "/kicad/panel/parts"):
+        files = re.findall(r'"(/static/app/[^"]+)"', server.get(page).text)
+        assert any(file.endswith(".js") for file in files), page
+        assert any(file.endswith(".css") for file in files), page
+        for file in files:
+            answer = server.get(file)
+            assert answer.headers["Cache-Control"] == "max-age=315360000, public, immutable", file
+            assert answer.headers["Content-Encoding"] == "gzip" or file.endswith(".svg"), file
     assert server.get("/api/v1/session").json()["person"]["name"] == "admin"
 
 
 def check_worker(server: Server) -> None:
     headers = {"X-CSRFToken": server.cookies["csrftoken"]}
     assert server.post("/api/v1/jobs/files.check/run", headers=headers).json()["requested"]
-    for _ in range(30):
+    result_of(server, "files.check")
+
+
+def result_of(server: Server, name: str) -> str:
+    """What the worker says about a job. It has a minute for it."""
+    for _ in range(60):
         found = server.get("/api/v1/jobs").json()
-        [job] = [job for job in found["jobs"] if job["name"] == "files.check"]
+        [job] = [job for job in found["jobs"] if job["name"] == name]
         if job["last"]:
             assert found["worker_running"] and not job["last"]["failed"], job
-            return
+            return job["last"]["message"]
         time.sleep(1)
-    raise AssertionError("The worker did not do its job.")
+    raise AssertionError(f"The worker did not do {name}.")
+
+
+def check_kicad(server: Server) -> None:
+    """The example has symbols and footprints with 3D models, so there is work for each part."""
+    views = result_of(server, "cad.views")
+    assert re.fullmatch("[1-9][0-9]* views made", views), views
+    assert "symbols" in result_of(server, "cad.package")
+    provider = server.get("/.well-known/kicad-remote-provider").json()
+    assert provider["panel_url"] == f"{ADDRESS}/kicad/panel"
+    assert "allow_insecure_localhost" not in provider
+    manage("shell", "--command", NEW_REPOSITORY)
 
 
 def check_security_key(server: Server) -> None:

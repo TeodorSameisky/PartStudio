@@ -11,6 +11,8 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.csrf import ensure_csrf_cookie
 
+from partstudio.interfaces import panel_cookie
+
 logger = logging.getLogger(__name__)
 
 
@@ -38,18 +40,36 @@ def security_key(request: HttpRequest) -> HttpResponse:
     return response
 
 
-@lru_cache(maxsize=1)
-def _built_page() -> bytes:
-    return (settings.FRONTEND_DIR / "index.html").read_bytes()
+@lru_cache
+def _built(name: str) -> bytes:
+    return (settings.FRONTEND_DIR / name).read_bytes()
 
 
-@ensure_csrf_cookie
-def app(request: HttpRequest) -> HttpResponse:
-    """The page that loads the app. It is the same for every address, the app does the rest."""
+def _built_page(request: HttpRequest, name: str) -> HttpResponse:
     try:
-        response = HttpResponse(_built_page())
+        response = HttpResponse(_built(name))
     except FileNotFoundError:
         response = render(request, "web/not_built.html", status=503)
     # The names of its scripts change with every version, so browsers must ask again.
     response["Cache-Control"] = "no-cache"
     return response
+
+
+@ensure_csrf_cookie
+def app(request: HttpRequest) -> HttpResponse:
+    """The page that loads the app. It is the same for every address, the app does the rest."""
+    return _built_page(request, "index.html")
+
+
+@login_not_required
+def kicad_panel_parts(request: HttpRequest) -> HttpResponse:
+    """The page for KiCad's panel “Remote Symbols”. It says itself if somebody has to sign in."""
+    return _built_page(request, "panel.html")
+
+
+@login_not_required
+def kicad_panel(request: HttpRequest) -> HttpResponse:
+    """The same page where KiCad opens it without a sign-in, or after somebody signed out there."""
+    answer = kicad_panel_parts(request)
+    panel_cookie.remove(answer)
+    return answer

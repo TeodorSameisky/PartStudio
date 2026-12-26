@@ -21,10 +21,11 @@ from partstudio.platform.reviews.models import (
 from partstudio.platform.reviews.steps import may_ask, why_not_approve
 from partstudio.platform.reviews.workflow import (
     Workflow,
+    blocked_by_followers,
     is_own_work,
+    own_work,
     reference,
     rows_about,
-    without_own_work,
     workflow_of,
     workflows,
 )
@@ -69,8 +70,10 @@ def _decidable(user: User, flow: Workflow[Any]) -> QuerySet[Any]:
     if not (user.may(flow.view) and user.may(flow.decide)):
         return records.none()
     waiting = flow.on_their_own(records.filter(state=State.IN_REVIEW))
-    found = flow.decidable_by(user, without_own_work(user, flow, waiting))
-    return found.exclude(Exists(_due_requests(flow.kind).filter(user=user)))
+    for reason in (own_work, blocked_by_followers):
+        waiting = waiting.exclude(reason(user, flow))
+    asked = Exists(_due_requests(flow.kind).filter(user=user))
+    return waiting.exclude(flow.blocked(user)).exclude(asked)
 
 
 def _own(user: User, flow: Workflow[Any]) -> QuerySet[Any]:
@@ -138,7 +141,12 @@ def options(user: User, subject: Reviewable) -> Options:
     flow = workflow_of(subject)
     draft, waiting = subject.state == State.DRAFT, subject.state == State.IN_REVIEW
     if other := flow.belongs_to(subject):
-        return Options(take_back=waiting and user.may(flow.edit), decided_with=other)
+        follows, may_edit = bool(flow.goes_with), user.may(flow.edit)
+        return Options(
+            take_back=waiting and may_edit and not follows,
+            discard=draft and may_edit and follows,
+            decided_with=other,
+        )
     reason = why_not_approve(user, subject) if waiting else ""
     return Options(
         send=draft and user.may(flow.send),

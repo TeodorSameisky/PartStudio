@@ -12,8 +12,8 @@ flowchart TB
     proxy["Reverse proxy<br>https"] --> web
     subgraph image["The same image"]
         migrate["migrate<br>prepares the database, then ends"]
-        web["web<br>Gunicorn: 2 processes with 4 threads each"]
-        worker["worker<br>scheduled jobs"]
+        web["web<br>Gunicorn: 2 processes with 8 threads each"]
+        worker["worker<br>jobs"]
     end
     migrate -.->|"only then"| web
     migrate -.->|"only then"| worker
@@ -21,14 +21,16 @@ flowchart TB
     worker --> db
     web --> storage[("Object storage<br>S3 or Azure Blob")]
     worker --> storage
+    worker -->|"optional"| git[("Git repository")]
 ```
 
 | Service | If it is not running |
 |---|---|
 | `web` | Nobody can use PartStudio. |
-| `worker` | People notice nothing at first. Exchange rates and the kept prices get old, and files are no longer checked. Administration → Jobs says that the worker is not running. |
+| `worker` | Approved symbols and footprints do not reach KiCad, and new footprints have no 3D view. Exchange rates and the kept prices get old, and files are no longer checked. Everything is made up for as soon as it runs again. Administration → Jobs says that the worker is not running. |
 | PostgreSQL | `/readyz` fails, and every page shows an error. |
-| Object storage | Everything works except sending and receiving files. |
+| Object storage | Everything works except sending and receiving files, the drawings of symbols and footprints, and the package for KiCad. |
+| Git repository | The copy gets old. Administration → Jobs shows the error, and the next run tries again. |
 | Identity provider | Whoever is signed in can go on working for up to 12 hours. Nobody new can sign in, except the emergency administrator. |
 
 The containers keep nothing. Everything lies in PostgreSQL and in the object storage, so containers can
@@ -75,6 +77,7 @@ that this works for one version.
 | Can it work? | `/readyz`: the database answers, and no migration is missing |
 | Does the worker live? | `manage.py check_worker`: it gave a sign of life within the last minute |
 | Did the jobs work? | Administration → Jobs: the last run of each, with its result |
+| Does KiCad get everything? | Administration → KiCad: when the package and the Git copy were made, and who uses KiCad |
 | Does the storage work? | `manage.py check_storage`: writes a file, reads it and deletes it |
 | Are all files there and unchanged? | `manage.py verify_files`, with `--fast` only whether they exist |
 
@@ -114,7 +117,9 @@ database and never deleted.
 
 ## What must be saved
 
-Two things: the PostgreSQL database and the bucket with the files. Everything else can be made again.
+Two things: the PostgreSQL database and the bucket with the files. Everything else can be made again. In the
+bucket only the objects under `blobs/` are needed. The packages for KiCad under `packages/` are built again
+by the worker.
 
 - The database knows which files it needs. So copy the files **after** the database. Files are only
   ever added, so a newer copy of them is harmless.
@@ -128,7 +133,8 @@ lines. The first limits are easy to move:
 
 | What grows | What helps |
 |---|---|
-| People at the same time | More processes for Gunicorn, or a second `web` container |
+| People at the same time | One `web` answers 16 requests at a time. A download counts as long as it takes, so many people with a slow connection who install a new package for KiCad can fill that. Then more threads for Gunicorn help, or a second `web` container. |
 | Parts | Lists are read page by page and have indexes. A test makes sure that a longer list does not need more queries. |
-| Files | The object storage. PartStudio itself never holds a whole file in memory. |
-| Work that takes long | The worker, or several of them |
+| Files | The object storage. PartStudio itself never holds a whole file in memory, except the CAD files of an upload (100 MB at most). |
+| Footprints with 3D models | About 60 MB in the package for 1,000 of them. Each computer loads it once per update. A Git repository on GitHub should stay below 1 GB, and a single file there below 100 MB. |
+| Work that takes long | The worker, or several of them. A 3D view can take seconds and much memory, so it is made there. |

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { goToSignIn } from "@/app/session";
 import { answer } from "@/test/show";
-import { ApiError, api, asForm, read } from "./client";
+import { ApiError, api, asForm, read, whenSignedOut } from "./client";
 
 const session = () => read(api.GET("/api/v1/session"));
 
@@ -69,9 +70,11 @@ test("a lost connection is explained", async () => {
 test("whoever is signed out comes back to the same page after signing in", async () => {
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, pathname: "/parts", search: "?q=10k", assign });
+  whenSignedOut(goToSignIn);
   answer({ status: 401, body: { title: "Please sign in.", code: "signed_out" } });
   await failure(session());
   expect(assign).toHaveBeenCalledWith("/accounts/login/?next=%2Fparts%3Fq%3D10k");
+  whenSignedOut(() => {});
 });
 
 test("a list of files repeats its field", () => {

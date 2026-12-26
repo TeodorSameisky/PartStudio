@@ -1,8 +1,6 @@
 """What holds for every operation of the API."""
 
 import json
-import re
-import uuid
 from collections import Counter
 from typing import Any
 
@@ -12,7 +10,7 @@ from django.test import Client
 from pydantic import BaseModel
 
 from partstudio.interfaces.api.app import api, schema
-from tests.interfaces.api.client import Api
+from tests.interfaces.api.client import Api, address, operations
 
 # Everybody who is signed in may ask these. They answer with what the person may see.
 FOR_EVERYONE = {
@@ -26,22 +24,11 @@ FOR_EVERYONE = {
     "list_security_keys",
 }
 
-
-def operations() -> list[Any]:
-    found = [
-        pytest.param(method.upper(), path, details, id=details["operationId"])
-        for path, methods in schema()["paths"].items()
-        for method, details in methods.items()
-    ]
-    assert len(found) > 100
-    return found
+OPERATIONS = [pytest.param(*one, id=one[2]["operationId"]) for one in operations()]
 
 
-def address(path: str) -> str:
-    """With IDs that do not exist."""
-    path = path.replace("{kind}", "part_revision").replace("{kpn}", "9999-999")
-    path = path.replace("{key_id}", "0")  # allauth counts them
-    return re.sub(r"\{\w+_id\}", str(uuid.uuid4()), path).replace("{", "").replace("}", "")
+def test_nothing_is_overlooked() -> None:
+    assert len(OPERATIONS) > 100
 
 
 def test_the_app_was_built_for_this_api() -> None:
@@ -51,7 +38,7 @@ def test_the_app_was_built_for_this_api() -> None:
     assert json.loads(kept.read_text(encoding="utf-8")) == described
 
 
-@pytest.mark.parametrize(("method", "path", "details"), operations())
+@pytest.mark.parametrize(("method", "path", "details"), OPERATIONS)
 def test_every_operation_needs_a_session(db, method, path, details) -> None:
     response = Client().generic(method, address(path), "{}", content_type="application/json")
     assert response.status_code == 401
@@ -59,7 +46,7 @@ def test_every_operation_needs_a_session(db, method, path, details) -> None:
     assert response.json()["code"] == "signed_out"
 
 
-@pytest.mark.parametrize(("method", "path", "details"), operations())
+@pytest.mark.parametrize(("method", "path", "details"), OPERATIONS)
 def test_reading_needs_a_privilege(nobody, method, path, details) -> None:
     if method != "GET" or details["operationId"] in FOR_EVERYONE:
         return
@@ -67,7 +54,7 @@ def test_reading_needs_a_privilege(nobody, method, path, details) -> None:
     assert answer["code"] == "denied" and "You need the privilege" in answer["detail"]
 
 
-@pytest.mark.parametrize(("method", "path", "details"), operations())
+@pytest.mark.parametrize(("method", "path", "details"), OPERATIONS)
 def test_changes_need_the_csrf_token(ada, method, path, details) -> None:
     if method == "GET":
         return
@@ -93,7 +80,7 @@ def test_a_change_works_with_the_token(ada) -> None:
 
 def test_names_in_the_schema_are_unique() -> None:
     """The framework merges schemas by name, so two with the same name overwrite each other."""
-    names = Counter(details.values[2]["operationId"] for details in operations())
+    names = Counter(details["operationId"] for _, _, details in operations())
     assert [name for name, number in names.items() if number > 1] == []
 
     found: dict[str, set[type]] = {}
@@ -144,8 +131,8 @@ def test_answers_have_no_optional_fields() -> None:
             for inner in value:
                 follow(inner)
 
-    for one in operations():
-        follow(one.values[2]["responses"])
+    for _, _, details in operations():
+        follow(details["responses"])
     assert len(answers) > 100
     for name in answers:
         fields = components[name].get("properties", {})

@@ -15,6 +15,7 @@ from allauth.account.internal.flows import reauthentication
 from allauth.core import context
 from allauth.mfa.adapter import DefaultMFAAdapter
 from allauth.mfa.models import Authenticator
+from allauth.mfa.webauthn.forms import AuthenticateWebAuthnForm
 from allauth.mfa.webauthn.internal import auth
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -34,6 +35,16 @@ class Adapter(DefaultMFAAdapter):
     def get_public_key_credential_rp_entity(self) -> dict[str, str]:
         # A key belongs to this host name for good and works at no other.
         return {"id": urlsplit(settings.BASE_URL).hostname or "", "name": "PartStudio"}
+
+
+class SignInForm(AuthenticateWebAuthnForm):
+    """Refuses a damaged answer like a wrong key. Some of them would stop allauth with an error."""
+
+    def clean_credential(self) -> Authenticator:
+        try:
+            return super().clean_credential()
+        except (KeyError, AttributeError) as error:
+            raise Adapter().validation_error("incorrect_code") from error
 
 
 def keys_of(user: User) -> QuerySet[Authenticator]:

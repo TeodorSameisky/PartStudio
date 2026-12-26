@@ -1,0 +1,323 @@
+.tiles {
+  display: grid;
+  gap: 1rem 1.25rem;
+  margin-block: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+}
+
+.pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (width < 40rem) {
+  .pairs {
+    grid-template-columns: none;
+  }
+}
+
+/* The next row begins below the longest text of the one above. */
+.tile {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.tile figcaption {
+  display: grid;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  text-align: center;
+}
+
+button.frame {
+  cursor: zoom-in;
+}
+
+button.frame:hover {
+  border-color: var(--edge);
+}
+
+.frame img {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
+}
+
+/* What is marked in a drawing lies above it, in the same place of the grid. */
+.frame > img,
+.picture > img,
+.spots,
+.picture [role="listbox"] {
+  grid-area: 1 / 1;
+}
+
+.spots {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  pointer-events: none;
+}
+
+.spots [role="option"] rect {
+  fill: none;
+  pointer-events: all;
+}
+
+/* A marked pin or pad lights up itself, instead of a frame around it. */
+.lit path {
+  fill: none;
+  stroke: var(--focus);
+}
+
+.lit .filled {
+  fill: var(--focus);
+  fill-rule: evenodd;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.lit text {
+  fill: var(--focus);
+  /* The same font as in the drawing below, but bolder, so that nothing of it can be seen. */
+  font-family: "Segoe UI", system-ui, sans-serif;
+  stroke: var(--focus);
+  stroke-width: 0.045em;
+  stroke-linejoin: round;
+}
+
+.lit .filled ~ text {
+  fill: var(--bg);
+  stroke: none;
+}
+
+.head {
+  display: flex;
+  gap: 0.6rem;
+  max-inline-size: 100%;
+}
+
+.marked {
+  overflow: hidden;
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On its own page a drawing has no title, but there is space below it. */
+.shown > .marked {
+  position: absolute;
+  max-inline-size: 100%;
+}
+
+.bar {
+  text-decoration: overline;
+}
+
+.sub,
+.sup {
+  font-size: 70%;
+}
+
+.sub {
+  vertical-align: sub;
+  baseline-shift: sub;
+}
+
+.sup {
+  vertical-align: super;
+  baseline-shift: super;
+}
+
+/* The large window shows the drawings beside each other, or below each other if it is narrow. */
+.sheets {
+  --most: min(72vh, 46rem);
+
+  display: grid;
+  gap: 1rem 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+}
+
+@media (width < 52rem) {
+  .sheet:not(:only-child) {
+    --most: 34vh;
+  }
+}
+
+.picture {
+  display: grid;
+  block-size: var(--most);
+}
+
+.picture > img {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
+}
+
+.picture [role="listbox"] {
+  min-block-size: 0;
+  border-radius: var(--radius);
+}
+
+.sheet figcaption {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  margin-block-start: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.sheet .title {
+  flex: none;
+}
+
+.frame .enlarge {
+  position: absolute;
+  background: var(--bg);
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+}
+
+/* The view fills the tile, and its text stands in the middle until it is there. */
+.model {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: 0;
+}
+
+.model canvas {
+  position: absolute;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  inset: 0;
+}
+
+.model canvas:active {
+  cursor: grabbing;
+}
+
+.large {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: min(75vh, 48rem);
+  object-fit: contain;
+}
+
+.title {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.name {
+  display: inline-flex;
+  gap: 0.15rem;
+  align-items: center;
+  min-inline-size: 0;
+  font-weight: 550;
+}
+
+.status {
+  display: grid;
+  justify-items: start;
+  margin-block-start: 0.25rem;
+}
+
+.differences {
+  margin-block-start: 0.25rem;
+  padding-inline-start: 1rem;
+  list-style: disc;
+}
+
+.findings {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
+}
+
+.findings li {
+  overflow-wrap: anywhere;
+}
+
+.convention {
+  inline-size: 100%;
+  margin-block-start: 0.5rem;
+}
+
+.convention .findings {
+  margin-block: 0.25rem 0.5rem;
+}
+
+.more summary {
+  inline-size: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.shown {
+  position: relative;
+  margin-block-end: 2rem;
+}
+
+/* The place for the first files. It is as calm as the rest until somebody holds files above. */
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin-block: 0.5rem;
+  padding: 1rem;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius);
+}
+
+.area {
+  border-radius: var(--radius);
+}
+
+.above {
+  outline: 1px dashed var(--ink);
+  outline-offset: 0.5rem;
+  background: var(--hover);
+}
+
+.question {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.suggestion {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.suggestion img {
+  flex: none;
+  inline-size: 3rem;
+  block-size: 2.25rem;
+  object-fit: contain;
+}
+
+.items {
+  display: grid;
+  gap: 1.75rem;
+}

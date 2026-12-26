@@ -43,6 +43,9 @@ function ButtonAnchor({
 /** A link to a page of the app that looks like a button. */
 export const ButtonLink = createLink(ButtonAnchor);
 
+/** The same for a file or another website. */
+export const ExternalButton = ButtonAnchor;
+
 /** The buttons at the end of a form or a dialog. */
 export function Actions({ children }: { children: ReactNode }) {
   return <div className={styles.actions}>{children}</div>;

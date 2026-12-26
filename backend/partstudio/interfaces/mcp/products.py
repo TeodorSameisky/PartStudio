@@ -1,5 +1,7 @@
 """Tools about products, PCBs, BOMs and what they cost."""
 
+from collections.abc import Iterable
+
 from pydantic import Field
 
 from partstudio.core.errors import Invalid, Missing
@@ -10,11 +12,14 @@ from partstudio.domain.parts.queries import values_for
 from partstudio.domain.pricing.cost import CostLine, calculate
 from partstudio.domain.pricing.purchases import newest_purchases
 from partstudio.domain.products import queries
+from partstudio.domain.products.bom import KnownLine, count_problems, known_lines, look_up
+from partstudio.domain.products.bom_file import read_bom
 from partstudio.domain.products.comparison import LineChange, compare_pcb
 from partstudio.domain.products.models import (
     BomLine,
     Pcb,
     PcbFileKind,
+    PcbRevision,
     Product,
     ProductPart,
     ProductPcb,
@@ -36,6 +41,7 @@ from partstudio.interfaces.mcp.facts import (
     board_facts,
     day,
     descriptions,
+    edit_version,
     find_categories,
     find_pcb,
     find_products,
@@ -47,7 +53,16 @@ from partstudio.interfaces.mcp.facts import (
     price_facts,
     warning_facts,
 )
-from partstudio.interfaces.mcp.registry import MOST_ROWS, Facts, Paged, Text, page, tool
+from partstudio.interfaces.mcp.registry import (
+    MOST_ROWS,
+    Arguments,
+    Facts,
+    FileText,
+    Paged,
+    Text,
+    page,
+    tool,
+)
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.models import State
@@ -137,6 +152,101 @@ def list_pcbs(user: User, wanted: ListPcbs) -> Facts:
 # --- Revisions and BOMs ----------------------------------------------------
 
 
+class GetPcbRevision(Arguments):
+    pcb: Text = Field(description="Name of the PCB.")
+    revision: Text = Field("", description="Without it, the one that is built now.")
+
+
+@tool("Get a PCB revision", Privilege.PRODUCT_VIEW)
+def get_pcb_revision(user: User, wanted: GetPcbRevision) -> Facts:
+    """One revision of a PCB: its state, what is new, the names of its manufacturing files, and
+    how many BOM lines have a problem. get_bom has the lines."""
+    return revision_facts(user, find_revision(find_pcb(wanted.pcb), wanted.revision))
+
+
+def revision_facts(user: User, revision: PcbRevision) -> Facts:
+    """Also the answer when a tool has changed the revision."""
+    lines = known_lines(revision)
+    facts: Facts = {
+        "pcb": revision.pcb.name,
+        "revision": revision.name,
+        "state": State(revision.state).label,
+        "is_built_now": revision.pcb.current_id == revision.pk,
+        "released": day(revision.decided_at) if revision.is_approved else None,
+        "what_is_new": revision.notes,
+        "tag_or_commit": revision.repository_ref,
+        "bom_file": revision.bom_name or None,
+        "bom_lines": len(lines),
+        "bom_lines_not_fitted": revision.not_fitted,
+        "bom_problems": _problems(lines),
+        "manufacturing_files": [
+            {"kind": PcbFileKind(file.kind).label, "name": file.name}
+            for file in revision.files.all()
+        ],
+        "page": address(links.pcb_revision(revision.pk)),
+    }
+    if user.may(Privilege.PRODUCT_EDIT) and revision.is_open:
+        facts["edit_version"] = edit_version(revision)
+    return facts
+
+
+def _problems(lines: Iterable[KnownLine]) -> dict[str, int]:
+    return {problem.label: number for problem, number in count_problems(lines)}
+
+
+def _line_facts(user: User, line: KnownLine) -> Facts:
+    """A BOM line with what PartStudio knows about its part now."""
+    replaced_by = line.part.replaced_by if line.part else None
+    facts: Facts = {
+        "kpn": line.kpn or None,
+        "description": line.description,
+        "quantity_on_pcb": plain(line.quantity),
+        "references": line.designators,
+        "problem": line.problem.label if line.problem else None,
+        "replaced_by": replaced_by.kpn if replaced_by else None,
+    }
+    if user.may(Privilege.PART_VIEW):
+        facts["mpns"] = [
+            {
+                "manufacturer": use.manufacturer_part.manufacturer.name,
+                "mpn": use.manufacturer_part.mpn,
+                "status": use.manufacturer_part.get_status_display(),
+                "restriction": use.restriction,
+            }
+            for use in line.uses
+        ]
+    return facts
+
+
+BOM_FILE = (
+    "The BOM as CSV text, just as the EDA tool wrote it. It needs a heading with a column KPN and "
+    "one for the quantity or the references. Example: KPN,Qty,Reference,Description,DNP"
+)
+
+
+class CheckBomFile(Paged):
+    bom_csv: FileText = Field(min_length=1, description=BOM_FILE)
+    only_problems: bool = Field(True, description="false: also the lines without a problem.")
+
+
+@tool("Check a BOM file", Privilege.PRODUCT_VIEW)
+def check_bom_file(user: User, wanted: CheckBomFile) -> Facts:
+    """Check a BOM before anybody uploads it: does every line have a known part number that is
+    approved, has an approved MPN and can still be bought? Nothing is saved.
+
+    For the BOM of a revision that is in PartStudio already, call get_bom or check_bom_health.
+    """
+    bom = read_bom(wanted.bom_csv.encode())
+    lines = look_up(bom.lines)
+    shown = [line for line in lines if line.problem] if wanted.only_problems else lines
+    return {
+        "lines": len(lines),
+        "lines_not_fitted": bom.not_fitted,
+        "problems": _problems(lines),
+        **page(shown, wanted, lambda rows: [_line_facts(user, line) for line in rows]),
+    }
+
+
 class ComparePcbRevisions(Paged):
     pcb: Text = Field(description="Name of the PCB.")
     revision: Text = Field("", description="The newer revision. Without it, the newest release.")
@@ -220,24 +330,19 @@ def _boards(wanted: OneBom) -> tuple[str, list[Board], list[ProductPart]]:
 
 @tool("Get a BOM", Privilege.PRODUCT_VIEW)
 def get_bom(user: User, wanted: OneBom) -> Facts:
-    """The BOM lines of a product or of one PCB revision, with references.
+    """The BOM lines of a product or of one PCB revision, with references, the MPNs that may be
+    mounted now, and what is wrong with a line.
 
     "other_parts" are in the product but not on a PCB, such as a heatsink or an enclosure.
     """
     title, boards, others = _boards(wanted)
     lines = [(board, line) for board in boards for line in board.revision.lines.all()]
-    text_of = descriptions((line.kpn, line.description) for _, line in lines)
 
     def show(rows: list[tuple[Board, BomLine]]) -> list[Facts]:
+        known = look_up(line for _, line in rows)
         return [
-            {
-                "pcb": board.revision.pcb.name,
-                "kpn": line.kpn or None,
-                "description": text_of(line.kpn, line.description),
-                "quantity_on_pcb": plain(line.quantity),
-                "references": line.designators,
-            }
-            for board, line in rows
+            {"pcb": board.revision.pcb.name, **_line_facts(user, line)}
+            for (board, _), line in zip(rows, known, strict=True)
         ]
 
     return {

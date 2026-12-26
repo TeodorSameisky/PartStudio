@@ -40,6 +40,7 @@ def pages_of_the_app() -> list[str]:
 
 def links_of_the_backend() -> Iterator[str]:
     yield links.REVIEWS
+    yield links.LIBRARY
     yield links.AI_CLIENTS
     for place in links._PLACES.values():
         yield place.page(uuid4())

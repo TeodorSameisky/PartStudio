@@ -29,8 +29,8 @@ PASSWORD = "only-for-the-end-to-end-tests"  # frontend/e2e/test.ts knows it too
 
 
 def main() -> None:
-    new_database()
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+    with alone(), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        new_database()
         os.environ.update(
             DJANGO_SETTINGS_MODULE="partstudio.config.settings",
             DATABASE_URL=f"{SERVER.rpartition('/')[0]}/{DATABASE}",
@@ -57,6 +57,16 @@ def main() -> None:
         WSGIServer.request_queue_size = 100
         with worker():
             call_command("runserver", ADDRESS, "--noreload")
+
+
+@contextmanager
+def alone() -> Iterator[None]:
+    """A second server would delete the database of the first one."""
+    with psycopg.connect(SERVER, autocommit=True) as connection:
+        lock = connection.execute("SELECT pg_try_advisory_lock(hashtext(%s))", [DATABASE])
+        if lock.fetchone() != (True,):
+            sys.exit("A server with the example library is already running or starting.")
+        yield
 
 
 def new_database() -> None:

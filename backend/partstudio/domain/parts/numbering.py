@@ -14,7 +14,8 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import CharField, F, Func, QuerySet, Value
+from django.db.models.functions import Upper
 from django.utils import timezone
 
 from partstudio.core.errors import Conflict, Invalid
@@ -35,6 +36,12 @@ from partstudio.platform.identity.privileges import Privilege
 
 LONGEST_KPN = 60
 NOT_NUMBERS = {"new"}  # /parts/new is the form for a new part
+NOT_IN_NAMES = '/%:$?*|<>"\\'  # KiCad writes _ for each of them in the name of a component
+
+
+def as_name(kpn: str) -> str:
+    """The number as the name of a component: `C0805-1U/25` is C0805-1U_25 there."""
+    return kpn.translate(str.maketrans(NOT_IN_NAMES, "_" * len(NOT_IN_NAMES)))
 
 
 # --- Organisations ---------------------------------------------------------
@@ -189,7 +196,22 @@ def accept_number(
     if known and known != of:
         text = f"{known.kpn} already exists. It is a part of {known.organisation}."
         raise Invalid(fields={"kpn": text})
+    if similar := _with_same_name(kpn, of):
+        text = f"This is too similar to {similar}: both are called {as_name(kpn)} in KiCad."
+        raise Invalid(fields={"kpn": text})
     return kpn
+
+
+def _with_same_name(kpn: str, of: Part | None) -> Part | None:
+    """Another part that a tool could not tell from this one, such as A_1 and A/1."""
+    name = as_name(kpn)
+    if "_" not in name:
+        return None
+    replaced = Value("_" * len(NOT_IN_NAMES))
+    same = Func(F("kpn"), Value(NOT_IN_NAMES), replaced, function="TRANSLATE")
+    named = Part.objects.alias(name=Upper(same, output_field=CharField()))
+    found = named.filter(name=Upper(Value(name)))
+    return (found.exclude(pk=of.pk) if of else found).first()
 
 
 def _like_issued(organisation: Organisation, category: Category, kpn: str) -> str:

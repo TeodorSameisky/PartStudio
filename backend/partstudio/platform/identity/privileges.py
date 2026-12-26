@@ -14,6 +14,9 @@ class Privilege(models.TextChoices):
     PART_APPROVE = "part.approve", "Approve parts"
     SOURCE_DRAFT = "source.draft", "Maintain MPNs and propose them for parts"
     SOURCE_APPROVE = "source.approve", "Approve MPNs and their use in parts"
+    CAD_EDIT = "cad.edit", "Upload symbols, footprints and 3D models"
+    CAD_APPROVE = "cad.approve", "Approve symbols, footprints and 3D models"
+    CAD_DOWNLOAD = "cad.download", "Use the library in an EDA tool"
     PRODUCT_VIEW = "product.view", "View products, PCBs and where parts are used"
     PRODUCT_DOWNLOAD = "product.download", "Download manufacturing files"
     PRODUCT_EDIT = "product.edit", "Edit products and PCB drafts"
@@ -31,6 +34,7 @@ class Privilege(models.TextChoices):
 AREAS = {
     "part": "Parts",
     "source": "Manufacturer parts",
+    "cad": "CAD data",
     "product": "Products and PCBs",
     "cost": "Costs",
     "import": "Parts",

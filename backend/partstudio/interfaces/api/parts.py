@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from partstudio.core.errors import Invalid
 from partstudio.core.models import get
 from partstudio.core.text import plain
+from partstudio.domain.cad.queries import events_of_part as cad_events_of_part
 from partstudio.domain.parts import revisions
 from partstudio.domain.parts.models import (
     Category,
@@ -522,5 +523,7 @@ def list_part_revisions(request: Request, kpn: str) -> list[PartRevisionRow]:
 
 @router.get("/parts/{number:kpn}/history", response=Page[AuditEntry])
 def get_part_history(request: Request, kpn: str, query: Query[PageQuery]) -> Page[AuditEntry]:
+    """Also of its MPNs and its CAD data."""
     require(request.user, Privilege.PART_VIEW)
-    return history(request.user, events_of_part(find_part(kpn)), query)
+    part = find_part(kpn)
+    return history(request.user, events_of_part(part) | cad_events_of_part(part), query)

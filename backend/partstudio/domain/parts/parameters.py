@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Max, Q, QuerySet
 
 from partstudio.core.errors import Conflict, Invalid, Outdated
 from partstudio.core.models import lock
@@ -26,6 +26,7 @@ from partstudio.platform.identity.privileges import Privilege
 
 # Other fields in the history of a part.
 RESERVED = ("revision", "description", "notes", "origin", "organisation", "category")
+MOST_NAMED = 20  # choices in an error
 
 
 def _state(parameter: Parameter) -> dict[str, Any]:
@@ -115,7 +116,9 @@ def _read(parameter: Parameter, text: str) -> Decimal | None:
     if parameter.kind == ParameterKind.NUMBER:
         return parse(text, parameter.unit)
     if parameter.kind == ParameterKind.CHOICE and text not in parameter.choices:
-        raise NotAValue("Choose one of the listed values.")
+        names = ", ".join(parameter.choices[:MOST_NAMED])
+        more = len(parameter.choices) - MOST_NAMED
+        raise NotAValue(f"Choose one of these: {names}{f' and {more} more' * (more > 0)}.")
     if len(text) > 200:
         raise NotAValue("Use at most 200 characters.")
     return None
@@ -169,10 +172,16 @@ def copy_values(source: PartRevision, target: PartRevision) -> None:
         )
 
 
-def check_complete(revision: PartRevision) -> None:
-    missing = Parameter.objects.filter(
+def missing_values(revision: PartRevision) -> QuerySet[Parameter]:
+    """What has to be filled in before the revision can be sent."""
+    required = Parameter.objects.filter(
         category_id=revision.part.category_id, active=True, required=True
-    ).exclude(pk__in=revision.values.values("parameter"))
+    )
+    return required.exclude(pk__in=revision.values.values("parameter"))
+
+
+def check_complete(revision: PartRevision) -> None:
+    missing = missing_values(revision)
     if missing:
         names = ", ".join(parameter.name for parameter in missing)
         fields = {field_of(parameter.pk): "This is needed." for parameter in missing}

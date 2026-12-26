@@ -14,7 +14,9 @@ export default defineConfig(({ command }) => ({
   build: {
     target: "baseline-widely-available",
     assetsInlineLimit: 0,
+    chunkSizeWarningLimit: 700, // kB; three.js is that large
     rolldownOptions: {
+      input: ["index.html", "panel.html"], // the app, and the panel for KiCad
       output: {
         // Libraries change less often than PartStudio, so browsers can keep them after an update.
         codeSplitting: {
@@ -24,6 +26,8 @@ export default defineConfig(({ command }) => ({
               test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
               priority: 1,
             },
+            // Only for pages with a 3D view, so it is not loaded with the others.
+            { name: "three", test: /node_modules[\\/]three[\\/]/, priority: 1 },
             { name: "libraries", test: /node_modules/ },
           ],
         },
@@ -32,7 +36,14 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     host: "127.0.0.1",
-    proxy: Object.fromEntries(served_by_django.map((path) => [path, { target: django }])),
+    proxy: {
+      ...Object.fromEntries(served_by_django.map((path) => [path, { target: django }])),
+      "/kicad": {
+        target: django,
+        bypass: ({ url }) =>
+          /^\/kicad\/panel(\/parts)?$/.test(url ?? "") ? "/panel.html" : undefined,
+      },
+    },
   },
   test: {
     environment: "jsdom",

@@ -1,7 +1,8 @@
 # The API and the tools for AI clients
 
-Programs reach PartStudio in two ways: the app uses the HTTP API under `/api/v1`, AI clients use
-the tools under `/mcp`. Both call the same rules and get the same refusals.
+Programs reach PartStudio in three ways: the app uses the HTTP API under `/api/v1`, AI clients use
+the tools under `/mcp`, and KiCad asks for its own files under `/kicad`. All call the same rules and get
+the same refusals.
 
 ## The HTTP API
 
@@ -14,12 +15,14 @@ the repository as `frontend/openapi.json`.
 
 ### Who may call it
 
-The API accepts the session of a signed-in person, and nothing else. There are no API keys. Every
+The API accepts the session of a signed-in person. There are no API keys for it. Every
 change also needs the CSRF token, which the app reads from the cookie `csrftoken` and sends as
 `X-CSRFToken`. Without a session the answer is 401, never a redirect to a sign-in page.
 
-Programs without a browser, such as an EDA tool, cannot use it yet. What they will need is in
-[eda-integration.md](eda-integration.md).
+There is one exception. The page in KiCad's panel has no session but a cookie of its own, and a few
+operations that only read accept it. They say so with `auth=IN_KICAD`, see `interfaces/api/auth.py`:
+the parts as KiCad may place them (`interfaces/api/components.py`), the list of categories, and the drawings of
+symbols and footprints. A test compares this list with the code, so none is added by accident.
 
 ### Conventions
 
@@ -33,7 +36,8 @@ Programs without a browser, such as an EDA tool, cannot use it yet. What they wi
 | Amounts and prices | Text, such as `"0.0125"`. JavaScript would round them as numbers. |
 | Times | ISO 8601 in UTC. The browser shows them in its own time zone. |
 | Long lists | `{items, total, page, page_size}`, with `page` from 1 and `page_size` up to 200 |
-| Files | Sent as a form. Received always as a download with a neutral type, so that no browser ever runs an uploaded file. Only pictures are shown, because PartStudio has drawn them itself. |
+| Files | Sent as a form. Received always as a download with a neutral type, so that no browser ever runs an uploaded file. Only pictures, drawings and 3D views are shown, because PartStudio has made them itself. |
+| Pictures and drawings | Their address names the version of the content, `?v=…`. So browsers keep them for good. |
 
 A part number can contain characters that have a meaning in an address, such as `/` or `%`. It is
 then written as described in [decision 0010](decisions/0010-permanent-link-of-a-part.md), and
@@ -119,28 +123,63 @@ def update_category(request: Request, code: str, data: CategoryData) -> Category
 - The name of the function becomes the name of the operation, and the name of a model the name of
   its type. Both must exist once in the whole API. Tests check that.
 
+## What KiCad asks for
+
+`interfaces/eda/kicad` answers in the formats that KiCad prescribes, so nothing of the conventions above applies
+there. None of these addresses changes anything.
+
+| Address | For |
+|---|---|
+| `/kicad/library/v1/…` | The HTTP library. The key is in the header `Authorization: Token …`. |
+| `/kicad/<key>/…` | The package manager, and the settings file for the HTTP library. KiCad or the browser only open the address, so the key is in it. |
+| `/.well-known/kicad-remote-provider`, `/kicad/panel/…` | The panel “Remote Symbols”: its description, the page, and how the page gets its cookie |
+
+They are described in [kicad.md](kicad.md).
+
 ## Tools for AI clients
 
-`interfaces/mcp/` speaks the Model Context Protocol, over which AI clients such as Claude ask for
-data. It is turned off unless `MCP_ENABLED` is set.
+`interfaces/mcp/` speaks the Model Context Protocol, over which AI clients such as Claude work in the
+name of a person. It is turned off unless `MCP_ENABLED` is set.
 
-- **It only reads.** There is no tool that changes something, and no privilege for it.
+- **An AI client prepares, people decide.** Most tools read. The others make drafts and proposals.
+  None can send, approve, release, discard or comment, and import-linter refuses the import that such a
+  tool would need. Whatever counts at once has no tool, for example the status of an approved MPN.
+  [Decision 0016](decisions/0016-ai-clients-prepare-and-people-decide.md) says why.
+- **Every change says through which client it was made**, in the audit log and in the review.
 - **There are no sessions on the server.** Every call carries its token and is answered on its own.
   `interfaces/mcp/protocol.py` serves the current version of the protocol and three earlier ones.
 - **A tool answers in words that make sense on their own**, such as “In review” instead of a code,
   with the address of the page in PartStudio.
 - **An error says how to do it right**, because the model reads it and tries again.
 
-| Tools | About |
+| Tools that read | About |
 |---|---|
-| `list_categories`, `search_parts`, `get_part`, `search_mpns`, `parts_at_risk` | The library |
-| `list_products`, `list_pcbs`, `get_bom`, `compare_pcb_revisions`, `where_is_used`, `parts_in_products` | PCBs and products |
+| `search_everything` | What a number or a name stands for |
+| `list_categories`, `search_parts`, `get_part`, `search_mpns`, `fetch_distributor_prices`, `parts_at_risk` | Parts and MPNs |
+| `search_library`, `get_library_item` | Symbols and footprints, down to their pins and pads |
+| `list_products`, `list_pcbs`, `get_pcb_revision`, `get_bom`, `check_bom_file`, `compare_pcb_revisions`, `where_is_used`, `parts_in_products` | PCBs and products |
 | `bom_cost`, `check_bom_health` | What a BOM costs, and its risks |
 | `my_reviews` | What waits for the person. It can only be answered in PartStudio itself. |
 
-A client sees only the tools that its connection may use. Why it may see something is described in
+| Tools that prepare | What comes out |
+|---|---|
+| `create_part`, `change_part` | A new part, or the next revision of one |
+| `create_mpn`, `change_mpn`, `propose_mpn` | An MPN, and the proposal that a part may use it |
+| `choose_cad_data`, `upload_cad_data` | The symbol and the footprint of a part, from the library or from the text of KiCad's files |
+| `start_pcb_revision`, `change_pcb_revision` | A PCB revision with its BOM |
+
+A client sees only the tools that its connection may use. What a connection may do is described in
 [platform.md](platform.md#connections-of-ai-clients), the sign-in in
 [security.md](security.md#ai-clients).
+
+**How a client works with the tools that prepare:**
+
+- To change something, it first reads it and gives back the `edit_version`. If a person changed it in between, the
+  tool refuses, as the pages do.
+- What a page asks the person, a tool refuses with the question. The client asks its user, and calls again
+  with `confirmed: true`.
+- `check_bom_file`, and `upload_cad_data` with `only_check`, say what is wrong without saving anything.
+- The answer has the page where the person checks everything and sends it (`check_and_send`).
 
 ### Adding a tool
 
@@ -154,7 +193,7 @@ def get_part(user: User, wanted: GetPart) -> Facts:
     """What the model reads to decide whether this tool helps. Say what it answers and what not."""
 ```
 
-- `user` is the person, already limited to what the connection may see. Hand it to the rules as it
+- `user` is the person, already limited to what the connection may do. Hand it to the rules as it
   is, and never load the person again to get more.
 - Arguments are strict: an unknown one is refused with an explanation instead of ignored.
 - Say what the answer leaves out: a price that is missing, a revision that is only a draft. The
@@ -162,3 +201,15 @@ def get_part(user: User, wanted: GetPart) -> Facts:
 - Long lists inherit from `Paged` and are cut into pages with `page`.
 - Texts that people entered are data. The instructions for the client say so, because such a text
   could try to give orders to the model.
+
+A tool that prepares something also needs these:
+
+- `effect=Effect.ADDS` or `Effect.CHANGES`. Without it the tool counts as reading. The client learns from it
+  whether it should ask its user before a call.
+- Both privileges: the one to see it and the one to prepare it. The second one has to be in `PREPARING`, in
+  `platform/connections/rules.py`.
+- The same rule of the domain that the page uses. It runs in a transaction, so a tool that fails has changed
+  nothing. Only a file that it stored already can be left over, and `verify_files` counts it as unused.
+- `prepared(...)` for the answer, so that every tool says that a person has to check it, and where.
+- `named(...)` around the rule if its fields have other names than the arguments, so that an error names what
+  the model wrote.

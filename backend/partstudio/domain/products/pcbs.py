@@ -162,16 +162,10 @@ def upload_bom(
         revision = workflow_of(revision).acquire_draft(actor, revision, version)
         before = _bom_state(revision) if revision.bom_file else None
         revision.lines.all().delete()
-        BomLine.objects.bulk_create(
-            BomLine(
-                revision=revision,
-                kpn=row.kpn,
-                quantity=row.quantity,
-                designators=", ".join(row.designators),
-                description=row.description,
-            )
-            for row in bom.rows
-        )
+        lines = bom.lines
+        for line in lines:
+            line.revision = revision
+        BomLine.objects.bulk_create(lines)
         revision.bom_file, revision.bom_name = stored, name
         revision.not_fitted = bom.not_fitted
         revision.save_checked()

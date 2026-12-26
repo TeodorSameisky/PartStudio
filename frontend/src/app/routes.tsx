@@ -12,6 +12,7 @@ import {
 import { ApiError, fromAddress, type HealthTopic, inAddress, type LineProblem } from "@/api";
 import { type AuditSearch, adminQueries, type PeopleSearch } from "@/features/admin/queries";
 import { adminTabs, tabs } from "@/features/admin/tabs";
+import { cadQueries, type LibrarySearch } from "@/features/cad/queries";
 import {
   type ManufacturerSearch,
   type MpnSearch,
@@ -29,10 +30,16 @@ import { type PcbSearch, pcbQueries, revisionQueries } from "@/features/pcbs/que
 import { type CostSearch, priceQueries } from "@/features/pricing/queries";
 import { lifecycleFilters, type ProductSearch, productQueries } from "@/features/products/queries";
 import { reviewQueries } from "@/features/reviews/queries";
-import { connectionsQuery, privilegesQuery, securityKeysQuery } from "@/features/shared/queries";
+import {
+  connectionsQuery,
+  kicadQuery,
+  privilegesQuery,
+  securityKeysQuery,
+} from "@/features/shared/queries";
 import { type SustainingSearch, sustainingQueries } from "@/features/sustaining/queries";
 import {
   healthTopics,
+  itemKinds,
   lineProblems,
   mpnStates,
   mpnStatuses,
@@ -147,6 +154,7 @@ const part = createRoute({
   }),
   loader: ({ context: { queryClient }, params: { kpn } }) => {
     void queryClient.prefetchQuery(partQueries.mpns(kpn));
+    void queryClient.prefetchQuery(cadQueries.part(kpn));
     return Promise.all([
       queryClient.fetchQuery(partQueries.one(kpn)),
       queryClient.fetchQuery(organisationQueries.all()),
@@ -263,6 +271,32 @@ const manufacturer = createRoute({
     () => import("@/features/mpns/ManufacturerPage"),
     "ManufacturerPage",
   ),
+});
+
+// --- CAD data -------------------------------------------------------------------
+
+const library = createRoute({
+  getParentRoute: () => root,
+  path: "/library",
+  validateSearch: (raw: Search): LibrarySearch => ({
+    q: text(raw.q),
+    kind: oneOf(raw.kind, itemKinds),
+    unused: yes(raw.unused),
+    page: page(raw.page),
+  }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ context: { queryClient }, deps }) =>
+    queryClient.prefetchQuery(cadQueries.library(deps)),
+  component: lazyRouteComponent(() => import("@/features/cad/LibraryList"), "LibraryList"),
+});
+
+const libraryItem = createRoute({
+  getParentRoute: () => root,
+  path: "/library/$id",
+  validateSearch: justPage,
+  loader: ({ context: { queryClient }, params: { id } }) =>
+    queryClient.fetchQuery(cadQueries.item(id)),
+  component: lazyRouteComponent(() => import("@/features/cad/LibraryItem"), "LibraryItem"),
 });
 
 // --- Products -------------------------------------------------------------------
@@ -484,6 +518,13 @@ const account = createRoute({
   component: lazyRouteComponent(() => import("@/features/account/AccountPage"), "AccountPage"),
 });
 
+const ownKicad = createRoute({
+  getParentRoute: () => root,
+  path: "/account/kicad",
+  loader: ({ context: { queryClient } }) => queryClient.fetchQuery(kicadQuery),
+  component: lazyRouteComponent(() => import("@/features/account/Kicad"), "Kicad"),
+});
+
 const ownClients = createRoute({
   getParentRoute: () => root,
   path: "/account/ai-clients",
@@ -548,6 +589,13 @@ const organisations = createRoute({
   component: lazyRouteComponent(() => import("@/features/admin/Organisations"), "OrganisationsTab"),
 });
 
+const kicad = createRoute({
+  getParentRoute: () => admin,
+  path: "/kicad",
+  loader: ({ context: { queryClient } }) => queryClient.fetchQuery(adminQueries.kicad()),
+  component: lazyRouteComponent(() => import("@/features/admin/KicadTab"), "KicadTab"),
+});
+
 const clients = createRoute({
   getParentRoute: () => admin,
   path: "/ai-clients",
@@ -583,6 +631,7 @@ const auditLog = createRoute({
     q: text(raw.q),
     person: text(raw.person),
     system: yes(raw.system),
+    ai: yes(raw.ai),
     area: text(raw.area),
     first: text(raw.first),
     last: text(raw.last),
@@ -656,6 +705,8 @@ export const routeTree = root.addChildren([
   mpnHistory,
   manufacturers,
   manufacturer,
+  library,
+  libraryItem,
   products,
   productNew,
   productEdit,
@@ -678,6 +729,7 @@ export const routeTree = root.addChildren([
   sustaining,
   search,
   account,
+  ownKicad,
   ownClients,
   admin.addChildren([
     adminStart,
@@ -688,6 +740,7 @@ export const routeTree = root.addChildren([
     organisations,
     providers,
     rates,
+    kicad,
     clients,
     jobs,
     auditLog,

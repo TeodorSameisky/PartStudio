@@ -24,6 +24,11 @@
   object-fit: cover;
 }
 
+.whole {
+  background: none;
+  object-fit: contain;
+}
+
 .pictured {
   display: flex;
   gap: 0.75rem;

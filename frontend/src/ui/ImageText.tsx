@@ -1,8 +1,9 @@
 import { ImagePlus, X } from "lucide-react";
-import { type ComponentProps, type DragEvent, useRef, useState } from "react";
+import { type ComponentProps, useRef } from "react";
 import { count } from "@/format";
 import { IconButton } from "./Button";
 import { classes } from "./classes";
+import { useDrop } from "./drop";
 import { type Bound, TextArea } from "./Field";
 import styles from "./ImageText.module.css";
 import { IMAGES, imageTypes, pastedFiles, useAddress } from "./images";
@@ -14,7 +15,6 @@ type Props = Omit<ComponentProps<typeof TextArea>, "tools"> & { images: Bound<Fi
 export function ImageText({ images, error, ...text }: Props) {
   const adder = useRef<HTMLButtonElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
-  const [above, setAbove] = useState(false);
   const chosen = images.value;
 
   const add = (files: readonly File[]) => {
@@ -27,28 +27,17 @@ export function ImageText({ images, error, ...text }: Props) {
     images.onChange(chosen.filter((one) => one !== file));
     adder.current?.focus(); // the button that had the focus is gone
   };
-  const drag = (event: DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
-    event.preventDefault(); // or the browser would open the file instead of this page
-    setAbove(event.type === "dragover");
-    if (event.type === "drop") add([...event.dataTransfer.files]);
-  };
+  const { above, target } = useDrop(add);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the button does the same without a mouse
     <div
+      {...target}
       className={classes(styles.frame, above && styles.above)}
       onPaste={(event) => {
         const files = pastedFiles(event.clipboardData);
         if (files.length === 0) return;
         event.preventDefault();
         add(files);
-      }}
-      onDragOver={drag}
-      onDrop={drag}
-      onDragLeave={(event) => {
-        const inside = event.currentTarget.contains(event.relatedTarget as Node | null);
-        if (!inside) drag(event);
       }}
     >
       <TextArea

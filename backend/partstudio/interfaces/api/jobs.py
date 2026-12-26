@@ -1,5 +1,6 @@
 """Work that runs on a schedule."""
 
+from collections.abc import Collection
 from datetime import datetime
 
 from ninja import Router
@@ -33,29 +34,22 @@ class Jobs(BaseModel):
     jobs: list[JobInfo]
 
 
+def describe_jobs(names: Collection[str]) -> list[JobInfo]:
+    results = JobResult.objects.in_bulk(names)
+    rows = []
+    for name in names:
+        job, last = schedule.jobs[name], results.get(name)
+        run = JobRun.model_validate(last, from_attributes=True) if last else None
+        rows.append(JobInfo(name=name, title=job.title, cron=job.cron, last=run))
+    return rows
+
+
 @router.get("/jobs", response=Jobs)
 def list_jobs(request: Request) -> Jobs:
     require(request.user, Privilege.USER_MANAGE)
-    results = JobResult.objects.in_bulk()
-    rows = []
-    for job in schedule.jobs.values():
-        last = results.get(job.name)
-        rows.append(
-            JobInfo(
-                name=job.name,
-                title=job.title,
-                cron=job.cron,
-                last=JobRun(
-                    started_at=last.started_at,
-                    finished_at=last.finished_at,
-                    message=last.message,
-                    failed=last.failed,
-                )
-                if last
-                else None,
-            )
-        )
-    return Jobs(worker_running=schedule.worker_is_running(), jobs=rows)
+    return Jobs(
+        worker_running=schedule.worker_is_running(), jobs=describe_jobs(list(schedule.jobs))
+    )
 
 
 class JobRequest(BaseModel):

@@ -1,1 +1,1 @@
-"""What AI clients can ask, over the Model Context Protocol. Every tool only reads."""
+"""What AI clients can ask and prepare, over the Model Context Protocol."""

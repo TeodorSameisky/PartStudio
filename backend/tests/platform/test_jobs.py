@@ -44,7 +44,10 @@ def test_the_last_result_is_remembered(work):
 
 
 def test_every_job_is_scheduled_for_the_worker():
-    assert set(jobs) == {"files.check", "connections.tidy", "pricing.rates", "pricing.expire"}
+    assert set(jobs) == {
+        *("files.check", "connections.tidy", "pricing.rates", "pricing.expire"),
+        *("cad.views", "cad.package", "cad.git"),
+    }
     scheduled = app.periodic_registry.periodic_tasks.values()
     own = ("jobs.restart", "*/5 * * * *")  # keeps the others going, so nobody has to see it
     assert {(task.task.name, task.cron) for task in scheduled} - {own} == {

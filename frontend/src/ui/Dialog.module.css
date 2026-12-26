@@ -25,8 +25,9 @@
   box-shadow: var(--shadow);
 }
 
-.wide {
-  inline-size: min(44rem, 100%);
+.large {
+  inline-size: min(76rem, 100%);
+  margin-block-start: 3vh;
 }
 
 .head {

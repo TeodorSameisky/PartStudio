@@ -10,6 +10,7 @@ protects, how, and what it does not cover.
 flowchart LR
     browser["Browser of a person"] -->|"session cookie, https"| proxy["Reverse proxy"]
     client["AI client"] -->|"token, https"| proxy
+    kicad["KiCad"] -->|"key or token, https"| proxy
     proxy --> web["web"]
     web --> db[("PostgreSQL")]
     web --> storage[("File storage")]
@@ -18,9 +19,10 @@ flowchart LR
     web -->|"sign-in"| idp["Identity provider"]
     web -->|"MPN, country, currency"| shops["Distributors"]
     worker -->|"currency codes"| rates["Exchange rates"]
+    worker -->|"approved library, token"| git["Git repository"]
 ```
 
-- Everything from a browser or an AI client is checked on every request. The app hides what a person
+- Everything from a browser, an AI client or KiCad is checked on every request. The app hides what a person
   may not do, but nothing depends on that.
 - The reverse proxy is trusted for two things: whether the request came with https, and the address
   of the caller. `TRUSTED_PROXY_COUNT` says how many proxies stand in front. A wrong number makes the
@@ -38,7 +40,8 @@ it, never by its email address, because an address can be reused or claimed.
   provider brings one.
 - Name, email address and groups are read again at every sign-in. If the provider sends no groups,
   roles that come from groups are removed, and the log says so.
-- A person who is switched off in PartStudio is out with their next request, also in their AI clients.
+- A person who is switched off in PartStudio is out with their next request, also in their AI clients
+  and in KiCad.
 - A session ends after 12 hours. Then the provider decides again.
 
 There is one kind of account with a password: the emergency administrator, made on the command line,
@@ -87,6 +90,7 @@ refuses to change or delete these entries.
 | A foreign page sends a request in the name of a person | Every change needs the CSRF token. Cookies are `SameSite=Lax`. |
 | PartStudio inside a foreign page | `frame-ancestors 'none'` |
 | An uploaded file that runs in the browser | Files are always sent as a download with a neutral type, and always through PartStudio. Nobody gets a link into the storage. |
+| A symbol or footprint with a script in it | The browser never gets the uploaded file, but a drawing that PartStudio made of it. Every text in it is written as text, and it is shown as an image, in which no script runs. |
 | A picture that attacks its reader, or tells where it was taken | Pictures, also those in comments, are checked for size, decoded and written again as WebP. The original is not kept. Only what PartStudio has written itself is shown in the browser. |
 | A link in the data that runs a script | Links to datasheets and repositories must be web addresses. |
 | Someone reads along | https is required, HSTS lasts a year, cookies are only sent over https. |
@@ -99,16 +103,23 @@ every one that was changed or lost. The worker checks every night that all of th
 An upload is written to a temporary file and never held in memory. A manufacturing file can have
 200 MB, an image in a comment 30 MB, a price list and a picture 10 MB, a BOM 5 MB.
 
+CAD files are different, because PartStudio has to read them. All files of one upload together can have 100
+MB. The reader is our own code: it accepts lists of a limited depth, numbers of a limited size and models up
+to 100 MB, and refuses everything that it does not know. It never opens a file or an address that is named
+in an upload. A STEP file is read by a program of its own in the worker, with a limit of three minutes. This
+program is not ours, so it gets no secrets, and if it fails, only the 3D view is missing.
+
 In the Excel file with the BOM every text is stored as text, so that a value such as `=1+1` never
 becomes a formula.
 
 ## AI clients
 
-An AI client works for one person and never sees more than that person. It signs in with OAuth, and
+An AI client works for one person and may never do more than that person. It signs in with OAuth, and
 PartStudio itself is the server for that, in `interfaces/web/oauth.py`:
 
 - A client introduces itself, which gives it access to nothing. The person then sees who asks, and
-  chooses what it may see. This page cannot be skipped.
+  chooses what it may read and prepare. This page cannot be skipped, and nothing that it could prepare is
+  chosen from the start.
 - A name is only shown as proven if the client is described at an https address of its publisher.
 - Codes go only to https addresses or to the computer of the person. PKCE is required.
 - An access token lasts one hour. It can be renewed for 30 days, each time with a new key. If an old
@@ -121,9 +132,46 @@ What an AI client reads leaves PartStudio and goes to the company that runs the 
 whole area is off at first, why an administrator decides which privileges are possible at all, and why
 prices are not among them at the start.
 
-Texts in PartStudio are written by many people, and one could try to give orders to a model. The tools
-only read, so the damage would be limited to a wrong answer. Clients are told to treat these texts as
-data.
+**A model can be wrong, and somebody can mislead it.** Texts in PartStudio, a datasheet or a website could try to
+give it orders. Clients are told to treat such texts as data, but PartStudio does not rely on it:
+
+- A client only prepares. Its person checks the draft and sends it, and somebody else approves it. No tool can
+  do one of these steps, and the build fails if one tries (contract 6 in [structure.md](structure.md)).
+- Whatever would count at once has no tool. Three things do not wait for their person: the name of a new
+  manufacturer, a new PCB, and a proposed MPN for an approved part, which waits for the approvers at once.
+  Clients are told to ask their user before each of them, and none of them makes anything valid.
+- Everything it did carries its name, for the reviewer and in the audit log. Administrators can filter by that.
+- A person can have at most 100 open drafts of a kind that clients prepared.
+- Ending a connection works at the next call. What was prepared stays, and can be discarded.
+
+## KiCad
+
+KiCad gets the approved library and nothing else, in the name of one person. That person needs the
+privileges `part.view` and `cad.download`, and must have signed in to PartStudio within
+`KICAD_SIGN_IN_DAYS`. Otherwise KiCad gets no more data until the next sign-in. So the identity provider
+still decides who has access.
+
+**The HTTP library and the package manager cannot sign in.** For them each computer has a key:
+
+- The key is shown once. Only its checksum is stored, and removing it works at once.
+- For the package manager it is a part of the address, and KiCad stores it in its settings as it is. So
+  whoever can read the files of a computer can read the library too. That is why a key can do nothing else,
+  belongs to one computer and shows when and by which program it was used last.
+- PartStudio leaves keys out of its log. **A reverse proxy does not know them**, so its own log contains the
+  addresses with the keys. Keep that log as short as possible, or without the path `/kicad/`.
+
+**The panel signs in** with OAuth, like an AI client, and with four differences:
+
+- The client is fixed. Its code goes only to `127.0.0.1`, and the person has to agree each time.
+- Its tokens are only good for starting the page of the panel. `/mcp` refuses them, and the panel refuses
+  those of AI clients.
+- KiCad can only give the page an address. So it gets one that works once and only for a minute. It leaves a
+  signed cookie that scripts cannot read and that is sent only to the API. The cookie is no session: it is
+  accepted by six operations that read, and a test calls all others with it and expects a refusal.
+- KiCad keeps the cookie, also when somebody signs out there. PartStudio removes it as soon as KiCad opens the
+  page without a token.
+
+**Nothing from KiCad changes anything** in PartStudio. New symbols come in through the browser.
 
 ## Outgoing requests
 
@@ -135,19 +183,23 @@ PartStudio sends as little as possible:
 | Distributors | The MPN, the country and the currency. Never a quantity, a product or a name. | Someone opens the page of an MPN. Only providers that an administrator turned on are asked. |
 | Exchange rates | Codes of currencies | Every six hours, unless turned off, and when an administrator asks for it |
 | Address of an AI client | Nothing about PartStudio | A client introduces itself by its address |
+| Git repository | The approved symbols and footprints, and the address of PartStudio | After an approval, only if `KICAD_GIT_URL` is set |
 
-The last one is a request to an address that a stranger chose. The library for it refuses addresses
-inside the company network, follows no redirects and stops after five seconds. All other addresses
-are fixed by the configuration or the code.
+An AI client chooses its address itself, so this is a request to an address of a stranger. The library for
+it refuses addresses inside the company network, follows no redirects and stops after five seconds. All
+other addresses are fixed by the configuration or the code.
 
 ## Secrets
 
-Secrets come from environment variables, never from files in the repository or from the database. If a
-value is wrong, the message names the variable and not the value. `SECRET_KEY` signs the sessions. If it
-changes, everybody has to sign in again, and nothing else is lost.
+Secrets come from environment variables, never from files in the repository or from the database. If a value
+is wrong, the message names the variable and not the value. `SECRET_KEY` signs the sessions. If it changes,
+everybody has to sign in again, and nothing else is lost. Other programs that PartStudio starts, `git` and
+the reader of STEP files, do not get to see them (`core/programs.py`). The token for the Git repository is
+handed to `git` alone, neither in a file nor in the list of processes, and never to another address than the
+configured one.
 
 The log has one line per request, with the path and without what stands behind the question mark. So
-searches and tokens are not in it. A person appears in it by their ID.
+searches and tokens are not in it, and the keys of computers are replaced. A person appears in it by their ID.
 
 ## Where it is in the code
 
@@ -159,7 +211,10 @@ searches and tokens are not in it. A person appears in it by their ID.
 | Session, CSRF token and errors of the API | `interfaces/api/auth.py`, `interfaces/api/errors.py` |
 | Rules for the browser, and that every page needs a sign-in | `interfaces/web/middleware.py` |
 | Cookies, https, passwords, limits of uploads, OAuth | `config/settings.py` |
-| Sign-in of AI clients, and what their tokens are good for | `interfaces/web/oauth.py`, `platform/connections/tokens.py` |
+| Sign-in of AI clients and of KiCad's panel, and what their tokens are good for | `interfaces/web/oauth.py`, `platform/connections/tokens.py` |
+| Keys of computers with KiCad | `platform/connections/tool_keys.py`, `interfaces/eda/kicad/access.py` |
+| The page in KiCad: the address that works once, its cookie, and what it may read | `platform/connections/panel.py`, `interfaces/panel_cookie.py`, `interfaces/api/auth.py` |
+| Reading CAD files | `domain/cad/uploads.py`, `domain/cad/kicad/sexpr.py`, `domain/cad/kicad/scene.py` |
 | Sending files and pictures | `interfaces/api/files.py`, `platform/files/pictures.py` |
 | Triggers that protect history | `0002_protection.py` in the migrations of the modules, `0003_entry_images.py` for images in comments |
 
@@ -168,7 +223,9 @@ searches and tokens are not in it. A person appears in it by their ID.
 - **Protection inside PartStudio is per privilege, not per record.** Whoever may see parts sees all
   parts. There are no secret products and no separation between organisations.
 - **Uploaded files are not scanned for viruses.** People who download manufacturing files open them
-  in their own programs.
+  in their own programs. Symbols, footprints and 3D models get to every engineer after their approval.
+- **The copy in the Git repository** is protected by the service where it lies. Whoever may read the repository
+  there sees all approved symbols and footprints.
 - **Encryption of the database, the storage and the backups** is a matter of the servers.
 - **There is no limit on the number of requests** of a person who is signed in.
 
@@ -181,3 +238,4 @@ Ask these questions when you review a change:
 3. Can a text from outside end up in an address, a file name, a CSV file or HTML?
 4. Does it send something outside that is not in the table above?
 5. Does it write something into the log that a person typed?
+6. Does an operation accept the cookie of the page in KiCad (`IN_KICAD`) although this page does not need it?

@@ -15,6 +15,7 @@ from partstudio.domain.parts.models import (
     PartOrigin,
 )
 from partstudio.domain.parts.numbering import (
+    accept_number,
     close_reservation,
     delete_reservation,
     next_kpn,
@@ -117,6 +118,16 @@ def test_a_number_exists_only_once(boss, ada, resistors, berlin):
     for kpn in ("R-10k", "r-10K"):
         with pytest.raises(Invalid, match=r"R-10k already exists\. It is a part of Berlin"):
             existing(ada, resistors, kpn, paris)
+
+
+def test_a_number_that_a_tool_could_not_tell_from_another_one(ada, resistors, berlin):
+    """KiCad writes _ for characters such as /, and shows only one part of each name."""
+    part = existing(ada, resistors, "C0805-1u/25", berlin)
+    for kpn in ("C0805-1U_25", "C0805-1U:25"):
+        with pytest.raises(Invalid, match="too similar to C0805-1u/25: both are called"):
+            existing(ada, resistors, kpn, berlin)
+    existing(ada, resistors, "C0805-1U25", berlin)
+    assert accept_number(berlin, resistors, "C0805-1U_25", of=part) == "C0805-1U_25"
 
 
 def test_automatic_numbers_skip_those_of_other_organisations(boss, ada, resistors, berlin):

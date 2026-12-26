@@ -105,9 +105,59 @@ An organisation decides how its parts get a number:
   old ranges and numbers keep their meaning.
 - **A typed number can be corrected until the part is approved for the first time.** From then on
   it is final, like an issued number from its first second.
+- **EDA tools must be able to tell numbers apart.** KiCad writes `_` for characters such as `/` and `:`
+  in the name of a part. A typed number that would get the name of another part there is refused.
 
 Lists show R2 before R10. The database writes the column `kpn_order` for that, in which every
 number has at least ten digits.
+
+## CAD data
+
+Module `domain/cad`. What it is for is described in [eda-integration.md](eda-integration.md).
+
+```mermaid
+erDiagram
+    Part ||--o{ Assignment : "gets"
+    Part ||--o{ PartCad : "has, one per tool"
+    Assignment ||--o{ PartCad : "is valid as"
+    CadRevision ||--o{ Assignment : "says for a part"
+    CadRevision ||--o{ ItemVersion : "brings"
+    LibraryItem ||--o{ Assignment : "is symbol or footprint of"
+    LibraryItem ||--|{ ItemVersion : "is drawn as"
+    StoredFile ||--o{ ItemVersion : content
+    StoredFile ||--o| ModelView : "is shown in 3D as"
+
+    LibraryItem {
+        text tool "KiCad"
+        text kind "symbol or footprint"
+        text name "fixed once it is approved"
+        ref current "the approved version, if any"
+        ref shown "what lists show"
+    }
+    ItemVersion {
+        int number
+        text fingerprint "the same if it says the same"
+        json facts "pins, pads, sizes"
+    }
+    CadRevision {
+        ref part "empty for a change of the library"
+        text change_reason
+        text state "see approval.md"
+    }
+    Assignment {
+        text value "what the schematic shows"
+    }
+```
+
+**An assignment names the item, not its version.** So a new version of a footprint is valid for all parts that
+use it, as soon as it is approved. What a part looked like at a certain time can still be told: its assignments and
+the versions both have the dates of their approvals.
+
+**`LibraryItem` works like a part**: `current` is the approved version, and `shown` is what lists show. A name
+exists once for each kind and tool, whatever its capital letters, because footprints are files.
+
+**Made by the worker** are the 3D views (`ModelView`) and the packages for KiCad (`Package`). Both can be made
+again at any time.
 
 ## PCBs and products
 
@@ -201,14 +251,14 @@ These tables belong to the platform and know nothing about parts.
 | Module | Tables |
 |---|---|
 | `platform/identity` | `User`, `Role`, `RolePrivilege`, `RoleAssignment` (given by hand, or by a group of the sign-in provider), `GroupMapping`, and the security keys in the table `mfa_authenticator` of allauth |
-| `platform/reviews` | `Entry` (the conversation), `EntryImage` (the images in it), `ReviewRequest` (who was asked), `Contributor` (who worked on it) |
-| `platform/audit` | `AuditEvent` |
+| `platform/reviews` | `Entry` (the conversation), `EntryImage` (the images in it), `ReviewRequest` (who was asked), `Contributor` (who worked on it, and through which AI client) |
+| `platform/audit` | `AuditEvent`, which also names the AI client |
 | `platform/files` | `StoredFile` (checksum and size of a file in the object storage), `Picture` |
 | `platform/jobs` | `JobResult`, and the queue of Procrastinate |
-| `platform/connections` | `Connection` of a person with an AI client and what it may see, `AllowedPrivilege`, and the tokens of the OAuth library |
+| `platform/connections` | `Connection` of a person with an AI client or with KiCad's panel, and what it may do; `AllowedPrivilege`; `ToolKey` (the key of a computer with KiCad); and the tokens of the OAuth library |
 
-Everything that is approved inherits from `Reviewable`: part revisions, MPNs, uses of MPNs and PCB
-revisions. So they all have the same columns: the state, a version, who created, sent and decided
+Everything that is approved inherits from `Reviewable`: part revisions, changes of CAD data, MPNs, uses
+of MPNs and PCB revisions. So they all have the same columns: the state, a version, who created, sent and decided
 it, and when. [approval.md](approval.md) explains them.
 
 The tables of `reviews` and `audit` refer to other records by type and ID, without a foreign key.
@@ -228,6 +278,8 @@ code has mistakes and somebody may work on the database by hand.
 | A part has one open revision at most | `part_one_open_revision` |
 | Lists show the approved revision as soon as there is one | `part_shows_approved` |
 | An MPN exists once per manufacturer, and once in the list of a part | `mpn_once_per_maker`, `mpn_once_per_part` |
+| A symbol or footprint exists once by its name, and a part has one set of CAD data per tool | `library_item_once`, `part_cad_once` |
+| A part has one open change of its CAD data at most | `cad_one_open_revision` |
 | A part number stands once in a BOM | `bom_kpn_once` |
 | A price belongs to an MPN or to a part, never to both | `offer_price_one_target` |
 | What is decided has a date of the decision, what is open has none | one per table, `…_decided` |
@@ -241,7 +293,9 @@ for images in `0003_entry_images.py`. They use two functions from the migration 
 | Audit log, conversation and its images, status checks, downloaded BOMs, offered prices | Can never be changed or deleted |
 | Parts | Never deleted. Number, category and organisation are fixed, for a typed number from the first approval on. An approved part cannot become unapproved. |
 | Part revisions and PCB revisions | Never deleted, and fixed once they are decided |
-| Values, BOM lines and manufacturing files | Can only be written while their revision is a draft |
+| Changes of CAD data | Never deleted, and fixed once they are decided |
+| Symbols and footprints | An approved one is never deleted, and it keeps its name. |
+| Values, versions of symbols and footprints, assignments, BOM lines and manufacturing files | Can only be written while their revision is a draft |
 | MPNs | Never deleted. An approved one keeps its number. Its manufacturer may change, because two spellings of one company can be merged. |
 | Uses of MPNs | Never deleted, and fixed once they are rejected or have ended |
 | Offers and purchases | Never deleted |
@@ -256,10 +310,13 @@ made a change, and the log contains the text of the trigger.
 | Reserved range | As long as no part has a number from it |
 | Parameter | As long as no part has a value for it. Otherwise it is taken out of use. |
 | Manufacturing file | While the revision is a draft |
+| Symbol or footprint, and a version of it | While its change is a draft. The audit log says that it was there. |
+| Key of a computer with KiCad | Always. The audit log says that it was there. |
+| 3D view, package for KiCad | By scheduled jobs, which can make them again |
 | PCB or part of a product | Always. The audit log says that it was there. |
 | Manufacturer, spelling of a name | A manufacturer when it is merged into another, which takes over its MPNs |
 | Role, group mapping | A role when nobody has it |
-| Connection of an AI client | Always, with all its tokens |
+| Connection of an AI client or of KiCad's panel | Always, with all its tokens |
 | Security key | Always, with the password or on the server. The audit log says that it was there. |
 | Picture | Always, and for good, because it can show a person |
 | Tag | By itself, when no product has it |

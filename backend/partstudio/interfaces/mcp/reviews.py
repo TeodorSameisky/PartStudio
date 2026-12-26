@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable
 
+from partstudio.domain.cad.models import CadRevision
 from partstudio.domain.manufacturers.models import ManufacturerPart
 from partstudio.domain.parts.avl import listed_uses, uses_decided_with
 from partstudio.domain.parts.comparison import compare_part
@@ -11,19 +12,21 @@ from partstudio.domain.products.comparison import compare_pcb
 from partstudio.domain.products.models import PcbRevision
 from partstudio.interfaces import links
 from partstudio.interfaces.mcp.facts import address, mpn_facts
+from partstudio.interfaces.mcp.library import new_versions
 from partstudio.interfaces.mcp.registry import Arguments, Facts, tool
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.inbox import Item, inbox
-from partstudio.platform.reviews.models import Reviewable, State
+from partstudio.platform.reviews.models import Reviewable, State, Step
+from partstudio.platform.reviews.workflow import followers
 
 VIEWS = (Privilege.PART_VIEW, Privilege.PRODUCT_VIEW)
 
 
 @tool("My reviews", either=VIEWS)
 def my_reviews(user: User, wanted: Arguments) -> Facts:
-    """What waits for the user's review and what it would change, and their own open work.
-    At most 100 of each kind.
+    """What waits for the user's review and what it would change, and their own open work:
+    drafts, what waits for others, and what a reviewer returned. At most 100 of each kind.
 
     Reviews can only be answered on their page in PartStudio, never through this connection.
     """
@@ -35,7 +38,10 @@ def my_reviews(user: User, wanted: Arguments) -> Facts:
     return {
         "waiting_for_me": _rows(found.waiting, _changes),
         "asked_someone_else": _rows(found.others),
-        "my_open_work": _rows(found.own),
+        "my_open_work": [
+            {**row, "returned": bool(item.move and item.move.step == Step.RETURNED)}
+            for item, row in zip(found.own, _rows(found.own), strict=True)
+        ],
     }
 
 
@@ -64,6 +70,8 @@ def _changes(subject: Reviewable) -> Facts:
             }
         case ManufacturerPart():
             return {"changes": "The MPN may then be used.", "mpn": mpn_facts(subject)}
+        case CadRevision():
+            return _of_cad(subject)
         case PcbRevision():
             return _of_pcb(subject)
         case PartRevision():
@@ -92,6 +100,16 @@ def _of_pcb(revision: PcbRevision) -> Facts:
     }
 
 
+def _of_cad(revision: CadRevision) -> Facts:
+    given = revision.assignments.select_related("symbol", "footprint").first()
+    return {
+        "changes": new_versions(revision),
+        "symbol_of_the_part": str(given.symbol) if given and given.symbol else None,
+        "footprint_of_the_part": str(given.footprint) if given and given.footprint else None,
+        "reason": revision.change_reason,
+    }
+
+
 def _of_part(revision: PartRevision) -> Facts:
     found = compare_part(revision)
     in_use = listed_uses(revision.part).filter(state=State.APPROVED)
@@ -113,4 +131,5 @@ def _of_part(revision: PartRevision) -> Facts:
             for use in uses_decided_with(revision)
         ],
         "mpns_already_in_use": [str(use.manufacturer_part) for use in in_use],
+        "cad_data": [_of_cad(one) for one in followers(revision) if isinstance(one, CadRevision)],
     }

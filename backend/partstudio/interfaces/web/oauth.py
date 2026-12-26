@@ -1,4 +1,4 @@
-"""Sign-in for AI clients. PartStudio is the OAuth server for its own MCP endpoint only."""
+"""Sign-in for AI clients and for KiCad. PartStudio is an OAuth server only for its own data."""
 
 import json
 from typing import Any
@@ -10,13 +10,20 @@ from django.contrib.auth.decorators import login_not_required
 from django.core.cache import cache
 from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http.response import HttpResponseBase
 from oauth2_provider.models import AccessToken, Application
 from oauth2_provider.views import AuthorizationView, DynamicClientRegistrationView
 
 from partstudio.core.errors import DomainError
 from partstudio.interfaces.web.middleware import content_security_policy
 from partstudio.platform.connections.models import Connection
-from partstudio.platform.connections.rules import connect, grantable, tidy
+from partstudio.platform.connections.rules import (
+    LIBRARY,
+    connect,
+    connect_kicad,
+    grantable,
+    tidy,
+)
 from partstudio.platform.identity.privileges import Privilege
 
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
@@ -46,10 +53,22 @@ def _describe(application: Application, redirect_uri: str) -> dict[str, str]:
     }
 
 
-class Authorize(AuthorizationView):
-    """The page where people decide what a client may see."""
+def authorize(request: HttpRequest) -> HttpResponseBase:
+    """Every program that wants to sign in sends the person here."""
+    sent = request.POST if request.method == "POST" else request.GET
+    page: type[Authorize] = ConnectClient
+    if sent.get("client_id") == settings.KICAD_CLIENT:
+        page = ConnectKicad
+    elif not settings.MCP_ENABLED:
+        raise Http404
+    answer: HttpResponseBase = page.as_view()(request)
+    return answer
 
-    template_name = "web/connect.html"
+
+class Authorize(AuthorizationView):
+    """A page where the person agrees. The answer leads back to the program."""
+
+    resource = ""  # for what the code and its tokens are good, whatever was asked for
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         response: HttpResponse = super().dispatch(request, *args, **kwargs)
@@ -66,32 +85,12 @@ class Authorize(AuthorizationView):
         response: HttpResponse = super().get(request, *args, **kwargs)
         return response
 
-    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context: dict[str, Any] = super().get_context_data(**kwargs)
-        client_id = context.get("client_id") or self.request.POST.get("client_id")
-        redirect_uri = context.get("redirect_uri") or self.request.POST.get("redirect_uri")
-        application = Application.objects.filter(client_id=client_id).first()
-        if application and not (redirect_uri and _safe_address(redirect_uri)):
-            context["error"] = {"description": "This client uses an address that is not allowed."}
-        elif application:
-            user = self.request.user
-            context["client"] = _describe(application, redirect_uri)
-            context["choices"] = grantable(user)
-            existing = Connection.objects.filter(user=user, application=application).first()
-            context["chosen"] = (
-                list(existing.granted.values_list("privilege", flat=True))
-                if existing
-                else SUGGESTED
-            )
-        return context
-
     def form_valid(self, form: Any) -> HttpResponse:
         data = form.cleaned_data
-        # The code and its token are only good for the MCP endpoint, whatever was asked for.
-        if set(data["resource"].split()) - {settings.MCP_URL}:
-            form.add_error(None, f"Use the address {settings.MCP_URL} in your AI client.")
+        if set(data["resource"].split()) - {self.resource}:
+            form.add_error(None, f"Use the address {self.resource} in your AI client.")
             return self.form_invalid(form)
-        data["resource"] = settings.MCP_URL
+        data["resource"] = self.resource
         if not _safe_address(data["redirect_uri"]):
             form.add_error(None, "This client uses an address that is not allowed.")
             return self.form_invalid(form)
@@ -100,12 +99,9 @@ class Authorize(AuthorizationView):
         application = Application.objects.filter(client_id=data["client_id"]).first()
         if application is None:
             raise Http404
-        name = _describe(application, data["redirect_uri"])["name"]
-        sent = self.request.POST.getlist("privileges")
-        chosen = [Privilege(code) for code in sent if code in Privilege.values]
         try:
             with transaction.atomic():
-                connect(self.request.user, application, name, chosen)
+                self.connect(application, data["redirect_uri"])
                 response = self._answer(form)
                 answer = parse_qs(urlsplit(response.get("Location", "")).query)
                 if "code" not in answer:  # refused: do not keep the connection either
@@ -116,6 +112,9 @@ class Authorize(AuthorizationView):
         tidy()
         return response
 
+    def connect(self, application: Application, redirect_uri: str) -> None:
+        raise NotImplementedError
+
     def form_invalid(self, form: Any) -> HttpResponse:
         response: HttpResponse = super().form_invalid(form)
         return response
@@ -123,6 +122,58 @@ class Authorize(AuthorizationView):
     def _answer(self, form: Any) -> HttpResponse:
         response: HttpResponse = super().form_valid(form)
         return response
+
+
+class ConnectClient(Authorize):
+    """Here people decide what an AI client may do."""
+
+    template_name = "web/connect.html"
+    resource = settings.MCP_URL
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context: dict[str, Any] = super().get_context_data(**kwargs)
+        client_id = context.get("client_id") or self.request.POST.get("client_id")
+        redirect_uri = context.get("redirect_uri") or self.request.POST.get("redirect_uri")
+        application = Application.objects.filter(client_id=client_id).first()
+        if application and not (redirect_uri and _safe_address(redirect_uri)):
+            context["error"] = {"description": "This client uses an address that is not allowed."}
+        elif application:
+            user = self.request.user
+            context["client"] = _describe(application, redirect_uri)
+            choices = grantable(user)
+            context["reading"] = [one for one in choices if not one.prepares]
+            context["preparing"] = [one for one in choices if one.prepares]
+            context["chosen"] = self._chosen(application)
+        return context
+
+    def _chosen(self, application: Application) -> list[str]:
+        if self.request.method == "POST":  # something was wrong with these
+            return self.request.POST.getlist("privileges")
+        existing = Connection.objects.filter(user=self.request.user, application=application)
+        if before := existing.first():
+            return list(before.granted.values_list("privilege", flat=True))
+        return SUGGESTED
+
+    def connect(self, application: Application, redirect_uri: str) -> None:
+        name = _describe(application, redirect_uri)["name"]
+        sent = self.request.POST.getlist("privileges")
+        chosen = [Privilege(code) for code in sent if code in Privilege.values]
+        connect(self.request.user, application, name, chosen)
+
+
+class ConnectKicad(Authorize):
+    """There is nothing to choose, but nobody else can start this for the person."""
+
+    template_name = "web/connect_kicad.html"
+    resource = settings.KICAD_URL
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context: dict[str, Any] = super().get_context_data(**kwargs)
+        context["missing"] = [one for one in LIBRARY if not self.request.user.may(one)]
+        return context
+
+    def connect(self, application: Application, redirect_uri: str) -> None:
+        connect_kicad(self.request.user, application)
 
 
 class Register(DynamicClientRegistrationView):
@@ -158,7 +209,7 @@ class Register(DynamicClientRegistrationView):
                 and isinstance(data.get("client_name", ""), str)
                 and "authorization_code" in grants
             )
-        except (ValueError, TypeError, AttributeError):
+        except (ValueError, TypeError, AttributeError, RecursionError):
             return False
 
 

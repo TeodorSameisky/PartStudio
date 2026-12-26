@@ -1,33 +1,58 @@
 """Tools about parts (KPN) and manufacturer parts (MPN)."""
 
 from collections import defaultdict
+from typing import Literal
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from pydantic import Field
 
-from partstudio.core.errors import Invalid, Missing
+from partstudio.core.errors import Conflict, Invalid
+from partstudio.domain.cad.catalogue import offered
 from partstudio.domain.manufacturers.models import ENDING, ManufacturerPart, MpnStatus, Rohs
 from partstudio.domain.manufacturers.queries import find_mpns
 from partstudio.domain.parts.avl import listed_uses, proposed_mpns
-from partstudio.domain.parts.models import Category, MpnUse, Parameter, Part, PartRevision
-from partstudio.domain.parts.parameters import field_of, value_rows
-from partstudio.domain.parts.queries import find_parts, values_for
-from partstudio.domain.parts.revisions import open_revision
+from partstudio.domain.parts.models import (
+    Category,
+    MpnUse,
+    Organisation,
+    Part,
+    PartRevision,
+)
+from partstudio.domain.parts.parameters import missing_values, value_rows
+from partstudio.domain.parts.queries import PartStatus, find_parts, values_for
+from partstudio.domain.parts.revisions import editable_revision
+from partstudio.domain.pricing.distributors import get_prices
 from partstudio.insights import sustaining
 from partstudio.insights.used_parts import UsedPart
 from partstudio.interfaces import links
 from partstudio.interfaces.mcp.facts import (
     address,
+    by_parameter,
     day,
-    find_categories,
+    distributor_prices,
+    edit_version,
+    find_category,
+    find_mpn,
     find_organisation,
+    find_part,
     mpn_facts,
     offers_of,
+    parameters_by_name,
     pieces,
     prices_of,
     warning_facts,
 )
-from partstudio.interfaces.mcp.registry import MOST_ROWS, Arguments, Facts, Paged, Text, page, tool
+from partstudio.interfaces.mcp.library import cad_facts
+from partstudio.interfaces.mcp.registry import (
+    MOST_ROWS,
+    Arguments,
+    Effect,
+    Facts,
+    Paged,
+    Text,
+    page,
+    tool,
+)
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.models import State
@@ -38,7 +63,8 @@ _KPN = "For example 1102-001."
 
 @tool("List categories", Privilege.PART_VIEW)
 def list_categories(user: User, wanted: Arguments) -> Facts:
-    """List all part categories, such as resistors or connectors, with their parameters."""
+    """List all part categories, such as resistors or connectors, with their parameters. Parts
+    need a value for each required one. "organisations" give the parts their numbers."""
     counted = Category.objects.annotate(size=Count("parts")).order_by("code")
     return {
         "rows": [
@@ -48,13 +74,28 @@ def list_categories(user: User, wanted: Arguments) -> Facts:
                 "description": category.description,
                 "parts": category.size,
                 "parameters": [
-                    {"name": one.name, "kind": one.kind, "unit": one.unit, "choices": one.choices}
+                    {
+                        "name": one.name,
+                        "kind": one.kind,
+                        "unit": one.unit,
+                        "choices": one.choices,
+                        "required": one.required,
+                    }
                     for one in category.parameters.all()
                     if one.active
                 ],
+                "accepts_new_parts": category.active,
             }
             for category in counted.prefetch_related("parameters")
-        ]
+        ],
+        "organisations": [
+            {
+                "name": organisation.name,
+                "issues_numbers": bool(organisation.pattern),
+                "takes_existing_numbers": organisation.takes_existing,
+            }
+            for organisation in Organisation.objects.all()
+        ],
     }
 
 
@@ -77,6 +118,20 @@ class SearchParts(Paged):
             'parameter. Example: {"Resistance": "1k..10k"}'
         ),
     )
+    status: PartStatus | None = Field(
+        None,
+        description=(
+            "Only parts that are approved, that have an open draft or a revision in review, or "
+            "that should not be used any more."
+        ),
+    )
+    in_kicad: bool | None = Field(
+        None,
+        description=(
+            "true: only parts that KiCad offers. false: only parts that it does not offer, "
+            "because the part or its symbol is not approved."
+        ),
+    )
 
 
 @tool("Search parts", Privilege.PART_VIEW)
@@ -86,35 +141,23 @@ def search_parts(user: User, wanted: SearchParts) -> Facts:
 
     Shows the approved revision of each part, or the latest one if none is approved.
     """
-    category, parameters = None, list[Parameter]()
-    if wanted.category.strip():
-        found = find_categories([wanted.category])
-        if len(found) > 1:
-            raise Invalid(f"Choose one of: {', '.join(map(str, found))}.")
-        category = found[0]
-        parameters = list(category.parameters.filter(active=True))
-    elif wanted.values:
+    category = find_category(wanted.category) if wanted.category.strip() else None
+    if wanted.values and category is None:
         raise Invalid("Give the category to filter by parameters.")
-    by_name = {one.name.casefold(): one for one in parameters}
-    conditions = {}
-    for name, value in wanted.values.items():
-        parameter = by_name.get(name.strip().casefold())
-        if parameter is None:
-            names = ", ".join(one.name for one in parameters) or "none"
-            raise Invalid(f"There is no parameter “{name}”. Possible: {names}.")
-        conditions[parameter.pk] = value
-    organisation = find_organisation(wanted.organisation) if wanted.organisation.strip() else None
-    try:
+    parameters = [one for one in category.parameters.all() if one.active] if category else []
+    with parameters_by_name(category):
         parts = find_parts(
             query=wanted.query.strip(),
+            status=wanted.status or "",
             category=category,
-            organisation=organisation,
-            values=conditions,
+            organisation=find_organisation(wanted.organisation)
+            if wanted.organisation.strip()
+            else None,
+            values=by_parameter(category, wanted.values) if category else {},
         )
-    except Invalid as error:
-        names_of = {field_of(one.pk): one.name for one in parameters}
-        texts = [f"{names_of[key]}: {found[0]}" for key, found in error.fields.items()]
-        raise Invalid(" ".join(texts)) from error
+    if wanted.in_kicad is not None:
+        known = Q(pk__in=offered().values("pk"))
+        parts = parts.filter(known if wanted.in_kicad else ~known)
 
     def show(rows: list[Part]) -> list[Facts]:
         values = values_for(rows)
@@ -145,22 +188,26 @@ class GetPart(Arguments):
 
 @tool("Get a part", Privilege.PART_VIEW)
 def get_part(user: User, wanted: GetPart) -> Facts:
-    """Everything about one internal part: values, MPNs with datasheets, and prices.
+    """Everything about one internal part: values, MPNs with datasheets, symbol and footprint, and
+    prices.
 
-    An MPN is approved on its own (mpn_approval) and then for this part. decided_with_revision
-    names the part revision whose review also decides about the MPN.
+    The values are those of the approved revision. "newer_revision" is a change of it that is not
+    approved yet. An MPN is approved on its own (mpn_approval) and then for this part.
+    decided_with_revision names the part revision whose review also decides about the MPN.
 
-    distributor_prices are only those fetched recently. None there does not mean that no
-    distributor sells the MPN; its page fetches them.
+    "in_kicad" is what KiCad gets for the part, for whoever draws a schematic. None: KiCad does
+    not offer it. distributor_prices are only those fetched recently. None there does not mean
+    that no distributor sells the MPN; fetch_distributor_prices asks them, if you have this tool.
     """
-    parts = Part.objects.select_related("category", "organisation", "shown", "replaced_by")
-    part = parts.filter(kpn__iexact=wanted.kpn.strip()).first()
-    if part is None:
-        raise Missing(f"There is no part {wanted.kpn}.")
+    return part_facts(user, find_part(wanted.kpn))
+
+
+def part_facts(user: User, part: Part) -> Facts:
+    """Also the answer when a tool has changed the part."""
     shown, uses = part.shown, list(listed_uses(part))
-    opened = open_revision(part)
+    editable = editable_revision(part)
     prices = prices_of(user, [use.manufacturer_part for use in uses])
-    return {
+    facts: Facts = {
         "kpn": part.kpn,
         "category": str(part.category),
         "organisation": part.organisation.name,
@@ -169,9 +216,19 @@ def get_part(user: User, wanted: GetPart) -> Facts:
         "state": State(shown.state).label,
         **warning_facts(part),
         "why_do_not_use": part.do_not_use_reason or None,
-        "newer_revision_open": opened is not None and opened != shown,
-        "values": {row.parameter.name: row.shown for row in value_rows(shown) if row.shown},
+        "values": _values(shown),
         "notes": shown.notes,
+        "required_values_missing": [one.name for one in missing_values(editable)],
+        "newer_revision": {
+            "revision": editable.number,
+            "state": State(editable.state).label,
+            "reason": editable.change_reason,
+            "description": editable.description,
+            "values": _values(editable),
+            "notes": editable.notes,
+        }
+        if editable != shown
+        else None,
         "mpns": [
             {
                 **mpn_facts(use.manufacturer_part),
@@ -183,9 +240,17 @@ def get_part(user: User, wanted: GetPart) -> Facts:
             }
             for use in uses
         ],
+        "cad_data": cad_facts(user, part),
         "offers_for_the_part": offers_of(user, [part])(part),
         "page": address(links.part(part.kpn)),
     }
+    if user.may(Privilege.PART_DRAFT):
+        facts["edit_version"] = edit_version(editable)
+    return facts
+
+
+def _values(revision: PartRevision) -> dict[str, str]:
+    return {row.parameter.name: row.shown for row in value_rows(revision) if row.shown}
 
 
 def _decided_with(use: MpnUse) -> int | None:
@@ -203,6 +268,12 @@ class SearchMpns(Paged):
     custom_made: bool | None = Field(
         None, description="true: only made to our specification. false: only standard parts."
     )
+    approval: Literal["draft", "in_review", "approved", "discarded"] | None = Field(
+        None, description="Only MPNs in this state. Without it, all except discarded ones."
+    )
+    check_due: bool = Field(
+        False, description="Only MPNs whose status nobody has checked for a year."
+    )
     limit: int = Field(20, ge=1, le=50, description="Most rows to return.")
 
 
@@ -216,14 +287,17 @@ def search_mpns(user: User, wanted: SearchMpns) -> Facts:
 
     Custom made means made to our specification, so distributors do not sell it.
     distributor_prices are only those fetched recently. None there does not mean that no
-    distributor sells the MPN; its page fetches them.
+    distributor sells the MPN; fetch_distributor_prices asks them, if you have this tool.
     """
     items = find_mpns(
         query=wanted.query.strip(),
+        state=wanted.approval or "",
         status=wanted.status or "",
         rohs=wanted.rohs or "",
         custom_made=wanted.custom_made,
+        due=wanted.check_due,
     )
+    writes = user.may(Privilege.SOURCE_DRAFT)
 
     def show(rows: list[ManufacturerPart]) -> list[Facts]:
         prices, used = prices_of(user, rows), defaultdict[object, list[str]](list)
@@ -241,12 +315,49 @@ def search_mpns(user: User, wanted: SearchMpns) -> Facts:
                 "status_checked": day(item.checked_at),
                 "approved_for_parts": used[item.pk, State.APPROVED],
                 "waiting_for_parts": used[item.pk, State.IN_REVIEW],
+                **({"edit_version": edit_version(item)} if writes and item.is_open else {}),
                 **prices(item),
             }
             for item in rows
         ]
 
     return page(items, wanted, show)
+
+
+class FetchDistributorPrices(Arguments):
+    manufacturer: Text
+    mpn: Text
+    again: bool = Field(
+        False, description="Also ask the distributors whose prices were fetched recently."
+    )
+
+
+@tool(
+    "Fetch distributor prices",
+    Privilege.PART_VIEW,
+    Privilege.COST_VIEW,
+    effect=Effect.ASKS_OTHERS,
+)
+def fetch_distributor_prices(user: User, wanted: FetchDistributorPrices) -> Facts:
+    """Ask the connected distributors now for price, stock and packaging of one MPN.
+
+    Use it for single MPNs, not for whole BOMs: bom_cost and search_mpns already have the prices
+    that were fetched recently. A distributor in "without_answer" may still sell the MPN.
+    """
+    item = find_mpn(wanted.manufacturer, wanted.mpn)
+    if item.custom_made:
+        raise Conflict("This MPN is made to our specification, so no distributor sells it.")
+    answers = get_prices(user, item, ask="all" if wanted.again else "missing")
+    if not answers:
+        raise Conflict("No distributor is connected. An administrator can change that.")
+    return {
+        **mpn_facts(item),
+        "asked": [answer.provider.name for answer in answers if not answer.error],
+        "without_answer": {
+            answer.provider.name: answer.error for answer in answers if answer.error
+        },
+        "distributor_prices": distributor_prices(answers),
+    }
 
 
 # --- Risks -----------------------------------------------------------------

@@ -19,6 +19,8 @@ dependencies = [
     "pydantic-settings>=2.16",
     "requests>=2.32",
     "whitenoise>=6.12",
+    "wn-geometer>=2026.12.9",
+    "zstandard>=0.25",
 ]
 
 [dependency-groups]
@@ -68,7 +70,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S105", "S106", "S311", "TID251"]
+"tests/*" = ["S101", "S105", "S106", "S311", "S314", "TID251"]
 # These may know HTTP.
 "partstudio/config/*" = ["TID251"]
 "partstudio/interfaces/*" = ["TID251"]
@@ -107,6 +109,7 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = [
     "allauth.*",
+    "geometer.*",
     "oauth2_provider.*",
     "oauthlib.*",
     "storages.*",
@@ -138,7 +141,7 @@ name = "Domain modules build on each other in one direction"
 type = "layers"
 layers = [
     "partstudio.domain.pricing",
-    "partstudio.domain.products",
+    "partstudio.domain.products | partstudio.domain.cad",
     "partstudio.domain.parts",
     "partstudio.domain.manufacturers",
 ]
@@ -159,6 +162,7 @@ name = "Interfaces do not know each other"
 type = "independence"
 modules = [
     "partstudio.interfaces.api",
+    "partstudio.interfaces.eda",
     "partstudio.interfaces.example",
     "partstudio.interfaces.first_version",
     "partstudio.interfaces.mcp",
@@ -175,3 +179,10 @@ source_modules = [
     "partstudio.insights",
 ]
 forbidden_modules = ["ninja"]
+
+[[tool.importlinter.contracts]]
+name = "AI clients cannot send, approve or comment"
+type = "forbidden"
+source_modules = ["partstudio.interfaces.mcp"]
+forbidden_modules = ["partstudio.platform.reviews.steps"]
+allow_indirect_imports = true

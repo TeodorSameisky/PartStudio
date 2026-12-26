@@ -20,14 +20,27 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
+from partstudio.core.context import ai_client
 from partstudio.core.errors import Conflict, Missing, Outdated
 from partstudio.core.models import lock
 from partstudio.platform.audit.vocabulary import describe
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
-from partstudio.platform.reviews.models import AboutSubject, Contributor, Reviewable, State, Step
+from partstudio.platform.reviews.models import (
+    OPEN,
+    AboutSubject,
+    Contributor,
+    Reviewable,
+    State,
+    Step,
+)
+
+NONE = Q(pk__in=[])  # selects no record
+# Open records of one kind that a person has through AI clients. Nobody checks more than that, and
+# a client that goes astray must not use up part numbers, which exist for ever.
+MOST_THROUGH_CLIENTS = 100
 
 
 @dataclass(frozen=True)
@@ -54,6 +67,9 @@ class Workflow[T: Reviewable]:
     can_discard: ClassVar[bool] = True
     can_restore: ClassVar[bool] = False
     can_revoke: ClassVar[bool] = False  # end an approval, because nothing builds on it
+
+    # Another kind that can take records of this one along, see `following`.
+    goes_with: ClassVar[str] = ""
 
     # For the audit log: its area, and the words for the steps if they differ from the usual ones.
     area: ClassVar[tuple[str, str]]
@@ -87,9 +103,9 @@ class Workflow[T: Reviewable]:
         """Why this person may not approve it, besides a missing privilege and own work."""
         return ""
 
-    def decidable_by(self, actor: User, records: QuerySet[T]) -> QuerySet[T]:
-        """The records without an `obstacle` for this person."""
-        return records
+    def blocked(self, actor: User) -> Q:
+        """Selects the records with an `obstacle` for this person."""
+        return NONE
 
     def belongs_to(self, subject: T) -> Reviewable | None:
         """Another record whose decision includes this one, so it is not decided on its own."""
@@ -98,6 +114,18 @@ class Workflow[T: Reviewable]:
     def on_their_own(self, records: QuerySet[T]) -> QuerySet[T]:
         """The records that do not belong to another one."""
         return records
+
+    def following(self, leader: Any) -> QuerySet[T]:
+        """The open records that go along with a record of the kind `goes_with`.
+
+        They are sent, returned and decided together with it and have no steps of their own.
+        The leader is given by its ID, or by an `OuterRef` in a query about many leaders.
+        """
+        return self.model._default_manager.none()
+
+    def along(self, subject: T) -> Iterable[Reviewable]:
+        """What is decided together with it besides the records of `following`."""
+        return ()
 
     def approved(self, actor: User, subject: T) -> Evidence:
         """Do what follows from the approval, in the same transaction."""
@@ -178,7 +206,20 @@ def rows_about[R: AboutSubject](model: type[R], kind: str) -> QuerySet[R]:
 
 
 def contribute(actor: User, subject: Reviewable) -> None:
-    Contributor.objects.get_or_create(**reference(subject), user=actor)
+    client = ai_client.get()
+    _, is_new = Contributor.objects.get_or_create(**reference(subject), user=actor, via=client)
+    if client and is_new:
+        _limit_clients(actor, subject)
+
+
+def _limit_clients(actor: User, subject: Reviewable) -> None:
+    helped = rows_about(Contributor, subject.AUDIT_TYPE).filter(user=actor).exclude(via="")
+    records = type(subject)._default_manager.filter(Exists(helped), state__in=OPEN)
+    if records.count() > MOST_THROUGH_CLIENTS:
+        raise Conflict(
+            f"There are already {MOST_THROUGH_CLIENTS} open drafts of this kind that AI clients "
+            "prepared. Check them and send them for approval first."
+        )
 
 
 def is_own_work(actor: User, subject: Reviewable) -> bool:
@@ -188,9 +229,43 @@ def is_own_work(actor: User, subject: Reviewable) -> bool:
     return Contributor.objects.filter(**reference(subject), user=actor).exists()
 
 
-def without_own_work[T: Reviewable](
-    actor: User, workflow: Workflow[T], records: QuerySet[T]
-) -> QuerySet[T]:
+def own_work(actor: User, workflow: Workflow[Any]) -> Q:
+    """Selects the records of this kind that this person may not decide for that reason."""
     if settings.ALLOW_SELF_APPROVAL:
-        return records
-    return records.exclude(Exists(rows_about(Contributor, workflow.kind).filter(user=actor)))
+        return NONE
+    return Q(Exists(rows_about(Contributor, workflow.kind).filter(user=actor)))
+
+
+# --- Records that go along with another one ---------------------------------
+
+
+def followers(leader: Reviewable) -> list[Reviewable]:
+    """Records of other kinds that take every step together with this one."""
+    return [
+        follower
+        for flow in workflows()
+        if flow.goes_with == leader.AUDIT_TYPE
+        for follower in flow.following(leader.pk)
+    ]
+
+
+def clients_of(subject: Reviewable) -> list[str]:
+    """The AI clients that wrote in a record, or in what is decided together with it."""
+    together = [subject, *followers(subject), *workflow_of(subject).along(subject)]
+    wanted = NONE
+    for one in together:
+        wanted |= Q(**reference(one))
+    helped = Contributor.objects.filter(wanted).exclude(via="").order_by()
+    return sorted(set(helped.values_list("via", flat=True)))
+
+
+def blocked_by_followers(actor: User, workflow: Workflow[Any]) -> Q:
+    """Selects the records that take something along which this person may not approve."""
+    found = NONE
+    for other in workflows():
+        if other.goes_with == workflow.kind:
+            along = other.following(OuterRef("pk"))
+            if actor.may(other.decide):
+                along = along.filter(own_work(actor, other) | other.blocked(actor))
+            found |= Q(Exists(along))
+    return found

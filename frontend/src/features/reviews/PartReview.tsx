@@ -8,6 +8,7 @@ import { Muted } from "@/ui/Feedback";
 import { Section } from "@/ui/Page";
 import { Status } from "@/ui/Status";
 import { type Column, Table } from "@/ui/Table";
+import { CadReview } from "./CadReview";
 import styles from "./Review.module.css";
 
 const name: Column<ValueChange> = {
@@ -100,6 +101,11 @@ export function PartReview({ panel }: { panel: ReviewPanel }) {
           }}
         />
       </Section>
+      {panel.along
+        .filter(({ kind }) => kind === "cad_revision")
+        .map((cad) => (
+          <CadReview key={cad.id} panel={cad} />
+        ))}
     </>
   );
 }

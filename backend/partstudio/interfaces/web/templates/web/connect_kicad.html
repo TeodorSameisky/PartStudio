@@ -1,0 +1,21 @@
+{% extends "web/page.html" %}
+{% block title %}Connect KiCad{% endblock %}
+{% block content %}
+{% if error %}
+<h1>KiCad cannot be connected</h1>
+<p class="error" role="alert">{{ error.description|default:error.error }}</p>
+<p>Start again in KiCad.</p>
+{% elif missing %}
+<h1>Connect KiCad</h1>
+<p>You need {% for privilege in missing %}{% if not forloop.first %} and {% endif %}the privilege “{{ privilege.label }}”{% endfor %} for this. Ask an administrator.</p>
+{% else %}
+<h1>Connect KiCad?</h1>
+<p>Its panel “Remote Symbols” then shows the approved parts in your name. It can never change anything.</p>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+  <p class="muted">Only continue if you started this in KiCad yourself.</p>
+  <div class="actions"><button name="allow" value="True">Connect</button><button class="quiet">Cancel</button></div>
+</form>
+{% endif %}
+{% endblock %}

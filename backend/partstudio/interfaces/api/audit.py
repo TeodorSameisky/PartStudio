@@ -35,6 +35,7 @@ class AuditEntry(BaseModel):
     at: datetime
     person: PersonRef | None  # nobody: the system did it
     person_name: str  # as it was at that time
+    via: str  # the AI client that they used
     action: str
     item: str
     link: str | None  # to its page, if it still exists and this person may open it
@@ -93,6 +94,7 @@ def present(user: User, events: Sequence[AuditEvent]) -> list[AuditEntry]:
             at=event.at,
             person=person_or_none(event.actor),
             person_name=event.actor_label,
+            via=event.via,
             action=label(event.action),
             item=event.entity_label,
             link=pages.get((event.entity_type, event.entity_id)),
@@ -113,6 +115,7 @@ class AuditQuery(PageQuery):
     q: str = ""
     person: UUID | None = None
     system: bool = False  # only what PartStudio did by itself
+    ai: bool = False  # only what people did through an AI client
     area: str = ""
     first: date | None = None
     last: date | None = None
@@ -125,6 +128,7 @@ def list_audit_events(request: Request, query: Query[AuditQuery]) -> Page[AuditE
         query=query.q,
         actor=query.person,
         by_system=query.system,
+        by_ai=query.ai,
         area=query.area,
         first=query.first,
         last=query.last,

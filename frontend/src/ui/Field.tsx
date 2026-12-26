@@ -347,7 +347,8 @@ function usePause(value: string, onChange: (value: string) => void) {
   const sent = useRef(value);
   const change = useRef(onChange);
   change.current = onChange;
-  const router = useRouter();
+  // The panel in KiCad has none.
+  const router: ReturnType<typeof useRouter> | null = useRouter({ warn: false });
 
   // The address can change without typing, for example with the back button.
   useEffect(() => {
@@ -361,8 +362,8 @@ function usePause(value: string, onChange: (value: string) => void) {
     if (text === sent.current) return;
     const timer = setTimeout(() => {
       // Whoever has already chosen a link must not be brought back to the list.
-      const { location, resolvedLocation } = router.state;
-      if (resolvedLocation && location.pathname !== resolvedLocation.pathname) return;
+      const { location, resolvedLocation } = router?.state ?? {};
+      if (resolvedLocation && location?.pathname !== resolvedLocation.pathname) return;
       sent.current = text;
       change.current(text);
     }, 250);

@@ -14,6 +14,14 @@ import { adminQueries } from "./queries";
 /** What PartStudio does by itself, and how it went last. */
 export function JobsTab() {
   const { data } = useSuspenseQuery({ ...adminQueries.jobs(), refetchInterval: 10_000 });
+  return (
+    <Section title="Jobs" note="The worker does these by itself.">
+      <JobsTable jobs={data.jobs} running={data.worker_running} />
+    </Section>
+  );
+}
+
+export function JobsTable({ jobs, running }: { jobs: JobInfo[]; running: boolean }) {
   const { mutate, error } = useMutation({
     mutationFn: ({ name }: JobInfo) =>
       read(api.POST("/api/v1/jobs/{name}/run", { params: { path: { name } } })),
@@ -54,15 +62,15 @@ export function JobsTab() {
     },
   ];
   return (
-    <Section title="Jobs" note="The worker does these by itself.">
-      {!data.worker_running && (
+    <>
+      {!running && (
         <Banner>
           <Status tone="bad">No worker is running.</Status>
           <p>None of these jobs happen until the service “worker” is started.</p>
         </Banner>
       )}
       <ErrorText error={error} />
-      <Table label="Jobs" columns={columns} rows={data.jobs} rowKey={(job) => job.name} />
-    </Section>
+      <Table label="Jobs" columns={columns} rows={jobs} rowKey={(job) => job.name} />
+    </>
   );
 }

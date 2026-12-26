@@ -12,6 +12,8 @@ export interface AuditSearch {
   person?: string | undefined;
   /** Only what PartStudio did by itself. */
   system?: true | undefined;
+  /** Only what people did through an AI client. */
+  ai?: true | undefined;
   area?: string | undefined;
   first?: string | undefined;
   last?: string | undefined;
@@ -53,6 +55,11 @@ export const adminQueries = {
     queryOptions({
       queryKey: ["ai-clients"],
       queryFn: ({ signal }) => read(api.GET("/api/v1/ai-clients", { signal })),
+    }),
+  kicad: () =>
+    queryOptions({
+      queryKey: ["kicad", "administration"],
+      queryFn: ({ signal }) => read(api.GET("/api/v1/kicad/administration", { signal })),
     }),
   providers: () =>
     queryOptions({

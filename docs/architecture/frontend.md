@@ -8,12 +8,15 @@ together with everything else. There is no second server.
 ```
 src/api        the client, the cache, and the types made from the API
 src/app        addresses, frame with navigation, session, search dialog, error pages
-src/features   the pages, one folder per subject: parts, mpns, products, pcbs, reviews ...
+src/features   the pages, one folder per subject: parts, cad, mpns, products, pcbs, reviews ...
+src/panel      the page that KiCad shows in its panel “Remote Symbols”
 src/ui         buttons, fields, tables, dialogs. They know nothing about parts.
 src/labels.ts  the words for every code that the API sends
 src/format.ts  numbers, dates and money, written the same way everywhere
 src/styles     colours, sizes and the basic look
 ```
+
+`src/main.tsx` starts the app and `src/panel/main.tsx` the page for KiCad, both with `src/mount.tsx`.
 
 `src/ui` may not import from `src/features` or `src/app`. Biome refuses it. What several features
 need, such as the history of an item or the list of names, lies in `src/features/shared`.
@@ -28,6 +31,7 @@ The app uses few libraries, each for one job:
 | Base UI | Behaviour of dialogs, tooltips and lists for keyboard and screen reader. The look is ours. |
 | openapi-fetch | Requests with the types of the API |
 | lucide-react | Icons |
+| three.js | The 3D view of a footprint. It is large, so it is loaded only when somebody opens such a view. |
 
 There is no library for state, forms, tables or styles. What PartStudio needs of these is small and
 lies in `src/ui`.
@@ -47,9 +51,10 @@ forget one. An answer that is expensive and does not change this way is left out
 The API says which steps are possible, and the page shows these buttons. `useMay` only hides what
 would be refused anyway.
 
-**Errors have one form.** `src/api/client.ts` turns every failed request into an `ApiError` with the text
-of the server. A 401 leads to the sign-in page and back again. If the server cannot be reached, the
-app tries twice more and then says so.
+**Errors have one form.** `src/api/client.ts` turns every failed request into an `ApiError` with the text of
+the server. A 401 leads to the sign-in page and back again; the page in KiCad does something else there, so
+each of them says with `whenSignedOut` what happens. If the server cannot be reached, the app tries twice
+more and then says so.
 
 ## Addresses
 
@@ -113,13 +118,41 @@ A text that can have images is an `ImageText` (`src/ui/ImageText.tsx`). The imag
 form like any other and are sent together with the text. So nothing is uploaded before somebody
 presses the button, and nothing has to be cleaned up if they do not.
 
+**Files** are chosen or dropped in a `FilesField`, or on a whole area with `useDrop`. They are values of a form
+too. If the server is not sure what is meant, for example because a name is known already, it asks, and the same
+files are sent again with the answer (`src/features/cad/Upload.tsx`).
+
+## Drawings
+
+The server draws symbols and footprints as SVG and says where each pin and pad is
+([decision 0014](decisions/0014-our-own-pictures-of-cad-data.md)). `src/features/cad` shows them:
+
+- A `Drawing` stands in a `DrawingGroup` with those that belong to it: a symbol and its footprint, or a
+  version and the one before it. Whoever points at a pin in one of them sees it in all, also if its pad has
+  another number.
+- **The pin itself changes its colour.** It is drawn once more in blue above the drawing, with its number
+  and name. There is no frame around it and no background behind it.
+- A text can light up pins as well, with `useMarker`. The findings of the convention check do that.
+- The places of the pins are asked for when the pointer or the focus comes close, so a long list of drawings
+  stays fast. Findings further down a long page are loaded when somebody scrolls to them (`useSeen`).
+- A 3D view can be turned with the pointer, and in its large window also with the arrow keys.
+  `src/features/cad/model-view.ts` is the only file that knows three.js.
+
+## The page in KiCad
+
+`src/panel` is a second, small page with an entry of its own (`frontend/panel.html`). It uses the same drawings,
+fields and colours as the app, but it has no navigation and no links, because KiCad could not come back from
+them. It never loads itself again: KiCad has to do that, because it brings the sign-in each time.
+`src/panel/kicad.ts` speaks with KiCad, see [kicad.md](kicad.md#remote-symbols-panel).
+
 ## Design
 
 PartStudio is a tool that people use all day. The design is calm, so that the data stands out.
 
-1. **Colour only carries meaning.** Green, amber and red stand for a status, blue for the focus of the
-   keyboard. People without a picture have circles in different colours, to tell them apart. Nothing
-   is coloured to look nice. There are no gradients, badges or accent colours.
+1. **Colour only carries meaning.** Green, amber and red stand for a status, blue for what somebody points
+   at: the focus of the keyboard, and a pin in a drawing. People without a picture have circles in different
+   colours, to tell them apart. Nothing is coloured to look nice. There are no gradients, badges or accent
+   colours.
 2. **Status is a dot and a word.** Never the colour alone, because not everybody sees it.
 3. **Thin lines and space instead of boxes.** Sections are separated by their headings.
 4. **Icons for tools, words for decisions.** Edit, history and link are icons on the right, each with a
@@ -142,13 +175,14 @@ every page with axe, and whether the focus is visible.
 
 ## Delivery
 
-`npm run build` writes to `frontend/dist`. Django serves `index.html` for every address of the app, and
-the other files under `/static/app/`. Their names contain a checksum, so browsers keep them for good,
-while `index.html` is asked for every time. If somebody has a page open while a new version is
-installed, a script of the old version can be gone. The app then loads the page again by itself.
+`npm run build` writes to `frontend/dist`. Django serves `index.html` for every address of the app,
+`panel.html` for the page in KiCad, and the other files under `/static/app/`. Their names contain a
+checksum, so browsers keep them for good, while `index.html` is asked for every time. If somebody has a page
+open while a new version is installed, a script of the old version can be gone. The app then loads the page
+again by itself.
 
 The content security policy allows only scripts and styles from PartStudio itself. A library that adds
 its own style element to the page does not work here.
 
-In development `npm run dev` serves the app on port 5173 with every change visible at once, and passes
+In development `npm run dev` serves both on port 5173 with every change visible at once, and passes
 requests for the backend on to Django on port 8000.

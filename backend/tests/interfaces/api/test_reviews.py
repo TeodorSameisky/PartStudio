@@ -5,6 +5,8 @@ import io
 import pytest
 from PIL import Image
 
+from partstudio.core.context import working_through
+from partstudio.domain.parts.avl import propose_mpn
 from partstudio.platform.files import blobs
 from partstudio.platform.files.store import key_for
 from partstudio.platform.reviews.models import EntryImage
@@ -58,6 +60,16 @@ def test_from_draft_to_approval(ada, ben, address) -> None:
     assert done["state"] == "approved" and done["decided_by"]["name"] == "ben"
     assert [one["step"] for one in done["conversation"]][-1] == "approved"
     assert reviewer.get("/reviews/count") == {"waiting": 0}
+
+
+def test_reviewers_see_what_an_ai_client_prepared(ada, ben, part) -> None:
+    item = world.approved_mpn(ada, ben, "NEW-1")
+    with working_through("Claude Code"):
+        use = propose_mpn(ada, part, item, reason="It fits")
+    found = Api(ben).get(f"/reviews/mpn_use/{use.pk}")
+    assert found["ai_clients"] == ["Claude Code"]
+    said = [(one["author"]["name"], one["via"], one["text"]) for one in found["conversation"]]
+    assert said == [("ada", "Claude Code", "It fits")]
 
 
 def test_images_in_the_conversation(ada, ben, nobody, address) -> None:

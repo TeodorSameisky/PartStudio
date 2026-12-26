@@ -29,6 +29,12 @@ export const securityKeysQuery = queryOptions({
   queryFn: ({ signal }) => read(api.GET("/api/v1/session/security-keys", { signal })),
 });
 
+/** What KiCad gets, and the computers of the person who is signed in. */
+export const kicadQuery = queryOptions({
+  queryKey: ["kicad"],
+  queryFn: ({ signal }) => read(api.GET("/api/v1/kicad", { signal })),
+});
+
 /** The AI clients of the person who is signed in. */
 export const connectionsQuery = queryOptions({
   queryKey: ["connections"],

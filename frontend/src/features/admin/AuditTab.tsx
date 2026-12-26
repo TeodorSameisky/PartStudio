@@ -8,6 +8,7 @@ import { type AuditSearch, adminQueries } from "./queries";
 
 const route = getRouteApi("/admin/audit-log");
 const SYSTEM = "system";
+const AI = "ai";
 
 /** Everything that was changed, by whom, and why. */
 export function AuditTab() {
@@ -31,15 +32,17 @@ export function AuditTab() {
           plain
           label="Person"
           any="Everybody"
-          value={search.system ? SYSTEM : search.person}
+          value={search.system ? SYSTEM : search.ai ? AI : search.person}
           options={[
             [SYSTEM, "PartStudio itself"],
+            [AI, "Anybody via an AI client"],
             ...filters.people.map((one) => [one.id, one.name] as const),
           ]}
           onChange={(person) =>
             change({
-              person: person === SYSTEM ? undefined : person,
-              system: person === SYSTEM ? true : undefined,
+              person: person === SYSTEM || person === AI ? undefined : person,
+              system: person === SYSTEM || undefined,
+              ai: person === AI || undefined,
             })
           }
         />

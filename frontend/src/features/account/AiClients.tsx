@@ -2,8 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { api, type ConnectedClient, type OwnConnections, read } from "@/api";
 import { useSession } from "@/app/session";
-import { Disconnect, usePrivilegeNames } from "@/features/shared/Clients";
-import { PrivilegeFields } from "@/features/shared/PrivilegeFields";
+import { ClientChoices, DisconnectClient } from "@/features/shared/Clients";
 import { connectionsQuery } from "@/features/shared/queries";
 import { count } from "@/format";
 import { Actions, Button, IconButton } from "@/ui/Button";
@@ -13,14 +12,14 @@ import { Form, FormError, useForm } from "@/ui/Form";
 import { Page, Section } from "@/ui/Page";
 import { type Column, Table } from "@/ui/Table";
 import { Day } from "@/ui/Time";
-import { AccountTabs } from "./AccountPage";
+import { useAccountTabs } from "./AccountPage";
 
-/** The AI clients that read PartStudio in the name of this person. */
+/** The AI clients that work in PartStudio in the name of this person. */
 export function AiClients() {
   const session = useSession();
   const { data: own } = useSuspenseQuery(connectionsQuery);
   return (
-    <Page title="Account" tab="AI clients" tabs={<AccountTabs />}>
+    <Page title="Account" tab="AI clients" tabs={useAccountTabs()}>
       {session.ai_clients ? (
         <>
           <Connect own={own} />
@@ -37,13 +36,13 @@ function Connect({ own }: { own: OwnConnections }) {
   return (
     <Section
       title="Connect a client"
-      note="An AI client, such as Claude, can answer questions about parts, products and BOMs. It can only read, and you choose what."
+      note="An AI client, such as Claude, can answer questions about parts, products and BOMs, and prepare drafts for you. You choose what it may do. Only people can approve something."
     >
       {own.possible.length > 0 ? (
         <>
           <p>
             Add this address in the client as a remote MCP server. It then opens PartStudio, where
-            you decide what it may see.
+            you decide what it may do.
           </p>
           <CopyText text={own.address} label="Copy the address" />
           <p>In Claude Code:</p>
@@ -60,14 +59,9 @@ function Connect({ own }: { own: OwnConnections }) {
 }
 
 function Connections({ own }: { own: OwnConnections }) {
-  const nameOf = usePrivilegeNames();
   const columns: Column<ConnectedClient>[] = [
     { key: "name", header: "Client", main: true, cell: (client) => client.name },
-    {
-      key: "privileges",
-      header: "It may",
-      cell: (client) => client.privileges.map(nameOf).join(", "),
-    },
+    { key: "privileges", header: "It may", cell: (client) => client.it_may },
     {
       key: "created",
       header: "Connected",
@@ -90,15 +84,15 @@ function Connections({ own }: { own: OwnConnections }) {
             trigger={
               <IconButton
                 icon={Pencil}
-                label={`Change what ${client.name} may see`}
-                hint="Change what it may see"
+                label={`Change what ${client.name} may do`}
+                hint="Change what it may do"
               />
             }
-            title={`What ${client.name} may see`}
+            title={`What ${client.name} may do`}
           >
             {(close) => <PrivilegesForm client={client} own={own} close={close} />}
           </Dialog>
-          <Disconnect client={client} />
+          <DisconnectClient client={client} />
         </>
       ),
     },
@@ -140,7 +134,7 @@ function PrivilegesForm({
   });
   return (
     <Form form={form} guard={false}>
-      <PrivilegeFields {...form.field("privileges")} possible={own.possible} />
+      <ClientChoices {...form.field("privileges")} possible={own.possible} />
       <FormError form={form} />
       <Actions>
         <Button type="submit" look="main" busy={form.busy}>

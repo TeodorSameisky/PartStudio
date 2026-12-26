@@ -4,6 +4,7 @@ import { api, read, type SearchArea } from "@/api";
 export const areaNames: Record<SearchArea["area"], string> = {
   parts: "Parts",
   mpns: "MPNs",
+  library: "Symbols and footprints",
   products: "Products",
   pcbs: "PCBs",
 };

@@ -14,6 +14,7 @@ const MOST = 20;
 const lists = {
   parts: "/parts",
   mpns: "/mpns",
+  library: "/library",
   products: "/products",
   pcbs: "/pcbs",
 } as const satisfies Record<SearchArea["area"], string>;

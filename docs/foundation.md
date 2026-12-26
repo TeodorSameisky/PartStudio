@@ -1,8 +1,8 @@
 # PartStudio foundation
 
-Status: revision 41, 2026-12-25. This document says **what** PartStudio does and which rules it follows. How it is built is in the [architecture](architecture/README.md).
+Status: revision 44, 2026-12-25. This document says **what** PartStudio does and which rules it follows. How it is built is in the [architecture](architecture/README.md).
 
-The proof of concept was rebuilt with the same rules. Built: parts, parameters, numbering, MPNs, products with their PCBs, approval, offers and costs, and AI clients that read. **Planned, not built:** CAD data (4.1, 4.2), library parity (5) and the EDA connections (6).
+The proof of concept was rebuilt with the same rules. Built: parts, parameters, numbering, MPNs, symbols and footprints, products with their PCBs, approval, offers and costs, the connection to KiCad, and AI clients that read and prepare drafts. **Planned, not built:** CAD data for a second tool such as PADS (6), and library parity (5).
 
 Background: *Web KPS Technical Specification v1.0* ("the spec"; § numbers refer to it). Where the two differ, this document applies.
 
@@ -13,14 +13,16 @@ PartStudio is a component library that does not depend on one EDA tool. One inte
 Decided by the project owner:
 
 - The Oracle archive is dropped, and with it the legacy workspace and the three-database design.
-- Storage comes first. EDA connections follow once it works.
+- Storage came first. KiCad is the first EDA tool that is connected, in version 11 or newer.
+- Engineers upload symbol, footprint and 3D model together, and somebody reviews them in PartStudio. KiCad gets the parts over HTTP, the files as a package for its package manager, and both in a panel beside the schematic.
+- KiCad's Design Workspace (MDW) is new and may follow once it has settled. The copy of the library in a Git repository prepares for it.
 - Several EDA tools are supported per KPN.
 - Hosting is a Coolify instance that deploys automatically from this repository.
 - One installation serves one company. It can consist of several organisations that number their parts in different ways, for example after a merger. They share one library, and every number exists only once.
 - Only administrators manage categories.
 - Users sign in through Authentik or Microsoft Entra ID.
 - User privileges are configurable.
-- The link of a part is permanent, because EDA symbols are going to contain it.
+- The link of a part is permanent, because schematics contain it.
 - Every user can have an MCP connection limited to a subset of their own privileges.
 - Everything runs on Coolify for now, with RustFS as file storage. Moving the whole system to Azure must stay possible, but is not planned.
 
@@ -32,7 +34,8 @@ Decided by the project owner:
 | Framework | Django, LTS releases only | Sign-in, permissions, migrations and transactions come from one maintained project |
 | Database | PostgreSQL | Constraints, transactions, search, and JSON where needed |
 | API | Django Ninja | Typed endpoints and an OpenAPI document, from which the app gets its types |
-| Pages | React and TypeScript, served by the same container | Large tables, comparisons, and later viewers for symbols, footprints and 3D models |
+| Pages | React and TypeScript, served by the same container | Large tables, comparisons, and drawings in which pins and pads belong together |
+| 3D views | [geometer](https://github.com/wavenumber-eng/geometer) in the worker, three.js in the browser | Reads STEP files without KiCad on the server |
 | Background work | Job queue stored in PostgreSQL | No Redis to operate |
 | Files | Object storage through django-storages: RustFS (S3) now, Azure Blob Storage as an option | One storage interface in the code, two tested backends |
 | Sign-in | OpenID Connect (OIDC) | One implementation covers Authentik and Entra ID |
@@ -50,7 +53,7 @@ Each fact has exactly one authoritative home.
 |---|---|---|
 | **PostgreSQL** | Parts, parameters, manufacturers, revisions, approvals, audit, and which file belongs to what | File contents |
 | **Object storage** (RustFS or Azure Blob) | Every file: symbols, footprints, 3D models, datasheets, original imports | Meaning; a file is only its content and checksum |
-| **Git** | PartStudio source code. Later also a *generated* KiCad library that engineers clone | Anything that exists only there |
+| **Git** | PartStudio source code. Another repository can have a *generated* copy of the approved KiCad library | Anything that exists only there |
 
 ### Why Git is not the master for CAD files
 
@@ -60,9 +63,9 @@ The spec (§10.5) keeps CAD files in Git. With several tools, object storage is 
 - Approval happens in one place. If Git were also a master, a commit could change an approved footprint without review.
 - A revision points to an exact file that cannot change.
 
-Git remains useful for *distribution*: KiCad needs its libraries on the engineer's PC. PartStudio will publish approved KiCad files to a Git repository that can be rebuilt at any time.
+KiCad needs symbols and footprints on the engineer's computer. PartStudio builds a package with all approved ones, and KiCad's own package manager installs it and offers its updates. Git remains useful as a *copy*: PartStudio can write the approved files into a repository, for example on GitHub, with one readable commit for what was approved. Nobody else writes there, and an empty repository is filled again at any time. The Design Workspace of KiCad could later read the library there. [kicad.md](architecture/kicad.md) explains and compares the ways.
 
-The cost: a symbol edited in KiCad must come back through an upload or import, not a direct commit.
+The cost: a symbol edited in KiCad must come back through an upload, not a direct commit.
 
 ### File rules
 
@@ -73,48 +76,37 @@ The cost: a symbol edited in KiCad must come back through an upload or import, n
 
 ## 4. Data model
 
-What is stored today, with diagrams, is in [data-model.md](architecture/data-model.md). This is the plan for CAD data, sections 4.1 and 4.2:
+What is stored, with diagrams, is in [data-model.md](architecture/data-model.md).
 
-```mermaid
-erDiagram
-    PART ||--o{ CAD_SET : "one per EDA tool"
-    EDA_TOOL ||--o{ CAD_SET : for
-    CAD_SET ||--o{ CAD_SET_REVISION : has
-    CAD_SET_REVISION ||--o{ CAD_SET_ITEM : contains
-    CAD_ITEM_REVISION ||--o{ CAD_SET_ITEM : "is used by"
-    CAD_ITEM ||--o{ CAD_ITEM_REVISION : has
-    CAD_ITEM_REVISION ||--o{ CAD_FILE : "is stored as"
-    STORED_FILE ||--o{ CAD_FILE : "is content of"
-    CAD_ITEM_REVISION ||--o{ PARITY_CHECK : "is compared in"
-```
+### 4.1 CAD data of a part
 
-### 4.1 The EDA container: `cad_set` (planned)
+A part can have CAD data for each EDA tool, separate from its electrical definition. For KiCad that is one symbol, one footprint and the value that the schematic shows. The 3D model is a part of the footprint.
 
-A `cad_set` is the "EDA part container": everything one tool needs to use one KPN.
+- Symbol, footprint and 3D model are uploaded together on the page of the part. What the library already has, such as an 0603 footprint, is chosen instead.
+- **A change of the CAD data creates no new part revision.** Adding KiCad data must not force a new approval of the electrical definition.
+- **A new part is approved together with its CAD data**, by one person in one step. Later changes of the CAD data have a review of their own.
+- PartStudio compares the pins of the symbol with the pads of the footprint. A pin without a pad has to be corrected before the review. A pad without a pin is a note for the reviewer.
+- A different physical package still means a different KPN, so every approved MPN fits. Several footprints for the *same* package, such as dense and hand-solder, are not possible yet.
+- KiCad gets only approved parts with approved CAD data.
+
+### 4.2 The library of symbols and footprints
+
+Hundreds of resistors use one 0603 footprint. Symbols and footprints are therefore separate, shared records with versions, not copies inside each part. All organisations share them.
 
 | Table | Key content |
 |---|---|
-| `eda_tool` | PADS, KiCad, ... plus a `NEUTRAL` entry for STEP models shared by all tools |
-| `cad_set` | part, tool; unique together |
-| `cad_set_revision` | state, base revision, **pin map**, tool-specific attributes; immutable once approved |
-| `cad_set_item` | CAD item revision, role (symbol, footprint, 3D model, other), variant, default flag, 3D offset and rotation |
-
-A new CAD set revision does not create a new part revision. Adding KiCad data must not force a new approval of the electrical definition.
-
-The part itself no longer owns a symbol or footprint. A CAD set may hold footprint variants for the *same* physical package, such as dense and hand-solder. A different physical package still means a different KPN, so every approved MPN fits.
-
-### 4.2 Shared CAD items: `cad_item` (planned)
-
-Hundreds of resistors use one 0603 footprint. Symbols, footprints and models are therefore separate, shared, revisioned records, not copies inside each part.
-
-| Table | Key content |
-|---|---|
-| `cad_item` | tool, kind, library name, item name; unique together |
-| `cad_item_revision` | state, format and version, facts extracted from the file (pins, pads, sizes) |
-| `cad_file` | links a revision to one or more stored files, with original filename |
+| `library_item` | tool, kind, name; unique together, and fixed after the first approval |
+| `item_version` | file, facts extracted from it (pins, pads, sizes), a fingerprint of what it says |
+| `cad_revision` | a change for one part or of the library: reason and state; immutable once decided |
+| `assignment` | part, symbol, footprint and value |
 | `stored_file` | SHA-256 (unique), size, media type |
 
-When a shared item gets a new approved revision, the CAD sets using the old one are listed for update. They do not change silently.
+- **A new version is approved once and is then valid for every part that uses it.** The upload says how many parts that are and asks first. The review compares the pins of all of them again.
+- **Uploading the same thing again changes nothing**, whichever version of KiCad has saved it.
+- **The review needs no KiCad.** PartStudio shows the drawings of symbol and footprint, the 3D view, and what is different from the version before. Pointing at a pin marks its pad, and the other way round.
+- **Findings by the [KiCad Library Convention](https://klc.kicad.org) are advice.** They mark the pins that they are about and stop nobody. Rules that do not fit the company can be turned off.
+- What belongs to a part and not to a drawing, such as an MPN, is taken out of the file. The reviewer sees it.
+- Files of a newer KiCad than the company uses are refused, because the others could not open them.
 
 ### 4.3 Part data
 
@@ -146,7 +138,7 @@ The KPN holds the *requirement* (at least 50 V); the manufacturer part holds the
 
 ### 4.4 Part numbers
 
-Every part has one number, the KPN. It exists once in PartStudio, never changes and is never given to another part. BOMs, price lists and EDA tools find a part by its number alone.
+Every part has one number, the KPN. It exists once in PartStudio, never changes and is never given to another part. BOMs, price lists and EDA tools find a part by its number alone. So a number is refused if KiCad could not tell it from another one, such as `C1/25` and `C1:25`.
 
 **Organisations.** Each organisation numbers its parts in its own way. Everything else is common: categories, MPNs, people, rights and approvals. A part shows its organisation, and lists can be filtered by it. While there is only one organisation, it is not shown.
 
@@ -162,7 +154,7 @@ Every part has one number, the KPN. It exists once in PartStudio, never changes 
 
 **When a number is final.** An issued number is final at once. A number that somebody typed can be corrected, with the organisation and the category, until the first approval of the part. The review shows all three for that reason. A part that was approved in the wrong category is replaced by a new one.
 
-**The link.** The page of a part has the address `/parts/<number>`, which never changes. "Copy link" on the page gives it for use in an EDA symbol, as soon as the number is final.
+**The link.** The page of a part has the address `/parts/<number>`, which never changes. KiCad gets it as the datasheet of the part, so the key `D` opens the page from the schematic. "Copy link" on the page gives it for other uses, as soon as the number is final.
 
 ### 4.5 Manufacturer parts and prices
 
@@ -204,7 +196,8 @@ KPNs, MPNs, products and PCBs have a history, one click from their page. It show
 The audit log shows the events of everything. Only real changes are shown: starting or first approving a revision copies its content, so the entry stays short, although the content is recorded. Entries are grouped by day and link to their item. The log can be filtered by person, area and date, and searched for words in the item, action, change and reason. The database writes the searchable text of an entry once, when the entry is added, so a search stays fast in a large log.
 
 - The page of a KPN shows its current revision only. All revisions, with their conversations, are on its history page.
-- The history of a KPN includes its revisions, its MPNs, and status checks of an MPN while it was listed.
+- The history of a KPN includes its revisions, its CAD data, its MPNs, and status checks of an MPN while it was listed.
+- The page of a symbol or footprint lists its versions, each with its review, and the parts that use it.
 - The history of an MPN includes its use for parts and changes to its manufacturer's name.
 - A reason is required to start a new revision, to return or discard anything, to change MPN or manufacturer details, and to reject or remove an MPN. A status check requires its source and no other reason. It is part of editing the MPN: entering a source records a check, even if the status stays the same. A reason is optional for a proposal or an approval.
 
@@ -236,16 +229,17 @@ Products are organised with **tags** only, such as `Servo X`, `HV` or `20 A`. Th
 
 **The review**
 
-Part revisions, MPNs, the use of an MPN in a part, and PCB revisions share one process: **draft**, **in review**, then **approved** (*released* for PCBs). What is given up is **discarded**, and an MPN that a part may not use is **rejected**.
+Part revisions, changes of CAD data, MPNs, the use of an MPN in a part, and PCB revisions share one process: **draft**, **in review**, then **approved** (*released* for PCBs). What is given up is **discarded**, and an MPN that a part may not use is **rejected**.
 
 - **Sending** is one step. The author may name a person and add a message. Otherwise it waits for everyone who can approve it.
 - **One review page** shows the changes, the conversation and one text box with *Approve* (or *Release*), *Return* and *Comment*. Unchanged values are folded away. A part revision is compared with the approved one before it, and a PCB revision with the last release (BOM lines grouped into added, changed and deleted).
 - **Before a release** the page counts the BOM lines with a problem, such as an unknown number or no approved MPN, and links to them. They are a warning and do not block the release, because a prototype may need it.
 - **A changed part** also shows the MPNs it already uses, because they stay approved. The reviewer checks that they still fit the new values.
+- **A new part with CAD data** shows both on one page. Whoever decides must be allowed to approve both.
 - **An answer completes the request.** For a person without the right to approve, that is a comment. After a return, a new version asks the same people again.
 - While something is in review it cannot be edited. The author can take it back to draft.
 - Being asked is a request, not a lock: anyone with the right can still decide.
-- Nobody approves their own work unless a setting allows it. This covers everyone who edited a part revision or an unapproved MPN, who changed a PCB revision, its BOM or its files, and who proposed an MPN for a part.
+- Nobody approves their own work unless a setting allows it. This covers everyone who edited a part revision or an unapproved MPN, who uploaded or chose CAD data, who changed a PCB revision, its BOM or its files, and who proposed an MPN for a part.
 - Returning needs a reason. Comments cannot be changed or deleted, and end when the decision is made. They stay readable.
 - **What people write can contain images**, such as a screenshot of a layout or a photo from the lab. They are pasted into the text, dropped on it or chosen, up to 10 at once with 30 MB each. A screenshot keeps every pixel, and a click opens it in full size. A comment can be an image without a word. Images stay as long as the comment, so they cannot be removed after sending.
 - The **Reviews** page lists what the user should decide, requests to them first, then what was sent to someone else but they could decide too, and their own open work. There are no e-mails yet.
@@ -300,11 +294,12 @@ Any approved MPN may be fitted, so RoHS looks at all of them. A part without an 
 - Parameter values can only change while their revision is a draft (trigger).
 - A released PCB revision, its BOM lines and its files cannot be changed or deleted (trigger).
 - Issuing a number locks the organisation, so simultaneous requests cannot get the same number.
-- Planned: at most one CAD set per part and tool, and no item of another tool in it, except `NEUTRAL` ones.
+- A part has at most one set of CAD data per tool, and one open change of it.
+- A symbol or footprint exists once by its name, and an approved name or version cannot be changed (trigger).
 
 ### 4.13 Finding things
 
-- **One search**, opened from the sidebar, finds parts, MPNs, products and PCBs. It shows only what the user may see. An exact name, or the only match, comes first, so that Enter opens it.
+- **One search**, opened from the sidebar, finds parts, MPNs, symbols, footprints, products and PCBs. It shows only what the user may see. An exact name, or the only match, comes first, so that Enter opens it.
 - PartStudio opens with the **reviews** that wait for the user. People without any privilege see their account instead.
 - **Sustaining** lists parts without an approved MPN and parts with discontinued MPNs, each with the products that need them. Discontinued products do not count.
 - The BOM of a PCB revision can be reduced to the lines with one kind of problem, such as an unknown number or only obsolete MPNs.
@@ -312,7 +307,7 @@ Any approved MPN may be fitted, so RoHS looks at all of them. A part without an 
 
 ## 5. Library parity (planned)
 
-Parity answers: *is this part ready in the new tool, and is it the same part?*
+Parity answers: *is this part ready in the new tool, and is it the same part?* It needs a second tool in PartStudio. For KiCad, pins, pads and sizes are read already.
 
 | Level | Question | How |
 |---|---|---|
@@ -330,20 +325,26 @@ Results are `MISSING`, `UNCHECKED`, `MISMATCH`, `MATCH`, `VERIFIED` or `STALE`.
 
 The migration dashboard then shows, per category, how many parts are ready in the target tool and which shared footprints block the most parts.
 
-## 6. EDA connections (planned)
+## 6. EDA connections
 
-What these can build on, and what has to be decided first, is in [eda-integration.md](architecture/eda-integration.md).
+What is special about a tool stays in a module of its own: how its files are read and checked, and how it gets the parts. [eda-integration.md](architecture/eda-integration.md) describes the parts that all tools share, and what another tool needs.
 
-Each tool gets one adapter with up to four functions: **read** files, **extract** facts, **serve** parts to the tool, **publish** libraries. The core never contains tool-specific logic.
-
-| Tool | Serving parts | Notes |
+| Tool | State | How it gets the parts |
 |---|---|---|
-| KiCad | HTTP library, read-only | Sends names only; files come from the published Git library |
-| PADS | A Databook-style connection, probably read-only PostgreSQL views | Must be confirmed with your PADS version and flow |
+| KiCad 11 or newer | Built | An HTTP library for the data, a package for symbols and footprints, and the Remote Symbols panel with one click for a complete part. Explained in [kicad.md](architecture/kicad.md) |
+| PADS | Open | Perhaps a Databook-style connection with read-only PostgreSQL views. Must be confirmed with your PADS version and flow |
+
+**What an engineer gets in KiCad:** every approved part with its number, value, parameters, symbol, footprint and 3D model, and its page in PartStudio as the datasheet. No MPN gets into the schematic, because purchasing chooses among the approved ones.
+
+- The access belongs to a person and ends with them. Each computer has a key of its own, which can only read the library.
+- KiCad pauses when its user has not signed in to PartStudio for 30 days (a setting), for the same reason as AI clients do.
+- Parts marked *do not use* stay in KiCad with a warning, so that old designs keep their data.
+- Nothing can be changed in PartStudio from KiCad.
+- If PartStudio cannot be reached, only the list of parts is missing. Schematics, boards and the installed symbols and footprints stay as they are.
 
 Importing the existing PADS library needs its text (ASCII) export. Binary PADS files can be stored but should not be expected to be readable.
 
-PartStudio does not convert PADS geometry to KiCad. KiCad 10 imports PADS *designs*, but library import is not documented, so conversion needs its own test.
+PartStudio does not convert PADS geometry to KiCad. KiCad 10 imports PADS *designs*. According to its source code it also reads symbols from a PADS Logic schematic saved as text, but no exported library, so conversion needs its own test.
 
 ## 7. Users, privileges and MCP
 
@@ -372,11 +373,12 @@ Privileges are a fixed list in the code, because each one guards a specific acti
 |---|---|
 | Parts | `part.view`, `part.draft`, `part.submit`, `part.approve`, and `import.run` to enter existing numbers |
 | Approved manufacturers | `source.draft`, `source.approve` |
+| CAD data | `cad.edit`, `cad.approve`, and `cad.download` to use the library in an EDA tool |
 | Products and PCBs | `product.view`, `product.download`, `product.edit`, `product.release` |
 | Costs | `cost.view`, `cost.edit` |
 | Administration | `kpn.manage` (organisations and numbers), `category.manage`, `price.manage`, `user.manage`, `audit.view` |
 
-Privileges for CAD data, parity and export are added together with these functions.
+Privileges for parity and export are added together with these functions.
 
 Starting roles: Viewer, Engineer, Librarian, Approver, Administrator. Of these only the Administrator manages categories. Which role has which privilege is listed in [platform.md](architecture/platform.md#people-and-privileges). Whether people may approve their own work is a setting, off by default.
 
@@ -394,9 +396,12 @@ allowed = the user's current privileges
 
 - This is evaluated on **every call**. If a user loses a role or is disabled in PartStudio, their connections lose it immediately.
 - A connection **pauses** when its user has not signed in to PartStudio for 7 days (a setting). Only a sign-in shows that Authentik or Entra ID still accepts the person, and brings their current groups. After the next sign-in it continues.
-- Today every tool only reads, and only `part.view`, `product.view` and `cost.view` can be granted. Administrators must allow `cost.view` first, because everything a client reads is sent to the company behind it.
-- Later MCP may create *drafts* if granted. Approval, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
-- The audit log records connecting, changing and disconnecting. Once clients can write, it must also record the connection for each change: "Teo via Claude", not just "Teo".
+- A client can **read** with `part.view`, `product.view` and `cost.view`, and **prepare** with `part.draft`, `source.draft`, `cad.edit` and `product.edit`. At the start only reading parts and products is allowed. Administrators must allow the rest first: costs, because everything a client reads is sent to the company behind it, and preparing, because a company should decide that.
+- **An AI client prepares, people decide.** What it writes is a draft that its user checks and sends for approval. Sending, approving, releasing, discarding, commenting, parity verification, and user or role administration are never available through MCP. Otherwise an AI client could approve its own proposal under the user's name.
+- Whatever would count at once is not available either: the status of an approved MPN, offers and price lists, the mark "do not use", and products.
+- Three things do not wait for their user. A new manufacturer or PCB exists as soon as its first draft does, so the client has to ask its user first. And an MPN proposed for an *approved* part waits for the approvers at once, because such a proposal has no draft.
+- The audit log records connecting, changing and disconnecting, and for each change also the client: "Teo via Claude", not just "Teo". A review names the clients that prepared it.
+- A user can have at most 100 open drafts of a kind that clients prepared. Nobody checks more than that, and a client that goes astray must not use up part numbers.
 - Users can see, limit and revoke their connections. Administrators can revoke any of them.
 - Tools have typed inputs and size limits. There is no free SQL or file-system access.
 
@@ -404,13 +409,22 @@ The main tool, `parts_in_products`, answers questions such as "all connectors in
 
 | Question | Tools |
 |---|---|
+| Anything by its name | `search_everything` |
 | Parts and MPNs | `list_categories`, `search_parts`, `get_part`, `search_mpns` (also by status, RoHS and custom made) |
-| Products and PCBs | `list_products`, `list_pcbs` (with repository and revisions), `get_bom`, `where_is_used`, `compare_pcb_revisions` |
+| Symbols and footprints | `search_library`, `get_library_item` (with pins or pads, to compare them with a datasheet) |
+| Products and PCBs | `list_products`, `list_pcbs` (with repository and revisions), `get_pcb_revision`, `get_bom`, `check_bom_file`, `where_is_used`, `compare_pcb_revisions` |
 | Sustaining | `parts_at_risk` (with the products that need them, and parts without an approved MPN), `check_bom_health` |
-| Costs | `bom_cost`, with what was last paid for the boards. Prices of an MPN are part of the MPN |
+| Costs | `bom_cost`, with what was last paid for the boards; `fetch_distributor_prices` asks the distributors now |
 | Reviews | `my_reviews` lists what waits and what it would change, never comments. Answering is only possible in PartStudio |
 
-With `cost.view`, a client also receives the distributor prices that PartStudio keeps. The history is not available, because it would send names and comments to the company behind the client.
+| Preparing | Tools |
+|---|---|
+| Parts | `create_part`, `change_part` |
+| MPNs | `create_mpn`, `change_mpn` (only drafts), `propose_mpn` |
+| CAD data of a part | `choose_cad_data` from the library, `upload_cad_data` with the text of KiCad's files |
+| PCB revisions | `start_pcb_revision`, `change_pcb_revision`, both with the BOM |
+
+With `cost.view`, a client also receives the distributor prices that PartStudio keeps. The history is not available, because it would send names and comments to the company behind the client. 3D models and manufacturing files are uploaded on the pages, because an AI model cannot hand over such files.
 
 **Technically:** PartStudio is its own OAuth server for MCP. The user signs in through Authentik or Entra ID, then PartStudio shows the privilege selection and issues a token valid only for its MCP endpoint. Authentik and Entra tokens are not accepted there. The privilege selection then works the same with either provider, and it does not depend on how each one supports MCP clients.
 
@@ -426,13 +440,12 @@ With `cost.view`, a client also receives the distributor prices that PartStudio 
 | `user`, `social_account` | profile, active flag; provider + subject (unique) |
 | `role`, `role_privilege`, `role_assignment` | configurable roles and their assignment, by hand or by a group |
 | `group_mapping` | provider group to role |
-| `connection` | user, client, last used; deleted when disconnected, the audit log keeps the record |
+| `connection` | user, client, last used; deleted when disconnected, the audit log keeps the record. KiCad's panel is a client too |
+| `tool_key` | a computer with KiCad: user, name, checksum of its key, when and by which program it was used last |
 | `connection_privilege` | the subset granted to that connection |
 | `allowed_privilege` | privileges administrators allow for MCP |
 
-The access of an EDA tool can later use the same `connection` table, limited to viewing.
-
-All checks happen in the rules of each module, so the app, the API and MCP cannot behave differently.
+All checks happen in the rules of each module, so the app, KiCad and AI clients cannot be treated differently.
 
 ## 8. Hosting: Coolify now, Azure possible
 
@@ -440,7 +453,7 @@ All checks happen in the rules of each module, so the app, the API and MCP canno
 |---|---|
 | `web` | Django container built from this repository, with the app for the browser inside |
 | `migrate` | Same image; runs once per deployment, before the others start |
-| `worker` | Same image; exchange rates, expired prices, the nightly check of the files |
+| `worker` | Same image; 3D views, the package for KiCad and the Git copy, exchange rates, expired prices, the nightly check of the files |
 | PostgreSQL | Coolify-managed database, separate from the application |
 | File storage | RustFS on Coolify |
 
@@ -479,13 +492,13 @@ Nothing Azure-specific is built beyond the tested storage backend until a move i
 
 ## 9. Milestones
 
-Milestones 1 and 3 are built, and milestone 2 without the CAD sets. What is left of milestone 1 is shown in section 11.
+Milestones 1, 2, 3 and 6 are built, 2 and 6 with KiCad and without PADS. What was not tried yet is listed in section 11.
 
 | # | Result | Done when |
 |---|---|---|
 | 1 | **Running skeleton** | A push deploys to Coolify; Authentik sign-in and configurable roles work; a file is stored in and read from RustFS, and the same tests pass on Azurite; a backup has been restored |
 | 2 | **Storage core** | A part with a PADS and a KiCad CAD set can be created, revised and approved; approved data cannot be changed; identical files are stored once; the integrity check finds a deleted file |
-| 3 | **MCP connection** | A user connects an AI client with a chosen subset; removing the user's role blocks the next call; approval is impossible |
+| 3 | **MCP connection** | A user connects an AI client with a chosen subset; removing the user's role blocks the next call; what a client prepares is a draft with its name; approval is impossible |
 | 4 | **Library import** | A real sample library imports with a preview, and problem rows are listed, not guessed |
 | 5 | **Parity** | Levels 1 and 2 work on imported data, then geometry and sign-off |
 | 6 | **First EDA connection** | An engineer places a part from the current tool |
@@ -497,12 +510,15 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 
 | Question | Needed before |
 |---|---|
-| Which address will PartStudio use for the next years? The links in EDA symbols contain it. | The first link is stored in a symbol |
+| Which address will PartStudio use for the next years? The links in schematics contain it. | The first part is placed in KiCad |
 | Which organisations are there, and what do their numbers look like? | Their parts are entered |
 | Is Authentik already running, and at which address? | Milestone 1 |
 | Who creates the access keys for DigiKey, Mouser, Farnell and Octopart? | Prices are used in BOM costs |
 | Which SiliconExpert data does the contract cover, and may it be stored? | SiliconExpert is connected |
 | Which external location receives the backups? | Real data is entered |
+| May AI clients also read costs and prepare drafts, and who may let them? | An administrator allows it |
+| Which Git repository gets the copy of the library, and who creates its token? | The Git copy is used |
+| Where are the present symbols and footprints, and which parts use them? | They are brought into the library |
 | Which PADS product and version, and can you supply a small ASCII library export? | Milestone 4 |
 
 ## 11. Evidence and open checks
@@ -512,7 +528,8 @@ Assembly variants of one PCB, supplier offers beyond prices, change notices and 
 - RustFS: [project](https://github.com/rustfs/rustfs), [releases](https://github.com/rustfs/rustfs/releases), [security advisories](https://github.com/rustfs/rustfs/security/advisories). Only the first of six advisory pages was read.
 - Azure: [S3 to Blob migration](https://learn.microsoft.com/azure/storage-mover/on-premises-s3-compatible-migration), [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), [versioning and soft delete](https://learn.microsoft.com/azure/storage/blobs/soft-delete-vs-versioning-options), [django-storages Azure backend](https://django-storages.readthedocs.io/en/latest/backends/azure.html)
 - MCP: [authorization rules](https://modelcontextprotocol.io/specification/latest/basic/authorization), [django-oauth-toolkit changelog](https://django-oauth-toolkit.readthedocs.io/en/3.4.0/changelog.html)
-- MCP sign-in and all tools are tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected to the proof of concept on 2026-12-22 and answered questions with the tools.
-- [KiCad HTTP library](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html), [KiCad schematic editor](https://docs.kicad.org/10.0/en/eeschema/eeschema.html) (the key `D` opens the datasheet of a symbol), [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
-- Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from the two KiCad pages about the HTTP library and the schematic editor, these sources were read as search summaries.
+- MCP sign-in and all tools are tested with the official MCP client for Python, in the current and an earlier protocol version. Claude Code was connected to the proof of concept on 2026-12-22 and answered questions with the tools. The tools that prepare drafts were tried on 2026-12-26 with the official client, from the sign-in to the approval by a second person. **Open:** an AI model that uses them on its own.
+- KiCad: the sources, and what was tried with KiCad 11, are in [kicad.md](architecture/kicad.md#what-was-tried). Also [KiCad PADS import](https://dev-docs.kicad.org/en/import-formats/pads/index.html)
+- Not confirmed: how Databook connects to PostgreSQL, what a PADS library export contains, and how Coolify runs a pre-deployment step. Apart from those about KiCad, these sources were read as search summaries.
 - Not tested yet with the rebuilt version: a real Coolify deployment, sign-in with a real Authentik or Entra ID, and restoring a backup.
+- Not tested yet with KiCad: a real repository on GitHub, a slow network, and other systems than Windows.

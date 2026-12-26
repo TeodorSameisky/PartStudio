@@ -14,7 +14,7 @@ from partstudio.domain.pricing.providers import CONNECTIONS
 from partstudio.domain.pricing.purchases import PurchaseDetails, add_purchase
 from partstudio.domain.products.models import Pcb, PcbRevision, Product
 from partstudio.interfaces.mcp.registry import call, tools
-from partstudio.platform.reviews.steps import submit
+from partstudio.platform.reviews.steps import approve, submit
 from tests import world
 from tests.oauth_client import HERE
 
@@ -88,7 +88,7 @@ def test_discontinued_products_are_left_out_and_named(ada, drives, signed_in) ->
 # --- All tools -------------------------------------------------------------
 
 
-def test_every_tool_answers(ada, drives, with_prices, signed_in) -> None:
+def test_every_tool_that_reads_answers(ada, drives, with_prices, signed_in) -> None:
     ai = signed_in(ada)
     answers = {
         "list_categories": ai.use("list_categories"),
@@ -104,9 +104,13 @@ def test_every_tool_answers(ada, drives, with_prices, signed_in) -> None:
         "check_bom_health": ai.use("check_bom_health", pcb="Control"),
         "my_reviews": ai.use("my_reviews"),
         "bom_cost": signed_in(ada, with_prices).use("bom_cost", pcb="Control"),
-        "compare_pcb_revisions": {},  # tested on its own
+        "search_everything": ai.use("search_everything", query="control"),
+        "get_pcb_revision": ai.use("get_pcb_revision", pcb="control"),
     }
-    assert set(answers) == set(tools)
+    on_their_own = {"compare_pcb_revisions", "check_bom_file", "fetch_distributor_prices"}
+    of_the_library = {"search_library", "get_library_item"}
+    reading = {name for name, tool in tools.items() if not tool.effect.writes}
+    assert set(answers) | on_their_own | of_the_library == reading
     assert [row["parts"] for row in answers["list_categories"]["rows"]] == [1, 1]
     assert answers["search_parts"]["rows"][0]["approved"] is True
     assert answers["get_part"]["mpns"][0]["approval_for_this_part"] == "Approved"
@@ -279,6 +283,28 @@ def test_a_review_says_what_it_changes(ada, ben, drives, signed_in) -> None:
     assert row["changes"] == [change] and row["reason"] == "Longer pins"
     assert row["mpns_already_in_use"] == ["Molex 43045-0400"]
     assert [new["mpn"] for new in row["new_mpns"]] == ["Vishay NEW-1"]
+
+
+def test_cad_data(ada, ben, drives, signed_in) -> None:
+    part = Part.objects.get(kpn="1301-001")
+    draft = world.new_cad(ada, part)
+    submit(ada, draft, draft.version)
+    (row,) = signed_in(ben).use("my_reviews")["waiting_for_me"]
+    assert row["what"] == "CAD data of 1301-001"
+    assert (row["symbol_of_the_part"], row["footprint_of_the_part"]) == ("R", "R_0603")
+    new = {"new_in_the_library": True, "differences": []}
+    assert row["changes"] == [{"what": "Symbol R", **new}, {"what": "Footprint R_0603", **new}]
+    known = signed_in(ada).use("get_part", kpn="1301-001")["cad_data"]
+    assert known["approved"] is None and known["in_kicad"] is None
+    assert (known["open_change"]["state"], known["open_change"]["symbol"]) == ("In review", "R")
+    draft.refresh_from_db()
+    approve(ben, draft, draft.version)
+    known = signed_in(ada).use("get_part", kpn="1301-001")["cad_data"]
+    assert (known["approved"]["symbol"], known["approved"]["footprint"]) == ("R", "R_0603")
+    assert known["open_change"] is None and "edit_version" not in known
+    kicad = known["in_kicad"]
+    assert (kicad["symbol"], kicad["footprint"]) == ("PCM_PartStudio:R", "PCM_PartStudio:R_0603")
+    assert kicad["datasheet"] == f"{HERE}/parts/1301-001"
 
 
 def test_reviews_need_a_view_privilege(ada, with_prices, signed_in) -> None:

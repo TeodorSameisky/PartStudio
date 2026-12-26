@@ -1,5 +1,6 @@
 """What the first version called things, and what they are called now."""
 
+from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.models import State, Step
 
 STATES = {
@@ -14,6 +15,8 @@ STATES = {
     "discarded": State.DISCARDED,
     "removed": State.DISCARDED,
 }
+
+PRIVILEGES = {"cad.draft": Privilege.CAD_EDIT}
 
 # The kind of item in the audit log.
 TYPES = {

@@ -11,7 +11,7 @@ from partstudio.core.models import get
 from partstudio.domain.parts import categories
 from partstudio.domain.parts.models import Category, Parameter, ParameterKind, ParameterValue
 from partstudio.domain.parts.parameters import delete_parameter, save_parameter
-from partstudio.interfaces.api.auth import Request
+from partstudio.interfaces.api.auth import IN_KICAD, Request
 from partstudio.platform.identity.access import require
 from partstudio.platform.identity.privileges import Privilege
 
@@ -68,7 +68,7 @@ def parameter_info(parameter: Parameter) -> ParameterInfo:
     )
 
 
-@router.get("/categories", response=list[CategoryInfo])
+@router.get("/categories", response=list[CategoryInfo], auth=IN_KICAD)
 def list_categories(request: Request) -> list[CategoryInfo]:
     require(request.user, Privilege.PART_VIEW)
     found = Category.objects.prefetch_related("parameters")

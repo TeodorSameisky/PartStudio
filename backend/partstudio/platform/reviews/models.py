@@ -76,14 +76,18 @@ class AboutSubject(Record):
 
 
 class Contributor(AboutSubject):
-    """Someone who wrote part of a record. They may not approve it."""
+    """Someone who wrote part of a record. They may not approve it.
+
+    Whoever also let an AI client write is there twice, so that reviewers know about it.
+    """
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    via = models.CharField(max_length=255, blank=True, default="")  # the AI client that they used
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["subject_type", "subject_id", "user"], name="contributor_once"
+                fields=["subject_type", "subject_id", "user", "via"], name="contributor_once"
             )
         ]
         indexes = [models.Index(fields=["user", "subject_type"], name="contributor_work")]
@@ -134,6 +138,7 @@ class Entry(AboutSubject):
     at = models.DateTimeField(auto_now_add=True)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     text = models.TextField(max_length=4000, blank=True)
+    via = models.CharField(max_length=255, blank=True, default="")  # the AI client that wrote it
     # Who was asked, or no longer is.
     person = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

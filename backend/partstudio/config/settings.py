@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     # Domain
     "partstudio.domain.manufacturers",
     "partstudio.domain.parts",
+    "partstudio.domain.cad",
     "partstudio.domain.products",
     "partstudio.domain.pricing",
     # Ways in
@@ -125,6 +126,7 @@ X_FRAME_OPTIONS = "DENY"
 # Files wait in a temporary file, never in memory. The limits per kind of file are in the rules.
 FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.TemporaryFileUploadHandler"]
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_NUMBER_FILES = 500  # a library with a 3D model for each footprint
 
 # --- Sign-in --------------------------------------------------------------
 
@@ -154,6 +156,7 @@ SOCIALACCOUNT_STORE_TOKENS = False
 # The password of the emergency administrator can be protected with security keys. Together they
 # are two factors, so the key does not have to ask for a PIN as well.
 MFA_ADAPTER = "partstudio.platform.identity.security_keys.Adapter"
+MFA_FORMS = {"authenticate_webauthn": "partstudio.platform.identity.security_keys.SignInForm"}
 MFA_SUPPORTED_TYPES = ["webauthn"]
 MFA_WEBAUTHN_USER_VERIFICATION = "discouraged"
 # Proxies in front of the application, needed for rate limits per address.
@@ -178,7 +181,7 @@ if OIDC_ENABLED:
         ],
     }
 
-# --- AI clients (MCP) -----------------------------------------------------
+# --- Programs that sign in ------------------------------------------------
 
 # Users can then connect an AI client to read data they may see themselves.
 MCP_ENABLED = env.mcp_enabled
@@ -187,11 +190,18 @@ MCP_SCOPE = "partstudio"
 # A client pauses if its user has not signed in to PartStudio for this many days. Only a
 # sign-in shows that the provider still accepts the user, and brings the current groups.
 MCP_SIGN_IN_DAYS = env.mcp_sign_in_days
+# KiCad signs in too, for the page of PartStudio that its panel “Remote Symbols” shows.
+KICAD_CLIENT = "kicad"
+KICAD_URL = f"{BASE_URL}/kicad"
+KICAD_SCOPE = "library"
 OAUTH2_PROVIDER_APPLICATION_MODEL = "oauth2_provider.Application"  # migrations need it
 OAUTH2_PROVIDER = {
     "OAUTH2_VALIDATOR_CLASS": "partstudio.platform.connections.tokens.Validator",
-    "SCOPES": {MCP_SCOPE: "Read PartStudio data within the chosen privileges"},
-    "DEFAULT_SCOPES": [MCP_SCOPE],
+    "SCOPES": {
+        MCP_SCOPE: "Use PartStudio within the chosen privileges",
+        KICAD_SCOPE: "Read the library",
+    },
+    "SCOPES_BACKEND_CLASS": "partstudio.platform.connections.tokens.Scopes",
     "OIDC_ISS_ENDPOINT": BASE_URL,
     "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
     "REFRESH_TOKEN_EXPIRE_SECONDS": 60 * 60 * 24 * 30,
@@ -203,9 +213,9 @@ OAUTH2_PROVIDER = {
         "client_secret_basic",
         "client_secret_post",
     ],
-    # Clients introduce themselves by the address of a public description, or by registering.
-    "CIMD_ENABLED": True,
-    "DCR_ENABLED": True,
+    # AI clients introduce themselves by the address of a public description, or by registering.
+    "CIMD_ENABLED": MCP_ENABLED,
+    "DCR_ENABLED": MCP_ENABLED,
     "DCR_REGISTRATION_PERMISSION_CLASSES": ["partstudio.interfaces.web.oauth.LimitedRegistration"],
     "ALLOW_LOCALHOST_LOOPBACK": True,  # apps on the user's computer use any free port
     # The strict rules of RFC 9700, which become the default in the next major version.
@@ -226,6 +236,20 @@ SILENCED_SYSTEM_CHECKS = ["oauth2_provider.W008"]
 
 # Lets people approve their own work. Only for very small teams.
 ALLOW_SELF_APPROVAL = env.allow_self_approval
+
+# --- KiCad ----------------------------------------------------------------
+
+# The oldest version that is still in use. Files of a newer one are refused.
+KICAD_VERSION = env.kicad_version
+# KiCad gets no more data if its user has not signed in to PartStudio for this many days.
+KICAD_SIGN_IN_DAYS = env.kicad_sign_in_days
+# Rules of the KiCad Library Convention that nobody has to follow here.
+KLC_EXCEPT = frozenset(env.klc_except.split())
+# The approved library is copied into this repository. Empty: no copy.
+KICAD_GIT_URL = env.kicad_git_url
+KICAD_GIT_BRANCH = env.kicad_git_branch
+KICAD_GIT_USER = env.kicad_git_user
+KICAD_GIT_TOKEN = env.kicad_git_token.get_secret_value()
 
 # --- Costs and distributor prices ------------------------------------------
 

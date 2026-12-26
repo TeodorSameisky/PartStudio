@@ -10,6 +10,7 @@ export class ApiError extends Error {
   readonly rows: string[];
   readonly doubts: string[];
   readonly similar: NamedRef[];
+  readonly choices: string[];
   readonly requestId: string;
 
   constructor(problem: Pick<Problem, "status" | "title"> & Partial<Problem>) {
@@ -21,6 +22,7 @@ export class ApiError extends Error {
     this.rows = problem.rows ?? [];
     this.doubts = problem.doubts ?? [];
     this.similar = problem.similar ?? [];
+    this.choices = problem.choices ?? [];
     this.requestId = problem.request_id ?? "";
   }
 }
@@ -50,9 +52,11 @@ export function csrfToken(): string {
   return cookie("csrftoken");
 }
 
-export function signInAddress(): string {
-  const here = window.location.pathname + window.location.search;
-  return `/accounts/login/?next=${encodeURIComponent(here)}`;
+let signedOut = () => {};
+
+/** What a page does when PartStudio does not know its person any more. */
+export function whenSignedOut(action: () => void): void {
+  signedOut = action;
 }
 
 const middleware: Middleware = {
@@ -62,7 +66,7 @@ const middleware: Middleware = {
   },
   async onResponse({ response }) {
     if (response.ok) return;
-    if (response.status === 401) window.location.assign(signInAddress());
+    if (response.status === 401) signedOut();
     throw await problemOf(response);
   },
   onError({ error }) {

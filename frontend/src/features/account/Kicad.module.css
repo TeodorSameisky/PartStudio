@@ -1,0 +1,23 @@
+.steps {
+  display: grid;
+  gap: 1.25rem;
+  margin-block-end: 1.25rem;
+  padding-inline-start: 1.25rem;
+  list-style: decimal;
+}
+
+.steps > li > :last-child {
+  margin-block-end: 0;
+}
+
+.steps > li::marker {
+  font-weight: 600;
+}
+
+.steps b {
+  font-weight: 600;
+}
+
+.file {
+  margin-block-start: 0.5rem;
+}

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from django.db.models import Q
 
+from partstudio.core.context import ai_client
 from partstudio.platform.audit.models import AuditEvent
 
 if TYPE_CHECKING:
@@ -36,6 +37,7 @@ def record(
     return AuditEvent.objects.create(
         actor_id=actor.pk if actor else None,
         actor_label=str(actor)[:200] if actor else "System",
+        via=ai_client.get(),
         action=action,
         entity_type=entity.AUDIT_TYPE,
         entity_id=str(entity.pk),

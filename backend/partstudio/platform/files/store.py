@@ -17,22 +17,24 @@ def key_for(sha256: str) -> str:
     return f"{PREFIX}{sha256[:2]}/{sha256[2:4]}/{sha256}"
 
 
-def _digest(stream: IO[bytes]) -> tuple[str, int]:
-    digest, size = hashlib.sha256(), 0
+def digest(stream: IO[bytes]) -> tuple[str, int]:
+    """Checksum and size of what is left in the stream."""
+    checksum, size = hashlib.sha256(), 0
     while chunk := stream.read(CHUNK):
-        digest.update(chunk)
+        checksum.update(chunk)
         size += len(chunk)
-    return digest.hexdigest(), size
+    return checksum.hexdigest(), size
 
 
 def store(stream: IO[bytes]) -> StoredFile:
     """Store a seekable binary stream and return its record.
 
     The object is written before the record. A crash can leave an unused object, but never a
-    record without its object. Call it before the transaction that uses the file.
+    record without its object. Call it before the transaction that uses the file, because a large
+    one takes time. In a transaction that fails, it leaves an unused object like a crash.
     """
     stream.seek(0)
-    sha256, size = _digest(stream)
+    sha256, size = digest(stream)
     key = key_for(sha256)
     known = StoredFile.objects.filter(pk=sha256).first()
     if known and blobs.exists(key):
@@ -87,7 +89,7 @@ def verify(*, read_content: bool = True) -> Report:
             report.missing.append(stored.sha256)
         elif read_content:
             with blobs.open_read(key) as stream:
-                if _digest(stream) != (stored.sha256, stored.size):
+                if digest(stream) != (stored.sha256, stored.size):
                     report.damaged.append(stored.sha256)
         present.discard(key)
     report.unused = sorted(present)

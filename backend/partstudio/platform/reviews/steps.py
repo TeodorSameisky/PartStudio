@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from partstudio.core.context import ai_client
 from partstudio.core.errors import Conflict, Denied, Invalid, Missing
 from partstudio.platform.audit.log import record
 from partstudio.platform.files.pictures import StoredImage, store_image
@@ -28,6 +29,7 @@ from partstudio.platform.reviews.workflow import (
     Evidence,
     Workflow,
     contribute,
+    followers,
     is_own_work,
     reference,
     workflow_of,
@@ -67,7 +69,7 @@ def _write(
     if len(text) > 4000:
         raise Invalid(fields={"text": "Use at most 4000 characters."})
     entry = Entry.objects.create(
-        **reference(subject), step=step, author=actor, text=text, person=person
+        **reference(subject), step=step, author=actor, text=text, via=ai_client.get(), person=person
     )
     EntryImage.objects.bulk_create(
         EntryImage(
@@ -137,7 +139,9 @@ def submit[T: Reviewable](
     flow = workflow_of(subject)
     require(actor, flow.send)
     subject = flow.acquire(subject, version, State.DRAFT)
+    _refuse_part_of_another(flow, subject)
     flow.check_ready(subject)
+    _take_along(actor, subject, followers(subject), Step.SUBMITTED)
     _move(actor, subject, State.IN_REVIEW, text)
     _write(actor, subject, Step.SUBMITTED, text=text, images=images)
     if to:
@@ -153,6 +157,9 @@ def take_back[T: Reviewable](
     flow = workflow_of(subject)
     require(actor, flow.edit)
     subject = flow.acquire(subject, version, State.IN_REVIEW)
+    if flow.goes_with:
+        _refuse_part_of_another(flow, subject)
+    _take_along(actor, subject, followers(subject), Step.TAKEN_BACK)
     _move(actor, subject, flow.taken_back_to, text)
     _write(actor, subject, Step.TAKEN_BACK, text=text, images=images)
     if flow.taken_back_to == State.DISCARDED:
@@ -173,6 +180,7 @@ def discard[T: Reviewable](
         raise Invalid(fields={"text": "Say why you give it up."})
     subject = flow.acquire(subject, version, *OPEN)
     flow.check_discard(subject)
+    _take_along(actor, subject, followers(subject), Step.DISCARDED)
     _move(actor, subject, State.DISCARDED, text)
     _write(actor, subject, Step.DISCARDED, text=text, images=images)
     flow.ended(actor, subject, text)
@@ -201,17 +209,52 @@ def _refuse_part_of_another(flow: Workflow[Any], subject: Reviewable) -> None:
         raise Conflict(f"This is decided together with {other}.")
 
 
-def _why_not_decide(actor: User, subject: Reviewable) -> str:
+def _why_not_decide(actor: User, subject: Reviewable, what: str = "this") -> str:
     if not actor.may(workflow_of(subject).decide):
-        return "You may not approve this."
+        return f"You may not approve {what}."
     if is_own_work(actor, subject):
-        return "You worked on this, so someone else must approve it."
+        return f"You worked on {what}, so someone else must approve it."
     return ""
 
 
 def why_not_approve(actor: User, subject: Reviewable) -> str:
     """The reason why this person may not approve it, or nothing."""
-    return _why_not_decide(actor, subject) or workflow_of(subject).obstacle(actor, subject)
+    if reason := _why_not_decide(actor, subject) or workflow_of(subject).obstacle(actor, subject):
+        return reason
+    for follower in followers(subject):
+        flow = workflow_of(follower)
+        reason = _why_not_decide(actor, follower, str(follower)) or flow.obstacle(actor, follower)
+        if reason:
+            return reason
+    return ""
+
+
+# Where a record goes that takes a step together with another one.
+_ALONG = {
+    Step.SUBMITTED: State.IN_REVIEW,
+    Step.TAKEN_BACK: State.DRAFT,
+    Step.RETURNED: State.DRAFT,
+    Step.APPROVED: State.APPROVED,
+    Step.DISCARDED: State.DISCARDED,
+}
+
+
+def _take_along(actor: User, leader: Reviewable, along: Sequence[Reviewable], step: Step) -> None:
+    """The followers take the same step. The conversation is that of the leader."""
+    for follower in along:
+        flow = workflow_of(follower)
+        follower = flow.acquire(follower, None, *OPEN)
+        if step in (Step.SUBMITTED, Step.APPROVED):
+            try:
+                flow.check_ready(follower)
+            except Invalid as error:  # the person is on the page of the leader
+                raise Invalid(f"{follower}: {error}", rows=error.rows) from error
+        text = f"Together with {leader}"
+        _move(actor, follower, _ALONG[step], text)
+        evidence = flow.approved(actor, follower) if step == Step.APPROVED else None
+        _write(actor, follower, step, text=text, evidence=evidence)
+        if step == Step.DISCARDED:
+            flow.ended(actor, follower, text)
 
 
 @transaction.atomic
@@ -225,9 +268,11 @@ def approve[T: Reviewable](
     if reason := why_not_approve(actor, subject):
         raise Denied(reason)
     flow.check_ready(subject)
+    along = followers(subject)  # afterwards it may no longer take anything along
     _move(actor, subject, State.APPROVED, text)
     evidence = flow.approved(actor, subject)
     _write(actor, subject, Step.APPROVED, text=text, images=images, evidence=evidence)
+    _take_along(actor, subject, along, Step.APPROVED)
     _answered(actor, subject)
     return subject
 
@@ -247,8 +292,10 @@ def send_back[T: Reviewable](
     _refuse_part_of_another(flow, subject)
     if reason := _why_not_decide(actor, subject):
         raise Denied(reason)
-    _move(actor, subject, flow.returned_to, text)
     step = Step.REJECTED if rejects else Step.RETURNED
+    if not rejects:
+        _take_along(actor, subject, followers(subject), step)
+    _move(actor, subject, flow.returned_to, text)
     _write(actor, subject, step, text=text, images=images)
     _answered(actor, subject)
     return subject

@@ -20,11 +20,14 @@ async function addresses(request: APIRequestContext): Promise<string[]> {
   const organisation = await id("organisations");
   const person = (await list<{ person: { id: string } }>("people"))[0]?.person.id;
   const offers = await list<{ id: string }>("price-lists");
+  const [symbol, footprint] = [await id("library?q=Gate_driver"), await id("library?q=SOIC-8")];
+  const drawn = await (await request.get(`/api/v1/library/${footprint}`)).json();
   return [
     "/search?q=10k",
     "/reviews",
     `/reviews/pcb_revision/${revision}`,
     `/reviews/mpn/${discussed}`,
+    drawn.versions[0].change.link, // of CAD data
     "/parts?category=1102",
     "/parts/new",
     "/parts/1102-013",
@@ -38,6 +41,9 @@ async function addresses(request: APIRequestContext): Promise<string[]> {
     `/mpns/${mpn}/history`,
     "/manufacturers",
     `/manufacturers/${maker}`,
+    "/library",
+    `/library/${symbol}`,
+    `/library/${footprint}`,
     "/sustaining",
     `/offers/${offers[0]?.id}`,
     "/price-lists/new",
@@ -60,6 +66,7 @@ async function addresses(request: APIRequestContext): Promise<string[]> {
     `/pcb-revisions/${revision}/changes`,
     `/pcb-revisions/${revision}/downloads`,
     "/account",
+    "/account/kicad",
     "/account/ai-clients",
     "/admin/people",
     `/admin/people/${person}`,
@@ -72,6 +79,7 @@ async function addresses(request: APIRequestContext): Promise<string[]> {
     "/admin/categories/1102",
     "/admin/organisations",
     `/admin/organisations/${organisation}`,
+    "/admin/kicad",
     "/admin/ai-clients",
     "/admin/price-providers",
     "/admin/exchange-rates",

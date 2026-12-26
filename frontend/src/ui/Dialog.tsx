@@ -1,6 +1,6 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useRef, useState } from "react";
 import { Actions, Button, IconButton } from "./Button";
 import { classes } from "./classes";
 import styles from "./Dialog.module.css";
@@ -12,12 +12,24 @@ interface DialogProps {
   open?: boolean;
   onClose?: () => void;
   text?: ReactNode;
-  wide?: boolean;
+  /** "large" for something to look at. */
+  size?: "large";
+  /** What gets the focus first. Otherwise it is the first thing that can have it. */
+  focus?: RefObject<HTMLElement | null>;
   children: ReactNode | ((close: () => void) => ReactNode);
 }
 
 /** A window above the page for one short task. The focus stays inside and returns afterwards. */
-export function Dialog({ title, trigger, open, onClose, text, wide, children }: DialogProps) {
+export function Dialog({
+  title,
+  trigger,
+  open,
+  onClose,
+  text,
+  size,
+  focus,
+  children,
+}: DialogProps) {
   const [opened, setOpened] = useState(false);
   const shown = open ?? opened;
   const close = () => {
@@ -35,7 +47,7 @@ export function Dialog({ title, trigger, open, onClose, text, wide, children }: 
       <Base.Portal>
         <Base.Backdrop className={styles.backdrop} />
         <Base.Viewport className={styles.viewport}>
-          <Base.Popup className={classes(styles.popup, wide && styles.wide)}>
+          <Base.Popup className={classes(styles.popup, size && styles[size])} initialFocus={focus}>
             <div className={styles.head}>
               <Base.Title className={styles.title}>{title}</Base.Title>
               <IconButton icon={X} label="Close" onClick={close} />

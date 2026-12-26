@@ -10,6 +10,8 @@ from uuid import UUID
 from django.utils import timezone
 from PIL import Image, ImageDraw
 
+from partstudio.domain.cad.models import LibraryItem
+from partstudio.domain.cad.revisions import new_version, upload_for_part
 from partstudio.domain.manufacturers.models import ManufacturerPart, MpnStatus
 from partstudio.domain.manufacturers.mpns import MpnDetails, create_mpn, set_status
 from partstudio.domain.parts.avl import propose_mpn
@@ -40,6 +42,8 @@ from partstudio.domain.products.pcbs import (
     upload_bom,
 )
 from partstudio.domain.products.products import ProductDetails, add_part, add_pcb, create_product
+from partstudio.interfaces.example import cad
+from partstudio.platform.connections.rules import POSSIBLE, set_allowed
 from partstudio.platform.identity.models import Role, RoleAssignment, RoleSource, User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.identity.roles import save_role
@@ -163,6 +167,8 @@ class Example:
         self._products()
         self._prices()
         self._open_work()
+        # Who tries PartStudio may want to see what an AI client can prepare.
+        set_allowed(self.admin, [choice.privilege for choice in POSSIBLE])
 
     # --- Short ways ---------------------------------------------------------
 
@@ -173,15 +179,22 @@ class Example:
         return steps.approve(self.ben if author != self.ben else self.chris, item, item.version)
 
     def _part(
-        self, category: Category, text: str, values: Mapping[UUID, str], mpns: Sequence[str] = ()
+        self,
+        category: Category,
+        text: str,
+        values: Mapping[UUID, str],
+        mpns: Sequence[str],
+        files: cad.Files = (),
     ) -> Part:
         content = PartContent(text, values=values)
-        return self._use(create_part(self.ada, self.power, category, content), mpns)
+        return self._use(create_part(self.ada, self.power, category, content), mpns, files)
 
-    def _use(self, part: Part, mpns: Sequence[str]) -> Part:
-        """Approved, together with these MPNs."""
+    def _use(self, part: Part, mpns: Sequence[str], files: cad.Files) -> Part:
+        """Approved, together with these MPNs and CAD data."""
         for mpn in mpns:
             propose_mpn(self.ada, part, self.mpns[mpn])
+        if files:
+            upload_for_part(self.ada, part, None, files)
         self._approve(self.ada, part.shown)
         part.refresh_from_db()
         return part
@@ -235,14 +248,16 @@ class Example:
             self._mpn("Vishay", mpns[0], f"Thick film resistor {value}, 1%")
             self._mpn("Yageo", mpns[1], f"Resistor {value} 1% 0603")
             values = {ohms.pk: value, size.pk: "0603", tolerance.pk: "1"}
-            name = f"Resistor {value} 1% 0603"
-            self.parts[f"R {value}"] = self._part(resistors, name, values, mpns)
+            self.parts[f"R {value}"] = self._part(
+                resistors, f"Resistor {value} 1% 0603", values, mpns, cad.resistor("0603")
+            )
         self._mpn("Bourns", "CRA2512-FZ-R010ELF", "Current sense resistor 10 mΩ", "nrnd")
         self.parts["R shunt"] = self._part(
             resistors,
             "Shunt 10m 1% 2512",
             {ohms.pk: "0.01", size.pk: "2512", tolerance.pk: "1"},
             ["CRA2512-FZ-R010ELF"],
+            cad.resistor("2512"),
         )
         reserve_numbers(
             self.admin, self.power, resistors, first=900, last=949, reason="Previous library"
@@ -287,6 +302,7 @@ class Example:
                 f"Capacitor {value}F {voltage}V {dielectric}",
                 {farads.pk: value, volts.pk: voltage, kind.pk: dielectric},
                 [mpn],
+                cad.capacitor("0805" if value == "10u" else "0603"),
             )
         self.resistors, self.resistance, self.package = resistors, ohms.pk, size.pk
         self.capacitors, self.capacitance, self.voltage = capacitors, farads.pk, volts.pk
@@ -299,18 +315,20 @@ class Example:
             for maker, mpn in sources:
                 self._mpn(maker, mpn, text, status.get(mpn, "active"))
             mpns = [mpn for _, mpn in sources]
-            self.parts[key] = self._part(circuits, text, {package.pk: case}, mpns)
+            # Nobody has drawn the microcontroller yet.
+            files = cad.circuit(key) if key in cad.CIRCUITS else ()
+            self.parts[key] = self._part(circuits, text, {package.pk: case}, mpns, files)
 
     def _connectors(self) -> None:
         connectors = create_category(self.admin, code="1301", name="Connectors")
         poles = save_parameter(self.admin, connectors, name="Poles", kind="number", required=True)
-        for key, text, number, maker, mpn in (
-            ("header", "Pin header 2.54 mm", "6", "Würth Elektronik", "61300611121"),
-            ("terminal", "Terminal block 5.08 mm", "3", "Phoenix Contact", "1935174"),
+        for key, text, number, maker, mpn, draw in (
+            ("header", "Pin header 2.54 mm", "6", "Würth Elektronik", "61300611121", cad.header),
+            ("terminal", "Terminal block 5.08 mm", "3", "Phoenix Contact", "1935174", cad.terminal),
         ):
             self._mpn(maker, mpn, text)
             self.parts[key] = self._part(
-                connectors, f"{text}, {number} poles", {poles.pk: number}, [mpn]
+                connectors, f"{text}, {number} poles", {poles.pk: number}, [mpn], draw()
             )
 
     def _old_numbers(self) -> None:
@@ -318,21 +336,21 @@ class Example:
         self.sensors = save_organisation(self.admin, name="Example Sensors", takes_existing=True)
         self._mpn("Vishay", "CRCW060349K9FKEA", "Thick film resistor 49k9, 1%")
         self._mpn("Murata", "GRM21BR71E105KA99L", "MLCC 1uF 25V X7R")
-        for key, kpn, category, text, values, mpn in (
+        for key, kpn, category, text, values, mpn, files in (
             (
                 *("old R 49k9", "R0603-49K9-1", self.resistors, "Resistor 49k9 1% 0603"),
                 {self.resistance: "49k9", self.package: "0603"},
-                "CRCW060349K9FKEA",
+                *("CRCW060349K9FKEA", cad.resistor("0603")),
             ),
             (
                 *("old C 1u", "C0805-1U/25", self.capacitors, "Capacitor 1uF 25V X7R 0805"),
                 {self.capacitance: "1u", self.voltage: "25"},
-                "GRM21BR71E105KA99L",
+                *("GRM21BR71E105KA99L", cad.capacitor("0805")),
             ),
         ):
             identity = PartIdentity(self.sensors, category, kpn)
             part = create_existing_part(self.ada, identity, PartContent(text, values=values))
-            self.parts[key] = self._use(part, [mpn])
+            self.parts[key] = self._use(part, [mpn], files)
 
     # --- Boards ---------------------------------------------------------------
 
@@ -500,7 +518,7 @@ class Example:
         return change_part(self.ada, part, shown.pk, shown.version, new, reason=reason)
 
     def _open_work(self) -> None:
-        # Waits for Ben: a changed part, an MPN and a board.
+        # Waits for Ben: a changed part, an MPN, a board and a footprint.
         revision = self._change(
             self.parts["R shunt"],
             "The layout needs the values for pulses.",
@@ -529,13 +547,22 @@ class Example:
         third = self._revision(self.control, "B", more, "Status LEDs and a second supervisor.")
         steps.submit(self.ada, third, third.version, to=self.ben)
 
-        # Ada's own drafts: a returned part and a new MPN.
+        # Chris has a better footprint, which is valid for all parts that use it.
+        used = LibraryItem.objects.get(name="SOIC-8")
+        reason = "Longer pads, so that the solder joints can be inspected."
+        _, _, model = cad.circuit("can")
+        _, footprint, _ = cad.circuit("can", longer=0.4)
+        longer = new_version(self.chris, used, reason, [footprint, model])
+        steps.submit(self.chris, longer, longer.version, to=self.ben)
+
+        # Ada's own drafts: a returned part with its CAD data, and a new MPN.
         part = create_part(
             self.ada,
             self.power,
             self.resistors,
             PartContent("Resistor 5k6 0402", values={self.resistance: "5k6", self.package: "0402"}),
         )
+        upload_for_part(self.ada, part, None, cad.resistor("0402"))
         waiting = steps.submit(self.ada, part.shown, part.shown.version)
         steps.send_back(self.ben, waiting, waiting.version, text="Do we need the 0402 size?")
         new = MpnDetails("Panasonic", "ERJ-2RKF5601X", "Resistor 5k6 1% 0402")

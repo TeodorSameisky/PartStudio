@@ -28,6 +28,9 @@ These are the privileges, and the roles that a new installation starts with:
 | Approve parts | `part.approve` |   |   |   | x |   |
 | Maintain MPNs and propose them for parts | `source.draft` |   | x | x |   |   |
 | Approve MPNs and their use in parts | `source.approve` |   |   |   | x |   |
+| Upload symbols, footprints and 3D models | `cad.edit` |   | x | x |   |   |
+| Approve symbols, footprints and 3D models | `cad.approve` |   |   |   | x |   |
+| Use the library in an EDA tool | `cad.download` |   | x | x | x |   |
 | View products, PCBs and where parts are used | `product.view` | x | x | x | x | x |
 | Download manufacturing files | `product.download` |   | x | x | x |   |
 | Edit products and PCB drafts | `product.edit` |   | x | x |   |   |
@@ -81,6 +84,8 @@ record_change(actor, "category.changed", category, before, after, reason=reason)
 - An event says who, when, which action on what, the fields that changed with the old and the new
   value, and the reason. `record_change` stores only what differs, and writes nothing if nothing does.
 - `actor=None` means that the system did it, for example when groups changed at a sign-in.
+- `via` names the AI client through which the person did it. No rule has to think of that: the MCP interface
+  says it once for the whole call (`working_through` in `core/context.py`).
 - **It must be readable on its own.** It stores names, not references: the name of the person at
   that time, the number of the part, “In review” instead of a code. Write the values as people
   would read them.
@@ -111,6 +116,8 @@ with transaction.atomic():
   uses, but never a record without its object.
 - **Nothing is deleted by itself.** Files are small compared to the harm of a lost one.
 - **Browsers never talk to the storage.** PartStudio checks the privilege and sends the file.
+- **What can be made again lies beside the files**, not among them: the packages for KiCad under `packages/`.
+  They have no record in `StoredFile`, no check looks for them, and old ones are deleted.
 - `blobs.py` is the only code that talks to the storage. It works with S3 (RustFS), Azure Blob
   Storage, and a folder for development. All three pass the same tests.
 
@@ -147,6 +154,9 @@ shows the last run of every job, and administrators can start one there.
 |---|---|---|
 | `pricing.rates` | Every six hours | Loads the newest exchange rates |
 | `pricing.expire` | Every hour | Deletes distributor prices whose time is over |
+| `cad.views` | Every 30 minutes, and after an upload | Makes the 3D views of footprints |
+| `cad.package` | 01:20, and after an approval | Builds the package for KiCad, if something is new |
+| `cad.git` | 01:40, and after an approval | Writes the library into the Git repository, if there is one |
 | `files.check` | 02:00 | Checks that every file exists in the storage |
 | `connections.tidy` | 03:30 | Deletes expired tokens, and AI clients that were never connected |
 | `jobs.restart` | Every five minutes | Starts jobs again whose worker disappeared |
@@ -154,19 +164,46 @@ shows the last run of every job, and administrators can start one there.
 A job never runs twice at the same time and never waits twice in the queue. Write it so that it can
 stop anywhere and run again, because a deployment can end it.
 
-Only scheduled jobs exist today. Work for a single record, such as converting a large file, is the
-next step, and the queue is made for it: a task can be added in the same transaction as the record
-it belongs to, so neither exists without the other.
+**Work that follows from a change** is a scheduled job too. The rule asks for it with `request("cad.package")`
+in its own transaction, so the worker begins as soon as the change is valid, and not at all if it fails. The
+job itself looks for what is missing, and does not get told. So nothing is lost if a run fails or the worker is
+not there: the next run on the schedule does it. Ten approvals in a row need one or two runs, not ten.
 
 ## Connections of AI clients
 
-Module `platform/connections`. People can connect an AI client, which then reads PartStudio in
-their name. What it may see is the intersection of three sets, read again at every call:
+Module `platform/connections`. Programs work in PartStudio in the name of a person, and may never do more than
+this person.
 
-1. what the person may see now,
+People can connect an AI client. What it may do is the intersection of three sets, read again at every call:
+
+1. what the person may do now,
 2. what the person chose for this client,
 3. what administrators allow for AI clients at all.
 
-Only `part.view`, `product.view` and `cost.view` are possible. Approving, changing and administering
-never are. How the tools work is described in [api.md](api.md), how the sign-in is secured in
-[security.md](security.md).
+`rules.py` lists what is possible, with the words that people read when they choose:
+
+| | Privileges | At the start |
+|---|---|---|
+| Read | `part.view`, `product.view` | Allowed |
+| Read costs | `cost.view` | Not allowed |
+| Prepare | `part.draft`, `source.draft`, `cad.edit`, `product.edit` | Not allowed |
+
+Whoever prepares something has to see it, so each of the last four also needs its privilege to read. Sending,
+approving and administering are not in this list, so nobody can grant them. How the tools work is described in
+[api.md](api.md), how the sign-in is secured in [security.md](security.md).
+
+## Connections of KiCad
+
+In the same module. KiCad only ever gets the library: `part.view` and `cad.download`. There is nothing to choose.
+It comes in two ways, because it can sign in for one of them only:
+
+| | Key of a computer (`tool_keys.py`) | Sign-in of the panel (`panel.py`) |
+|---|---|---|
+| For | HTTP library and package | The page in the panel “Remote Symbols” |
+| How it begins | The person gives the computer a name and gets a key once | KiCad opens the browser, the person confirms |
+| What is stored | The checksum of the key, when it was used last and by which program, and which package was loaded | A connection like that of an AI client, with its tokens |
+| How many | One per computer | One per person, for all computers |
+
+Both pause when the person has not signed in to PartStudio for `KICAD_SIGN_IN_DAYS`, and go on after the next sign-in.
+Both can be ended at any time, by the person or by an administrator. How they are secured is in
+[security.md](security.md#kicad).

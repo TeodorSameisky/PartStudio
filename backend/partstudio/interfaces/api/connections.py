@@ -1,5 +1,6 @@
 """AI clients that people connected to PartStudio."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID
 
@@ -19,6 +20,20 @@ from partstudio.platform.identity.privileges import Privilege
 router = Router(tags=["AI clients"])
 
 
+class ClientChoice(BaseModel):
+    """Something that people can let a client do."""
+
+    code: Privilege
+    label: str
+    prepares: bool  # drafts and proposals; otherwise it only reads
+
+
+def _choices(choices: Iterable[rules.Choice]) -> list[ClientChoice]:
+    return [
+        ClientChoice(code=one.privilege, label=one.name, prepares=one.prepares) for one in choices
+    ]
+
+
 class ConnectedClient(BaseModel):
     id: UUID
     name: str
@@ -26,6 +41,7 @@ class ConnectedClient(BaseModel):
     created_at: datetime
     last_used_at: datetime | None
     privileges: list[Privilege]
+    it_may: str  # the same in words
 
 
 def _client(connection: Connection) -> ConnectedClient:
@@ -37,12 +53,13 @@ def _client(connection: Connection) -> ConnectedClient:
         created_at=connection.created_at,
         last_used_at=connection.last_used_at,
         privileges=[privilege for privilege in Privilege if privilege in granted],
+        it_may=rules.in_words(granted),
     )
 
 
 class OwnConnections(BaseModel):
     address: str  # what the client needs
-    possible: list[Privilege]  # what this person can give a client
+    possible: list[ClientChoice]  # what this person can give a client
     sign_in_days: int  # a client pauses if its person did not sign in for so long
     clients: list[ConnectedClient]
 
@@ -50,10 +67,10 @@ class OwnConnections(BaseModel):
 @router.get("/connections", response=OwnConnections)
 def list_connections(request: Request) -> OwnConnections:
     """The clients of the signed-in person."""
-    own = Connection.objects.filter(user=request.user).select_related("user")
+    own = rules.ai_clients().filter(user=request.user).select_related("user")
     return OwnConnections(
         address=settings.MCP_URL,
-        possible=rules.grantable(request.user) if settings.MCP_ENABLED else [],
+        possible=_choices(rules.grantable(request.user) if settings.MCP_ENABLED else ()),
         sign_in_days=settings.MCP_SIGN_IN_DAYS,
         clients=[_client(one) for one in own.prefetch_related("granted")],
     )
@@ -67,8 +84,8 @@ class ClientPrivileges(BaseModel):
 def update_connection(
     request: Request, connection_id: UUID, data: ClientPrivileges
 ) -> ConnectedClient:
-    """Change what an own client may see, without signing in again."""
-    own = Connection.objects.filter(user=request.user).select_related("application")
+    """Change what an own client may do, without signing in again."""
+    own = rules.ai_clients().filter(user=request.user).select_related("application")
     known = get(own, pk=connection_id)
     changed = rules.connect(request.user, known.application, known.name, data.privileges)
     return _client(changed)
@@ -76,7 +93,7 @@ def update_connection(
 
 @router.delete("/connections/{uuid:connection_id}", response={204: None})
 def disconnect(request: Request, connection_id: UUID) -> HttpResponse:
-    """Works at once. Administrators can also disconnect the clients of others."""
+    """Works at once, also for KiCad's panel. Administrators can disconnect those of others."""
     connections = Connection.objects.all()
     if not request.user.may(Privilege.USER_MANAGE):
         connections = connections.filter(user=request.user)
@@ -85,24 +102,24 @@ def disconnect(request: Request, connection_id: UUID) -> HttpResponse:
 
 
 class ClientRules(BaseModel):
-    possible: list[Privilege]
+    possible: list[ClientChoice]
     allowed: list[Privilege]
     clients: list[ConnectedClient]
 
 
 def _rules() -> ClientRules:
     allowed = rules.allowed()
-    every = Connection.objects.select_related("user").prefetch_related("granted")
+    every = rules.ai_clients().select_related("user").prefetch_related("granted")
     return ClientRules(
-        possible=list(rules.POSSIBLE),
-        allowed=[privilege for privilege in rules.POSSIBLE if privilege.value in allowed],
+        possible=_choices(rules.POSSIBLE),
+        allowed=[one.privilege for one in rules.POSSIBLE if one.privilege in allowed],
         clients=[_client(one) for one in every.order_by("name", "user__username")],
     )
 
 
 @router.get("/ai-clients", response=ClientRules)
 def get_client_rules(request: Request) -> ClientRules:
-    """What clients may see at most, and all that are connected."""
+    """What clients may do at most, and all that are connected."""
     require(request.user, Privilege.USER_MANAGE)
     return _rules()
 

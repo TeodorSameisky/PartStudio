@@ -1,25 +1,31 @@
 """The list of tools, their arguments, and one way to call them.
 
 A tool is a function with the decorator `tool`. It gets the person, limited to what the
-connection may see, and its arguments as a model. Its docstring is what the AI model reads.
+connection may do, and its arguments as a model. Its docstring is what the AI model reads.
+
+Most tools read. The others prepare something for a person: a draft, or a proposal that waits
+for its approval. No tool sends, approves or releases anything, and none changes what is valid.
 """
 
 import inspect
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Annotated, Any
 
+from django.db import transaction
 from django.db.models import QuerySet
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
-from partstudio.core.errors import Denied, Invalid
+from partstudio.core.errors import Denied, DomainError, Invalid, NeedsConfirmation
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 
 type Facts = dict[str, Any]
 
 MOST_ROWS = 200
+MOST_PROBLEMS = 50  # in one answer; whoever corrects them asks again
 
 # --- Arguments -------------------------------------------------------------
 
@@ -31,6 +37,10 @@ def _storable(text: str) -> str:
 
 
 Text = Annotated[str, Field(max_length=200), AfterValidator(_storable)]
+Reason = Annotated[str, Field(max_length=300), AfterValidator(_storable)]
+WebAddress = Annotated[str, Field(max_length=500), AfterValidator(_storable)]
+Notes = Annotated[str, Field(max_length=10_000), AfterValidator(_storable)]
+FileText = Annotated[str, Field(max_length=4_000_000), AfterValidator(_storable)]
 
 
 class Arguments(BaseModel):
@@ -63,6 +73,19 @@ class UnknownTool(Exception):
     pass
 
 
+class Effect(Enum):
+    """What a tool does. Clients use it to decide when they ask the person first."""
+
+    READS = auto()
+    ASKS_OTHERS = auto()  # reads too, but from other companies
+    ADDS = auto()  # a draft or a proposal
+    CHANGES = auto()  # what is in a draft
+
+    @property
+    def writes(self) -> bool:
+        return self in (Effect.ADDS, Effect.CHANGES)
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
@@ -72,6 +95,15 @@ class Tool:
     run: Callable[[User, Any], Facts]
     needs: tuple[Privilege, ...]
     either: tuple[Privilege, ...]  # one of these is enough, besides what it needs
+    effect: Effect
+
+    @property
+    def hints(self) -> dict[str, bool]:
+        return {
+            "readOnlyHint": not self.effect.writes,
+            "destructiveHint": self.effect == Effect.CHANGES,
+            "openWorldHint": self.effect == Effect.ASKS_OTHERS,
+        }
 
     def open_to(self, user: User) -> bool:
         return all(map(user.may, self.needs)) and (
@@ -83,7 +115,10 @@ tools: dict[str, Tool] = {}
 
 
 def tool[A: Arguments](
-    title: str, *needs: Privilege, either: tuple[Privilege, ...] = ()
+    title: str,
+    *needs: Privilege,
+    either: tuple[Privilege, ...] = (),
+    effect: Effect = Effect.READS,
 ) -> Callable[[Callable[[User, A], Facts]], Callable[[User, A], Facts]]:
     def add(function: Callable[[User, A], Facts]) -> Callable[[User, A], Facts]:
         _, wanted = inspect.signature(function).parameters.values()
@@ -96,6 +131,7 @@ def tool[A: Arguments](
             run=function,
             needs=needs,
             either=either,
+            effect=effect,
         )
         return function
 
@@ -125,22 +161,26 @@ def _schema(arguments: type[Arguments]) -> Facts:
 
 
 def describe(user: User) -> list[Facts]:
-    """The tools that this connection can use."""
+    """The tools that this connection can use, first those that only read."""
     return [
         {
             "name": one.name,
             "title": one.title,
             "description": one.description,
             "inputSchema": _schema(one.arguments),
-            "annotations": {"readOnlyHint": True, "openWorldHint": False},
+            "annotations": one.hints,
         }
-        for one in tools.values()
+        for one in sorted(tools.values(), key=lambda one: one.effect.writes)
         if one.open_to(user)
     ]
 
 
+def can_write(user: User) -> bool:
+    return any(one.effect.writes and one.open_to(user) for one in tools.values())
+
+
 def call(user: User, name: Any, arguments: Any) -> Facts:
-    """Raises an error whose message helps the AI model to correct its request."""
+    """Raises an error that `explain` puts into words for the AI model."""
     found = tools.get(name) if isinstance(name, str) else None
     if found is None:
         raise UnknownTool
@@ -149,7 +189,27 @@ def call(user: User, name: Any, arguments: Any) -> Facts:
         wanted, word = (missing, "and") if missing else (found.either, "or")
         labels = f" {word} ".join(f"“{privilege.label}”" for privilege in wanted)
         raise Denied(f"This connection needs the privilege {labels}.")
-    return found.run(user, _read(found.arguments, arguments))
+    given = _read(found.arguments, arguments)
+    if not found.effect.writes:
+        return found.run(user, given)
+    with transaction.atomic():  # all of it or nothing, also if the tool takes several steps
+        return found.run(user, given)
+
+
+def explain(error: DomainError) -> str:
+    """Everything that is wrong, so that the AI model can correct its request at once."""
+    lines = [error.message]
+    if isinstance(error, NeedsConfirmation):
+        lines.append("Ask the user. If they are sure, call this again with confirmed: true.")
+    if isinstance(error, Invalid):
+        found = [f"{name}: {text}" for name, texts in error.fields.items() for text in texts]
+        found += error.rows
+        first = [text for texts in error.fields.values() for text in texts] + error.rows
+        # The message is often only the first of them.
+        lines = found if error.message in first else [error.message, *found]
+    if len(lines) > MOST_PROBLEMS:
+        lines = [*lines[:MOST_PROBLEMS], f"And {len(lines) - MOST_PROBLEMS} more problems."]
+    return "\n".join(lines)
 
 
 def _read(kind: type[Arguments], arguments: Any) -> Arguments:
@@ -164,4 +224,7 @@ def _read(kind: type[Arguments], arguments: Any) -> Arguments:
             f"{'.'.join(map(str, one['loc']))}: {one['msg']}."
             for one in error.errors(include_url=False)
         ]
-        raise Invalid(" ".join(problems)[:1000]) from None
+        text = " ".join(problems)[:1000]
+        if not given.keys() <= kind.model_fields.keys():
+            text += f" This tool takes: {', '.join(kind.model_fields)}."
+        raise Invalid(text) from None

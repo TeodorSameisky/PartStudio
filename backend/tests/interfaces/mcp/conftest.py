@@ -11,6 +11,7 @@ from partstudio.domain.pricing.offers import OfferDetails, add_offer
 from partstudio.domain.products.models import Product
 from partstudio.domain.products.products import ProductDetails, add_part, add_pcb, create_product
 from partstudio.platform.connections.models import AllowedPrivilege
+from partstudio.platform.connections.rules import POSSIBLE
 from tests import world
 from tests.oauth_client import READ, connect
 
@@ -38,7 +39,7 @@ class Client:
         found: dict[str, Any] = response.json()["result"]
         return found
 
-    def use(self, name: str, **arguments: Any) -> dict[str, Any]:
+    def use(self, name: str, /, **arguments: Any) -> dict[str, Any]:
         """The answer of a tool, which has to work."""
         result = self.call(name, arguments)
         assert not result["isError"], result
@@ -46,7 +47,7 @@ class Client:
         answer: dict[str, Any] = result["structuredContent"]
         return answer
 
-    def refused(self, name: str, **arguments: Any) -> str:
+    def refused(self, name: str, /, **arguments: Any) -> str:
         result = self.call(name, arguments)
         assert result["isError"], result
         text: str = result["content"][0]["text"]
@@ -66,6 +67,15 @@ def with_prices(db) -> tuple[str, ...]:
     """The administrator lets AI clients see prices."""
     AllowedPrivilege.objects.create(privilege="cost.view")
     return (*READ, "cost.view")
+
+
+@pytest.fixture
+def ai(ada, signed_in) -> Client:
+    """The client of an engineer who lets it prepare everything that is possible."""
+    AllowedPrivilege.objects.bulk_create(
+        [AllowedPrivilege(privilege=one.privilege) for one in POSSIBLE], ignore_conflicts=True
+    )
+    return signed_in(ada, [one.privilege.value for one in POSSIBLE])
 
 
 @pytest.fixture

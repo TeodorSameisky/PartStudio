@@ -37,6 +37,17 @@ def test_starting_roles_exist(db):
     assert administrator.granted.filter(privilege="user.manage").exists()
 
 
+def test_who_works_on_parts_also_works_on_their_cad_data(db):
+    cad = {"cad.edit", "cad.approve", "cad.download"}
+    given = {
+        role.name: set(role.granted.values_list("privilege", flat=True)) & cad
+        for role in Role.objects.all()
+    }
+    assert given["Engineer"] == given["Librarian"] == {"cad.edit", "cad.download"}
+    assert given["Approver"] == {"cad.approve", "cad.download"}
+    assert given["Viewer"] == given["Administrator"] == set()
+
+
 def test_every_privilege_guards_something():
     folder = Path(partstudio.__file__).parent
     code = "".join(

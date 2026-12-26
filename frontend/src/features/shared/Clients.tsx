@@ -1,26 +1,26 @@
 /** What the own AI clients and the administration of all of them have in common. */
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Unplug } from "lucide-react";
-import { api, type ConnectedClient, type Privilege, read } from "@/api";
-import { ActionDialog } from "@/ui/ActionDialog";
-import { IconButton } from "@/ui/Button";
-import { privilegesQuery } from "./queries";
+import { api, type ClientChoice, type ConnectedClient, type Privilege, read } from "@/api";
+import type { Bound } from "@/ui/Field";
+import { Disconnect } from "./Disconnect";
+import { PrivilegeFields } from "./PrivilegeFields";
 
-export function usePrivilegeNames(): (privilege: Privilege) => string {
-  const { data } = useSuspenseQuery(privilegesQuery);
-  return (privilege) => data.find((one) => one.code === privilege)?.label ?? privilege;
+/** What a client may do. It reads, and it prepares what people then check. */
+export function ClientChoices({
+  possible,
+  ...field
+}: Bound<Privilege[]> & { possible: readonly ClientChoice[] }) {
+  const groups = [
+    { title: "Read", choices: possible.filter((one) => !one.prepares) },
+    { title: "Prepare", choices: possible.filter((one) => one.prepares) },
+  ];
+  return <PrivilegeFields {...field} groups={groups.filter(({ choices }) => choices.length > 0)} />;
 }
 
-export function Disconnect({ client, of }: { client: ConnectedClient; of?: string }) {
-  const name = of ? `${client.name} of ${of}` : client.name;
+export function DisconnectClient({ client, of }: { client: ConnectedClient; of?: string }) {
   return (
-    <ActionDialog
-      trigger={<IconButton icon={Unplug} label={`Disconnect ${name}`} hint="Disconnect" />}
-      title={`Disconnect ${name}?`}
-      text="It has to be connected again before it can read anything."
-      button="Disconnect"
-      bad
-      reason={false}
+    <Disconnect
+      name={client.name}
+      of={of}
       send={() =>
         read(
           api.DELETE("/api/v1/connections/{connection_id}", {

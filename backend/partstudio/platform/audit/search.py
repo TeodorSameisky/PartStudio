@@ -16,6 +16,7 @@ def find_events(
     query: str = "",
     actor: UUID | None = None,
     by_system: bool = False,
+    by_ai: bool = False,
     area: str = "",
     first: date | None = None,
     last: date | None = None,
@@ -26,6 +27,8 @@ def find_events(
         events = events.filter(actor=None)
     elif actor:
         events = events.filter(actor=actor)
+    if by_ai:
+        events = events.exclude(via="")
     if area in areas:
         events = events.filter(entity_type__in=areas[area].types)
     if first:

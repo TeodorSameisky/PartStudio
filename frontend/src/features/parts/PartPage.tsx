@@ -1,13 +1,14 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Ban, History, Link2, Pencil } from "lucide-react";
-import { inAddress, type OpenRevision, type PartDetail } from "@/api";
+import { inAddress, type PartDetail } from "@/api";
 import { useMay } from "@/app/session";
+import { PartCadSection } from "@/features/cad/PartCad";
 import { Offers } from "@/features/pricing/Offers";
-import { MoveText, WaitsFor } from "@/features/reviews/Move";
+import { OpenWork } from "@/features/reviews/OpenWork";
 import { PartLink, Several } from "@/features/shared/Names";
 import { StateStatus } from "@/features/shared/States";
-import { ButtonLink, IconButton, IconLink } from "@/ui/Button";
+import { IconButton, IconLink } from "@/ui/Button";
 import { Muted } from "@/ui/Feedback";
 import { notify } from "@/ui/Notices";
 import { Banner, Columns, Fact, Facts, Page, Section } from "@/ui/Page";
@@ -65,10 +66,15 @@ export function PartPage() {
         </Banner>
       )}
       {part.open_revision && (
-        <OpenRevisionBanner revision={part.open_revision} first={!part.approved} />
+        <OpenWork
+          kind="part_revision"
+          name={part.approved ? `Revision ${part.open_revision.number}` : "This part"}
+          work={part.open_revision}
+        />
       )}
       <Columns facts={<PartFacts part={part} />}>
         <PartMpns part={part} />
+        <PartCadSection kpn={kpn} />
         {may("cost.view") && <Offers of="part" id={kpn} name={kpn} />}
         {may("product.view") && <Usage kpn={kpn} />}
       </Columns>
@@ -93,38 +99,6 @@ function CopyLink({ kpn }: { kpn: string }) {
 function PartState({ part }: { part: PartDetail }) {
   if (part.approved) return <StateStatus state="approved" />;
   return <Status tone="none">Not approved</Status>;
-}
-
-/** What waits for an approval, and the way there. */
-function OpenRevisionBanner({ revision, first }: { revision: OpenRevision; first: boolean }) {
-  const { state, move } = revision;
-  const name = first ? "This part" : `Revision ${revision.number}`;
-  const waiting = state === "in_review";
-  return (
-    <Banner
-      tools={
-        <ButtonLink to="/reviews/$kind/$id" params={{ kind: "part_revision", id: revision.id }}>
-          {waiting ? "Open review" : "Review and send"}
-        </ButtonLink>
-      }
-    >
-      <p>
-        {name} is {waiting ? "in review" : "a draft"}
-        {revision.change_reason ? `: ${revision.change_reason}` : "."}
-      </p>
-      {waiting ? (
-        <Muted>
-          <WaitsFor people={revision.pending} />
-        </Muted>
-      ) : (
-        move && (
-          <Muted>
-            <MoveText move={move} />
-          </Muted>
-        )
-      )}
-    </Banner>
-  );
 }
 
 function PartFacts({ part }: { part: PartDetail }) {

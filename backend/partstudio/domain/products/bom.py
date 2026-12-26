@@ -68,7 +68,12 @@ def approved_uses(parts: Iterable[Part]) -> dict[UUID, list[MpnUse]]:
 
 
 def known_lines(revision: PcbRevision) -> list[KnownLine]:
-    lines = list(BomLine.objects.filter(revision=revision))
+    return look_up(BomLine.objects.filter(revision=revision))
+
+
+def look_up(lines: Iterable[BomLine]) -> list[KnownLine]:
+    """Lines of any BOM, also of a file that nobody has stored yet."""
+    lines = list(lines)
     parts = parts_by_kpn(line.kpn for line in lines)
     uses = approved_uses(parts.values())
     return [_known(line, parts.get(line.kpn), uses) for line in lines]

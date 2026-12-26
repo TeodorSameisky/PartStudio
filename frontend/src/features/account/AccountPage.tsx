@@ -1,8 +1,9 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Camera } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Session } from "@/api";
-import { useSession } from "@/app/session";
+import { may, useSession } from "@/app/session";
 import { privilegesQuery } from "@/features/shared/queries";
 import { IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
@@ -12,13 +13,18 @@ import { Avatar } from "@/ui/People";
 import { PortraitForm } from "./PortraitForm";
 import { SecurityKeys } from "./SecurityKeys";
 
-export function AccountTabs() {
+/** The programs that somebody can connect stand beside the profile. */
+export function useAccountTabs(): ReactNode {
+  const session = useSession();
+  const kicad = may(session, "part.view", "cad.download");
+  if (!kicad && !session.ai_clients) return undefined;
   return (
     <>
       <Link to="/account" activeOptions={{ exact: true }}>
         Profile
       </Link>
-      <Link to="/account/ai-clients">AI clients</Link>
+      {kicad && <Link to="/account/kicad">KiCad</Link>}
+      {session.ai_clients && <Link to="/account/ai-clients">AI clients</Link>}
     </>
   );
 }
@@ -31,11 +37,12 @@ function noteFor(session: Session, privileges: number): string {
 
 export function AccountPage() {
   const session = useSession();
+  const tabs = useAccountTabs();
   const { data: privileges } = useSuspenseQuery(privilegesQuery);
   const own = privileges.filter((one) => session.privileges.includes(one.code));
   const areas = Map.groupBy(own, (one) => one.area);
   return (
-    <Page title="Account" tabs={session.ai_clients && <AccountTabs />}>
+    <Page title="Account" tabs={tabs}>
       <Section
         title="Profile"
         tools={

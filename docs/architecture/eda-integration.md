@@ -1,91 +1,119 @@
-# Outlook: connecting EDA tools
+# CAD data and EDA tools
 
-Nothing of this is built. This document collects what the connection of KiCad, PADS and other tools can
-build on, and what has to be decided first. The product view of it is in
-[docs/foundation.md](../foundation.md).
+How a part gets its symbol, footprint and 3D model, who approves them, and how they reach the EDA tool.
+KiCad is connected. What is special about it is in [kicad.md](kicad.md). PADS is still open, see
+[What is still open](#what-is-still-open).
 
-## What is decided
+## The way of a part
 
-- One part can have CAD data for several tools. PartStudio does not depend on any of them.
-- The symbol knows the part number, not an MPN. PartStudio adds the MPNs.
-- The master of the CAD files is PartStudio, not a Git repository and not the tool.
-- The link of a part is meant to be stored in its symbol. For KiCad the idea is to use the datasheet, so
-  that `D` opens the part in PartStudio.
+```mermaid
+flowchart LR
+    engineer["Engineer<br>draws in KiCad"] -->|"symbol, footprint,<br>3D model"| check["Check<br>in PartStudio"]
+    check --> review["Review<br>one person"]
+    review -->|approved| master[("PartStudio<br>master")]
+    master -->|"HTTP library:<br>data of the parts"| kicad["KiCad"]
+    master -->|"package:<br>symbols, footprints"| kicad
+    master -->|"panel:<br>one complete part"| kicad
+    master -->|copy| git[("Git repository")]
+```
 
-## What is already there
+1. **Upload.** The engineer draws symbol and footprint in KiCad and uploads them together with the 3D model on
+   the page of the part. What exists already, such as an 0603 footprint, is chosen and not uploaded again.
+2. **Check.** PartStudio reads the files and puts the 3D model into the footprint. It compares pins with pads,
+   checks the drawing against the library convention, and shows pictures. Pointing at a pin marks its pad.
+3. **Review.** One person approves everything together. The CAD data of a new part go along with the review of the
+   part, so nobody has to approve it twice. See [approval.md](approval.md#records-that-go-along).
+4. **Publish.** The worker builds the package and writes the copy into the Git repository.
+5. **Use.** The part is in KiCad with its number, value and link.
 
-| Needed for | What there is |
-|---|---|
-| The link in the symbol | `/parts/<number>` never changes. See [decision 0010](decisions/0010-permanent-link-of-a-part.md). |
-| Finding a part by its number | Each number exists once, across all organisations. Capital letters make no difference in a link. |
-| BOMs from the EDA tool | A CSV file with part number, quantity and references, checked row by row |
-| Files | Files of any kind, stored by their checksum, in `platform/files` |
-| Converting and checking files | The worker. A job for a single record can be added in the transaction that creates it. |
-| Approving CAD data | The workflow takes a new kind without new steps. [approval.md](approval.md) shows it with exactly this example. |
-| An access for a tool | AI clients already have connections that belong to a person, with a part of that person's privileges |
+## The library
 
-## The link in a KiCad symbol
+`domain/cad` holds one library for the whole company. A **symbol or footprint** is an item of it, with versions.
+A part names the items and not certain versions, so a corrected footprint is approved once and is then valid for
+all parts that use it. The tables are in [data-model.md](data-model.md#cad-data).
 
-KiCad opens the datasheet of a symbol with the key `D`, and the datasheet can be a web address
-([Schematic editor, “Editing symbol properties”](https://docs.kicad.org/10.0/en/eeschema/eeschema.html)).
-So the complete link works there:
+A change is always a `CadRevision`, in one of two forms:
+
+| | For a part | Of the library |
+|---|---|---|
+| Begins | On the page of the part | On the page “CAD data”, or on the page of a symbol or footprint |
+| Says | Which symbol and footprint the part gets, and what it shows as its value | What is new, and why |
+| Files | One symbol, one footprint, 3D models | Up to 200 symbols and footprints |
+
+**Names decide.** When somebody uploads a footprint with a name that the library knows, there are three cases:
+
+- It says the same: nothing new is stored, the part uses what is there.
+- It is different: PartStudio says how many parts use it and asks whether this is a new version for all of them,
+  or whether the part should use what the library has.
+- Somebody is already changing it: the upload is refused and names the other change.
+
+**The check looks at everything that a change touches**, also at parts that it does not name. If a new version of
+a footprint has other pads, each symbol that is used with it is compared again (`domain/cad/fitting.py`). A pin
+without a pad has to be corrected before the review. Everything else is a note for the reviewer.
+
+## Where it is in the code
+
+```mermaid
+flowchart TB
+    eda["interfaces/eda<br>what a tool asks for,<br>one package per tool"] --> cad
+    api["interfaces/api<br>pages, and the panel in KiCad"] --> cad
+    subgraph cad["domain/cad"]
+        rules["uploads, checks, revisions,<br>published, catalogue"] --> tool["kicad<br>its files"]
+    end
+    cad --> parts["domain/parts"]
+    cad --> platform["platform<br>reviews, files, jobs, connections"]
+```
+
+- **A part does not know that CAD data exists.** `domain/cad` stands above `domain/parts`, and nothing in the older
+  modules had to change its rules.
+- **What is special about a tool stays in one package**: its files in `domain/cad/kicad`, its requests in
+  `interfaces/eda/kicad`. The rest speaks of symbols and footprints.
+- **What a tool may show is decided in one place**, `domain/cad/catalogue.py`: approved parts with approved CAD data.
+- **Slow work is done by the worker**: the 3D views, the package and the Git copy. They are requested in the
+  transaction of the upload or the approval, see [platform.md](platform.md#jobs).
+
+## The link in a symbol
+
+Every part that KiCad gets has the address of its page as its datasheet, so the key `D` opens it:
 
 ```
 https://partstudio.example.com/parts/1102-001
 ```
 
-The page of an approved part has the button “Copy link” for it. Three points matter:
+The link to the datasheet of the manufacturer is then one click further, where every approved MPN has its own.
+Three points matter:
 
-- **The domain is part of every link.** If PartStudio moves to another domain, the old one has to lead to
-  the new one, for years.
-- **KiCad can put the content of one field into another**, such as `${KPN}`. With
-  `https://partstudio.example.com/parts/${KPN}` the same text would be right for every symbol. The
-  manual does not say whether the datasheet is opened with the field filled in. This has to be tried
-  before anybody relies on it.
-- **Numbers with special characters** are written as in the copied link. If a tool puts a number in as it
-  is, spaces and slashes work too, but `%`, `#` and `?` do not. For old numbers such as `R0805-1K/1%` the
-  symbol therefore needs the complete link and not `${KPN}`.
+- **The domain is part of every link.** If PartStudio moves to another domain, the old one has to lead to the new
+  one, for years.
+- **The complete link stands in each part.** KiCad could put it together from `${KPN}`, but only in the schematic
+  and not with special characters in the number.
+- **The address never changes**, see [decision 0010](decisions/0010-permanent-link-of-a-part.md).
 
-The link to the datasheet of the manufacturer is then one click further, on the page of the part, where
-every approved MPN has its own.
+The way back is the BOM: a CSV file from the EDA tool with part number, quantity and references, which PartStudio
+checks row by row.
 
-## KiCad's HTTP library
+## Adding another tool
 
-KiCad can read parts from a server while somebody draws
-([HTTP libraries](https://dev-docs.kicad.org/en/apis-and-binding/http-libraries/index.html)). The server
-lists categories and parts. Each part has fields, which KiCad copies into the schematic, and the name of
-its symbol. The symbols and footprints themselves are files on the computer of the engineer.
+A part can have CAD data for several tools. `Tool` in `domain/cad/models.py` lists them, and every record that
+depends on one names it. For another tool:
 
-PartStudio could serve this from what it already knows: categories, approved parts, their values, and
-the permanent link as the datasheet. The names of symbol and footprint are missing. They are the
-first piece of CAD data that a part needs.
+1. Add it to `Tool`, and write a package beside `domain/cad/kicad` that reads its files: names, pins, pads and a
+   fingerprint are what the rules need.
+2. `domain/cad/uploads.py`, `domain/cad/checks.py` and `domain/cad/contents.py` call the functions for KiCad directly
+   today. This is the place where the tool has to choose. With only one tool, a general form would have been
+   guessed.
+3. Write a package beside `interfaces/eda/kicad` for what the tool asks for, or a file that it can import.
+4. The review, the library, the versions and the pages stay the same.
 
-## Where it would go
+## What is still open
 
-```mermaid
-flowchart TB
-    eda["interfaces/eda<br>what a tool asks for, one module per tool"] --> cad
-    api["interfaces/api<br>pages for CAD data"] --> cad
-    cad["domain/cad<br>CAD data of parts: symbols, footprints, models"] --> parts["domain/parts"]
-    cad --> files["platform/files"]
-    cad --> reviews["platform/reviews"]
-    worker["tasks of domain/cad<br>reading and checking files"] --> cad
-```
-
-- `domain/cad` stands above `domain/parts`. A part does not know that CAD data exists, so nothing in the
-  present modules changes.
-- What is special about a tool stays in one module for this tool. The rest speaks of symbols and
-  footprints in general.
-- An EDA tool signs in with a token. The present tokens are only good for `/mcp`. A second kind for tools
-  belongs into `platform/connections`, with the same three limits: what the person may do, what they
-  gave to it, and what administrators allow.
-
-## What has to be decided
-
-1. **Which tool comes first, and what should an engineer be able to do then?** Placing a part from
-   PartStudio, opening it from the schematic, or sending a finished BOM are three different projects.
-2. **Where do the symbols and footprints of the engineers come from?** From a library that PartStudio
-   publishes, or from the present one, whose names PartStudio only knows.
-3. **What is approved?** The assignment of symbol and footprint to a part, the files themselves, or both.
-4. **What happens to the existing PADS library?** This needs an example of its export.
-5. **Do both libraries have to be compared,** or is it enough to know which parts are ready in the new tool?
+1. **Where are the present symbols and footprints?** PartStudio is their master now, so they have to be brought in
+   once. The page “CAD data” takes many files at a time. If parts have to be connected with them by the hundred, an
+   import with a table is the next step.
+2. **What happens to the existing PADS library?** This needs an example of its export. According to its source code,
+   KiCad reads symbols from a PADS Logic schematic that was saved as text, but not from an exported library, and
+   footprints only together with a board.
+3. **Do the libraries of two tools have to be compared,** or is it enough to know which parts are ready in the new
+   one?
+4. **May a part be used before its approval,** for example in a prototype? KiCad gets only approved parts. Until
+   then the engineer works with their own copy of symbol and footprint.

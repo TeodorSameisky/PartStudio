@@ -1,4 +1,4 @@
-"""Plays an AI client that signs a person in, as in the MCP specification."""
+"""Plays a program that signs a person in: an AI client, or KiCad for its panel."""
 
 import base64
 import hashlib
@@ -31,7 +31,8 @@ def register(client: Client, **changes: Any) -> Any:
 
 
 def request_for(client_id: str, **changes: Any) -> dict[str, Any]:
-    return {
+    """Without what is changed to nothing."""
+    wanted = {
         "client_id": client_id,
         "redirect_uri": BACK,
         "response_type": "code",
@@ -42,6 +43,7 @@ def request_for(client_id: str, **changes: Any) -> dict[str, Any]:
         "resource": MCP,
         **changes,
     }
+    return {name: value for name, value in wanted.items() if value is not None}
 
 
 def authorize(
@@ -75,9 +77,25 @@ def renew(client: Client, tokens: dict[str, str]) -> Any:
 
 
 def connect(client: Client, user: User, privileges: Iterable[str] = READ) -> dict[str, str]:
-    """The whole sign-in. Returns the tokens."""
+    """The whole sign-in of an AI client. Returns the tokens."""
     client.force_login(user)
     client_id = register(client).json()["client_id"]
     tokens = exchange(client, client_id, authorize(client, client_id, privileges)).json()
     client.logout()
     return {**tokens, "client_id": client_id}
+
+
+# KiCad takes a free port each time, and says nothing about a resource.
+KICAD: dict[str, Any] = {
+    "scope": "library",
+    "resource": None,
+    "redirect_uri": "http://127.0.0.1:52011/oauth/callback",
+}
+
+
+def connect_kicad(client: Client, user: User) -> dict[str, str]:
+    client.force_login(user)
+    answer = authorize(client, "kicad", (), **KICAD)
+    tokens = exchange(client, "kicad", answer, redirect_uri=KICAD["redirect_uri"]).json()
+    client.logout()
+    return {**tokens, "client_id": "kicad"}

@@ -7,7 +7,7 @@ import pytest
 
 from partstudio.interfaces.mcp.registry import tools
 from partstudio.platform.connections.models import AllowedPrivilege, Connection
-from partstudio.platform.connections.rules import POSSIBLE
+from partstudio.platform.connections.rules import PREPARING, READING
 from partstudio.platform.identity.models import RoleAssignment
 from tests.oauth_client import HERE
 
@@ -69,12 +69,41 @@ def test_a_deactivated_person_is_out(ada, signed_in) -> None:
     assert ai.ask("ping").status_code == 401
 
 
-def test_every_tool_only_reads() -> None:
-    assert len(tools) == 14
+def test_what_a_tool_needs() -> None:
+    """That none can send or approve is a rule for imports, see pyproject.toml."""
+    reading = {choice.privilege for choice in READING}
     for tool in tools.values():
-        assert tool.needs or tool.either
-        assert {*tool.needs, *tool.either} <= set(POSSIBLE)
-        assert tool.description
+        assert tool.description and (tool.needs or tool.either)
+        writes = [choice for choice in PREPARING if choice.privilege in tool.needs]
+        assert {*tool.needs, *tool.either} <= {*reading, *(one.privilege for one in writes)}
+        assert all(one.needs in tool.needs for one in writes)
+        assert bool(writes) == tool.effect.writes == (not tool.hints["readOnlyHint"])
+    assert {name for name, tool in tools.items() if tool.effect.writes} == {
+        *("create_part", "change_part", "create_mpn", "change_mpn", "propose_mpn"),
+        *("choose_cad_data", "upload_cad_data", "start_pcb_revision", "change_pcb_revision"),
+    }
+
+
+def test_clients_know_what_a_tool_does(ai) -> None:
+    """Many ask the person before a tool that changes something."""
+    listed = ai.ask("tools/list").json()["result"]["tools"]
+    hints = {one["name"]: one["annotations"] for one in listed}
+    reads = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+    assert hints["get_part"] == reads
+    assert hints["fetch_distributor_prices"] == {**reads, "openWorldHint": True}
+    assert hints["create_part"] == {**reads, "readOnlyHint": False}
+    assert hints["change_part"] == {**reads, "readOnlyHint": False, "destructiveHint": True}
+    order = [one["readOnlyHint"] for one in hints.values()]
+    assert order == sorted(order, reverse=True)
+
+
+def test_a_client_learns_whether_it_can_prepare_something(ada, viewer, ai, signed_in) -> None:
+    def told(client: Any) -> str:
+        text: str = current(client, "server/discover").json()["result"]["instructions"]
+        return text
+
+    assert "All tools only read." in told(signed_in(viewer))
+    assert "They only prepare drafts" in told(ai) and "only read" not in told(ai)
 
 
 # --- Versions of the protocol ----------------------------------------------
@@ -88,7 +117,7 @@ def test_current_clients(ada, signed_in) -> None:
     call = {"name": "list_categories", "arguments": {}}
     assert current(ai, "tools/call", call).status_code == 400
     named = current(ai, "tools/call", call, **{"Mcp-Name": "list_categories"})
-    assert named.json()["result"]["structuredContent"] == {"rows": []}
+    assert named.json()["result"]["structuredContent"]["rows"] == []
     encoded = f"=?base64?{base64.b64encode(b'list_categories').decode()}?="
     assert current(ai, "tools/call", call, **{"Mcp-Name": encoded}).status_code == 200
     assert error_of(current(ai, "tools/list", **{"Mcp-Method": "ping"})) == (400, -32020)
@@ -147,11 +176,14 @@ def test_a_failure_does_not_tell_details(ada, signed_in, monkeypatch, caplog) ->
         ("search_parts", {"limit": True}, "limit: Input should be a valid integer"),
         ("search_parts", {"limit": "5"}, "limit: Input should be a valid integer"),
         ("search_parts", {"nonsense": 1}, "nonsense: Extra inputs are not permitted"),
+        ("get_part", {"number": "1102-001"}, "kpn: Field required. number: Extra inputs are not"),
+        ("get_part", {"number": "1102-001"}, "This tool takes: kpn."),
         ("search_parts", {"query": "x" * 201}, "at most 200 characters"),
         ("search_parts", {"query": "\0"}, "a character that cannot be used"),
         ("search_parts", {"values": {"Pins": "4"}}, "Give the category"),
         ("search_parts", {"category": "1102", "values": {"Pins": "4"}}, "no parameter “Pins”"),
         ("search_parts", {"category": "1102", "values": {"power": "x"}}, "Power: "),
+        ("search_parts", {"status": "old"}, "status: Input should be 'approved'"),
         ("get_part", {}, "kpn: Field required"),
         ("get_part", {"kpn": "9-9"}, "There is no part"),
         ("where_is_used", {"kpn": "9-9"}, "no BOM contains it"),
@@ -175,9 +207,9 @@ def test_wrong_arguments_are_explained(
     assert result["isError"] and says in result["content"][0]["text"], result
 
 
-def test_schemas_are_simple(ada, with_prices, signed_in) -> None:
-    listed = signed_in(ada, with_prices).ask("tools/list").json()["result"]["tools"]
-    assert len(listed) == 14
+def test_schemas_are_simple(ai) -> None:
+    listed = ai.ask("tools/list").json()["result"]["tools"]
+    assert len(listed) == len(tools)
     assert "$ref" not in str(listed) and "$defs" not in str(listed)
     schemas = {one["name"]: one["inputSchema"] for one in listed}
     assert schemas["get_part"]["required"] == ["kpn"]

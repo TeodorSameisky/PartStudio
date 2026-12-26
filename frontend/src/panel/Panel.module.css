@@ -1,0 +1,129 @@
+/* The filters and the pages stay where they are. Only the list scrolls, so only it needs a bar. */
+:root:has(.panel) {
+  scrollbar-gutter: auto;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0.75rem 0;
+}
+
+@media (height >= 24rem) {
+  .panel {
+    block-size: 100dvh;
+  }
+}
+
+.list {
+  flex: 1;
+  min-block-size: 0;
+  margin-inline: -0.75rem;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  scrollbar-gutter: stable;
+}
+
+.list[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.row {
+  position: relative;
+}
+
+.row + .row {
+  border-block-start: 1px solid var(--line);
+}
+
+.row summary {
+  display: grid;
+  gap: 0.05rem 0.35rem;
+  align-items: center;
+  padding: 0.45rem 2.75rem 0.45rem 0.5rem;
+  cursor: pointer;
+  grid-template-columns: auto minmax(0, 1fr);
+  list-style: none;
+}
+
+.row summary::-webkit-details-marker {
+  display: none;
+}
+
+.row summary:hover {
+  background: var(--hover);
+}
+
+.row summary:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The arrow and the button stand at the first line, however many follow. */
+.row summary svg {
+  align-self: start;
+  margin-block-start: calc(0.5lh - 7px);
+  color: var(--muted);
+}
+
+.row [open] > summary svg {
+  rotate: 90deg;
+}
+
+.names,
+.description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names strong {
+  margin-inline-end: 0.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.description {
+  grid-column: 2;
+  color: var(--muted);
+}
+
+/* Whoever opens a row wants to read all of it. */
+.row [open] :is(.names, .description) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.row .place {
+  position: absolute;
+  inset-block-start: calc(0.45rem + 0.5lh);
+  inset-inline-end: 0.6rem;
+  translate: 0 -50%;
+}
+
+.row > [role="alert"] {
+  margin: 0 0.75rem 0.6rem;
+}
+
+.details {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.35rem 0.75rem 0.9rem;
+}
+
+.drawings {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr));
+}
+
+.nothing {
+  padding-block: 0.75rem;
+}
+
+.message {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  max-inline-size: 26rem;
+  padding: 1.5rem 1rem;
+}

@@ -3,6 +3,7 @@
 A wrong or missing value stops the start with one message that lists all problems.
 """
 
+import re
 from typing import Literal, Self
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
@@ -59,6 +60,15 @@ class Environment(BaseSettings):
     mcp_enabled: bool = False
     mcp_sign_in_days: int = Field(default=7, ge=1, le=999)
 
+    # --- KiCad
+    kicad_version: int = Field(default=11, ge=11, le=99)
+    kicad_sign_in_days: int = Field(default=30, ge=1, le=999)
+    klc_except: str = ""  # rules of the KiCad Library Convention, such as S3.3 F5.4
+    kicad_git_url: str = ""
+    kicad_git_branch: str = Field(default="main", pattern=r"^[A-Za-z0-9][\w./-]*$")
+    kicad_git_user: str = "partstudio"  # most hosts only look at the token
+    kicad_git_token: SecretStr = SecretStr("")
+
     # --- Costs and distributor prices
     cost_currency: str = "EUR"
     exchange_rates_url: str = "https://api.frankfurter.dev"
@@ -88,6 +98,23 @@ class Environment(BaseSettings):
     @classmethod
     def _rates_can_be_off(cls, value: str) -> str:
         return "" if value.lower() == "off" else value.rstrip("/")
+
+    @field_validator("klc_except")
+    @classmethod
+    def _known_rules(cls, value: str) -> str:
+        if not all(re.fullmatch(r"[GSF][0-9]\.[0-9]+", rule) for rule in value.split()):
+            raise ValueError("must be rules such as S3.3 F5.4, with a space between them")
+        return value
+
+    @field_validator("kicad_git_url")
+    @classmethod
+    def _repository(cls, value: str) -> str:
+        parts = urlsplit(value)
+        if value and (parts.scheme != "https" or not parts.hostname or parts.username):
+            raise ValueError(
+                "must look like https://github.com/company/library.git, no token in it"
+            )
+        return value
 
     @field_validator("base_url", "oidc_issuer_url")
     @classmethod

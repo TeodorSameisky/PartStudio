@@ -87,6 +87,7 @@ function Entry({ entry, named }: { entry: AuditEntry; named: boolean }) {
       </time>
       <span>
         {entry.person ? <Person person={entry.person} /> : entry.person_name || "PartStudio"}
+        {entry.via && <span className={styles.via}>via {entry.via}</span>}
       </span>
       <div>
         {entry.action}

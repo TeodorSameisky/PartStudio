@@ -166,7 +166,7 @@ class Import:
 
     def _people(self) -> None:
         # The first version had the same starting roles, which people may have changed. It also
-        # knew privileges that did not guard anything yet. Those are left out.
+        # knew privileges for plans that turned out differently. Those are left out.
         Role.objects.all().delete()
         AllowedPrivilege.objects.all().delete()
         self._copy("roles", self._rows("accounts_role", Role))
@@ -199,7 +199,10 @@ class Import:
 
     def _role_privileges(self) -> list[RolePrivilege]:
         """Only administrators manage categories now. That is a right that others had too."""
-        rows = list(self.old.rows("accounts_roleprivilege"))
+        rows = [
+            {**row, "privilege": words.PRIVILEGES.get(row["privilege"], row["privilege"])}
+            for row in self.old.rows("accounts_roleprivilege")
+        ]
         administrators = {
             row["role_id"] for row in rows if row["privilege"] == Privilege.USER_MANAGE
         }

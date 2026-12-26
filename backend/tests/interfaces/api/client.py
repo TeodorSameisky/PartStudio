@@ -1,15 +1,33 @@
-"""Calls the API as one person."""
+"""Calls the API as one person, and knows which operations there are."""
 
 import json
+import re
+import uuid
+from collections.abc import Iterable, Iterator
 from typing import Any
 from urllib.parse import urlencode
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
+from partstudio.interfaces.api.app import schema
 from partstudio.platform.identity.models import User
 
 FINE = (200, 201, 204)
+
+
+def operations() -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """Method, path and description of every operation of the API."""
+    for path, methods in schema()["paths"].items():
+        for method, details in methods.items():
+            yield method.upper(), path, details
+
+
+def address(path: str) -> str:
+    """With IDs that do not exist."""
+    path = path.replace("{kind}", "part_revision").replace("{kpn}", "9999-999")
+    path = path.replace("{key_id}", "0")  # allauth counts them
+    return re.sub(r"\{\w+_id\}", str(uuid.uuid4()), path).replace("{", "").replace("}", "")
 
 
 class Api:
@@ -57,6 +75,11 @@ class Api:
     def post_form(self, path: str, data: dict[str, Any], *, expect: int = 0) -> Any:
         """For what can have files, such as a comment with images."""
         return self._read(self.client.post(f"/api/v1{path}", data), expect)
+
+    def upload_files(self, path: str, files: Iterable[Any], *, expect: int = 0, **data: Any) -> Any:
+        """Several files, each with a name and a content."""
+        given = [SimpleUploadedFile(file.name, file.content) for file in files]
+        return self.post_form(path, {**data, "files": given}, expect=expect)
 
     def upload(
         self,

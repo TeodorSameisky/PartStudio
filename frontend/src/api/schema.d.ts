@@ -442,10 +442,303 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Part History */
+        /**
+         * Get Part History
+         * @description Also of its MPNs and its CAD data.
+         */
         get: operations["get_part_history"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-versions/{version_id}/drawing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cad Drawing
+         * @description As SVG. Add the ID of the drawing as `v`, so that another drawing has another address.
+         */
+        get: operations["get_cad_drawing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-versions/{version_id}/spots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cad Spots
+         * @description Where and how the pins or pads are drawn in the drawing with the ID `v`.
+         */
+        get: operations["get_cad_spots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-versions/{version_id}/klc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cad Klc
+         * @description Without the rules that the company does not follow. Whoever approves it decides.
+         */
+        get: operations["get_cad_klc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-versions/{version_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cad View
+         * @description The 3D view of a footprint as GLB. Add its ID as `v`.
+         */
+        get: operations["get_cad_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-versions/{version_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cad File
+         * @description For KiCad. A footprint has its 3D model in it.
+         */
+        get: operations["get_cad_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{kpn}/cad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Part Cad */
+        get: operations["get_part_cad"];
+        /**
+         * Choose Part Cad
+         * @description Choose a symbol and a footprint of the library, and the value.
+         */
+        put: operations["choose_part_cad"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{kpn}/cad/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Part Cad
+         * @description Take a symbol, a footprint and 3D models, together or one after the other.
+         */
+        post: operations["upload_part_cad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-changes/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cad Change */
+        get: operations["get_cad_change"];
+        /** Rename Cad Change */
+        put: operations["rename_cad_change"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Cad Change
+         * @description Bring many symbols and footprints into the library, or new versions of them.
+         */
+        post: operations["create_cad_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-changes/{change_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Cad Files */
+        post: operations["add_cad_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cad-versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Cad Version
+         * @description Take a symbol or footprint out of a draft.
+         */
+        delete: operations["remove_cad_version"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Library */
+        get: operations["list_library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Library Item */
+        get: operations["get_library_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/{item_id}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Library Item Parts
+         * @description The parts that use it.
+         */
+        get: operations["list_library_item_parts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/{item_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Library Version
+         * @description Begin a change with another file of the same name, or with another 3D model.
+         */
+        post: operations["create_library_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1958,13 +2251,13 @@ export interface paths {
         get?: never;
         /**
          * Update Connection
-         * @description Change what an own client may see, without signing in again.
+         * @description Change what an own client may do, without signing in again.
          */
         put: operations["update_connection"];
         post?: never;
         /**
          * Disconnect
-         * @description Works at once. Administrators can also disconnect the clients of others.
+         * @description Works at once, also for KiCad's panel. Administrators can disconnect those of others.
          */
         delete: operations["disconnect"];
         options?: never;
@@ -1981,7 +2274,7 @@ export interface paths {
         };
         /**
          * Get Client Rules
-         * @description What clients may see at most, and all that are connected.
+         * @description What clients may do at most, and all that are connected.
          */
         get: operations["get_client_rules"];
         /**
@@ -1989,6 +2282,137 @@ export interface paths {
          * @description Applies to every connection at once.
          */
         put: operations["set_client_rules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Kicad
+         * @description What KiCad gets, and the computers of the signed-in person.
+         */
+        get: operations["get_kicad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/computers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect Computer */
+        post: operations["connect_computer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/computers/{computer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Computer
+         * @description Works at once. Administrators can also disconnect the computers of others.
+         */
+        delete: operations["disconnect_computer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/administration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Kicad Administration
+         * @description Is everything published, and who uses it?
+         */
+        get: operations["get_kicad_administration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Components
+         * @description Approved parts with approved CAD data, without those that are marked “do not use”.
+         */
+        get: operations["list_components"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/components/{kpn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Component */
+        get: operations["get_component"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/components/{kpn}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Component Files */
+        get: operations["get_component_files"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2090,7 +2514,7 @@ export interface components {
          * Privilege
          * @enum {string}
          */
-        Privilege: "part.view" | "part.draft" | "part.submit" | "part.approve" | "source.draft" | "source.approve" | "product.view" | "product.download" | "product.edit" | "product.release" | "cost.view" | "cost.edit" | "import.run" | "kpn.manage" | "category.manage" | "price.manage" | "user.manage" | "audit.view";
+        Privilege: "part.view" | "part.draft" | "part.submit" | "part.approve" | "source.draft" | "source.approve" | "cad.edit" | "cad.approve" | "cad.download" | "product.view" | "product.download" | "product.edit" | "product.release" | "cost.view" | "cost.edit" | "import.run" | "kpn.manage" | "category.manage" | "price.manage" | "user.manage" | "audit.view";
         /** Session */
         Session: {
             person: components["schemas"]["PersonRef"];
@@ -2246,6 +2670,8 @@ export interface components {
              */
             at: string;
             author: components["schemas"]["PersonRef"];
+            /** Via */
+            via: string;
             /** Text */
             text: string;
             /** Images */
@@ -2309,6 +2735,8 @@ export interface components {
             /** Version */
             version: number;
             created_by: components["schemas"]["PersonRef"];
+            /** Ai Clients */
+            ai_clients: string[];
             /** Submitted At */
             submitted_at: string | null;
             /** Decided At */
@@ -2319,6 +2747,8 @@ export interface components {
             move: components["schemas"]["Move"] | null;
             options: components["schemas"]["ReviewOptions"];
             decided_with: components["schemas"]["ReviewRef"] | null;
+            /** Along */
+            along: components["schemas"]["ReviewRef"][];
             /** Reviewers */
             reviewers: components["schemas"]["Reviewer"][];
             /** Conversation */
@@ -2853,6 +3283,8 @@ export interface components {
             person: components["schemas"]["PersonRef"] | null;
             /** Person Name */
             person_name: string;
+            /** Via */
+            via: string;
             /** Action */
             action: string;
             /** Item */
@@ -2876,6 +3308,480 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /**
+         * Area
+         * @description In the units of the drawing.
+         */
+        Area: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** DrawnLine */
+        DrawnLine: {
+            /** Path */
+            path: string;
+            /** Width */
+            width: number;
+        };
+        /** DrawnText */
+        DrawnText: {
+            /** Text */
+            text: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Size */
+            size: number;
+            /** Angle */
+            angle: number;
+            /**
+             * Anchor
+             * @enum {string}
+             */
+            anchor: "start" | "middle" | "end";
+        };
+        /**
+         * Place
+         * @description One of the places where a pin or a pad is, and how it is drawn there.
+         */
+        Place: {
+            area: components["schemas"]["Area"];
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Lines */
+            lines: components["schemas"]["DrawnLine"][];
+            /** Texts */
+            texts: components["schemas"]["DrawnText"][];
+        };
+        /**
+         * Spot
+         * @description A pin or a pad in a drawing, so that a page can mark it.
+         */
+        Spot: {
+            /** Numbers */
+            numbers: string[];
+            /** Places */
+            places: components["schemas"]["Place"][];
+        };
+        /** Spots */
+        Spots: {
+            view: components["schemas"]["Area"];
+            /** Spots */
+            spots: components["schemas"]["Spot"][];
+        };
+        /**
+         * KlcFinding
+         * @description What the KiCad Library Convention says about a symbol or footprint.
+         */
+        KlcFinding: {
+            /** Rule */
+            rule: string;
+            /** Link */
+            link: string;
+            /** Text */
+            text: string;
+            /** Must */
+            must: boolean;
+            /** Numbers */
+            numbers: string[];
+        };
+        /** CadContent */
+        CadContent: {
+            symbol: components["schemas"]["ItemVersionInfo"] | null;
+            footprint: components["schemas"]["ItemVersionInfo"] | null;
+            /** Pads */
+            pads: {
+                [key: string]: string[];
+            };
+            /** Value */
+            value: string;
+            /** Errors */
+            errors: string[];
+            /** Notes */
+            notes: string[];
+        };
+        /** FootprintInfo */
+        FootprintInfo: {
+            /** Pads */
+            pads: number;
+            /** Smd */
+            smd: number;
+            /** Through Hole */
+            through_hole: number;
+            /** Holes */
+            holes: number;
+            /** Pitch */
+            pitch: number | null;
+            /** Size */
+            size: number[] | null;
+            model: components["schemas"]["ModelInfo"] | null;
+        };
+        /**
+         * ItemKind
+         * @enum {string}
+         */
+        ItemKind: "symbol" | "footprint";
+        /**
+         * ItemVersionInfo
+         * @description A symbol or footprint in one of its versions.
+         */
+        ItemVersionInfo: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Item
+             * Format: uuid
+             */
+            item: string;
+            kind: components["schemas"]["ItemKind"];
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+            /** Approved */
+            approved: boolean;
+            /** Description */
+            description: string;
+            /** Drawing */
+            drawing: string;
+            symbol: components["schemas"]["SymbolInfo"] | null;
+            footprint: components["schemas"]["FootprintInfo"] | null;
+        };
+        /**
+         * ModelInfo
+         * @description The 3D model of a footprint.
+         */
+        ModelInfo: {
+            /** Name */
+            name: string;
+            state: components["schemas"]["ViewState"];
+            /** Problem */
+            problem: string;
+            /** View */
+            view: string;
+            /** Size */
+            size: number[] | null;
+        };
+        /**
+         * OpenCad
+         * @description A change that is not approved yet.
+         */
+        OpenCad: {
+            symbol: components["schemas"]["ItemVersionInfo"] | null;
+            footprint: components["schemas"]["ItemVersionInfo"] | null;
+            /** Pads */
+            pads: {
+                [key: string]: string[];
+            };
+            /** Value */
+            value: string;
+            /** Errors */
+            errors: string[];
+            /** Notes */
+            notes: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            state: components["schemas"]["State"];
+            /** Version */
+            version: number;
+            /** Change Reason */
+            change_reason: string;
+            /** Needs Reason */
+            needs_reason: boolean;
+            /** With Part */
+            with_part: boolean;
+            /** Pending */
+            pending: components["schemas"]["PersonRef"][];
+            move: components["schemas"]["Move"] | null;
+        };
+        /** PartCad */
+        PartCad: {
+            approved: components["schemas"]["CadContent"] | null;
+            open: components["schemas"]["OpenCad"] | null;
+            /** Automatic Value */
+            automatic_value: string;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Download */
+            can_download: boolean;
+        };
+        /** Pin */
+        Pin: {
+            /** Number */
+            number: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Unit */
+            unit: number;
+        };
+        /** SymbolInfo */
+        SymbolInfo: {
+            /** Reference */
+            reference: string;
+            /** Units */
+            units: number;
+            /** Pins */
+            pins: components["schemas"]["Pin"][];
+        };
+        /**
+         * ViewState
+         * @enum {string}
+         */
+        ViewState: "ready" | "waiting" | "missing";
+        /** CadChoice */
+        CadChoice: {
+            /** Version */
+            version?: number | null;
+            /** Symbol */
+            symbol: string | null;
+            /** Footprint */
+            footprint: string | null;
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+            /**
+             * Change Reason
+             * @default
+             */
+            change_reason: string;
+        };
+        /** CadUpload */
+        CadUpload: {
+            /** Version */
+            version?: number | null;
+            /**
+             * Symbol
+             * @default
+             */
+            symbol: string;
+            /** @default ask */
+            same_name: "ask" | "new_version" | "keep";
+        };
+        /**
+         * SameName
+         * @description What to do with a file if the library has something else with this name.
+         * @enum {string}
+         */
+        SameName: "ask" | "new_version" | "keep";
+        /** CadChange */
+        CadChange: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            state: components["schemas"]["State"];
+            /** Version */
+            version: number;
+            /** Change Reason */
+            change_reason: string;
+            /** Needs Reason */
+            needs_reason: boolean;
+            part: components["schemas"]["PartName"] | null;
+            content: components["schemas"]["CadContent"] | null;
+            before: components["schemas"]["CadContent"] | null;
+            /** Automatic Value */
+            automatic_value: string;
+            /** Items */
+            items: components["schemas"]["ChangedItem"][];
+            /** Pairs */
+            pairs: components["schemas"]["ItemPair"][];
+            /** Can Edit */
+            can_edit: boolean;
+        };
+        /** ChangedItem */
+        ChangedItem: {
+            now: components["schemas"]["ItemVersionInfo"];
+            before: components["schemas"]["ItemVersionInfo"] | null;
+            /** Differences */
+            differences: string[];
+            /** Parts */
+            parts: number;
+        };
+        /**
+         * ItemPair
+         * @description A symbol and a footprint that some part uses together.
+         */
+        ItemPair: {
+            /** Name */
+            name: string;
+            /** Parts */
+            parts: number;
+            /** Errors */
+            errors: string[];
+            /** Notes */
+            notes: string[];
+        };
+        /** PartName */
+        PartName: {
+            /** Kpn */
+            kpn: string;
+            /** Description */
+            description: string;
+        };
+        /** CadChangeReason */
+        CadChangeReason: {
+            /** Version */
+            version: number;
+            /** Change Reason */
+            change_reason: string;
+        };
+        /** NewCadChange */
+        NewCadChange: {
+            /** Change Reason */
+            change_reason: string;
+            /** @default ask */
+            same_name: "ask" | "new_version" | "keep";
+        };
+        /** MoreCadFiles */
+        MoreCadFiles: {
+            /** Version */
+            version: number;
+            /** @default ask */
+            same_name: "ask" | "new_version" | "keep";
+        };
+        /** LibraryQuery */
+        LibraryQuery: {
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 50
+             */
+            page_size: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            kind?: components["schemas"]["ItemKind"] | null;
+            /**
+             * Unused
+             * @default false
+             */
+            unused: boolean;
+        };
+        /** LibraryRow */
+        LibraryRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ItemKind"];
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Connections */
+            connections: number;
+            state: components["schemas"]["State"];
+            /**
+             * Version
+             * Format: uuid
+             */
+            version: string;
+            /** Drawing */
+            drawing: string;
+            /** Parts */
+            parts: number;
+        };
+        /** LibraryRowPage */
+        Page_LibraryRow_: {
+            /** Items */
+            items: components["schemas"]["LibraryRow"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** LibraryItemDetail */
+        LibraryItemDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ItemKind"];
+            /** Name */
+            name: string;
+            shown: components["schemas"]["ItemVersionInfo"];
+            /** Versions */
+            versions: components["schemas"]["LibraryVersionRow"][];
+            /** Parts */
+            parts: number;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Download */
+            can_download: boolean;
+        };
+        /** LibraryVersionRow */
+        LibraryVersionRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            state: components["schemas"]["State"];
+            /** Replaced */
+            replaced: boolean;
+            change: components["schemas"]["ReviewRef"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["PersonRef"];
+            /** Decided At */
+            decided_at: string | null;
+            decided_by: components["schemas"]["PersonRef"] | null;
+            /** Drawing */
+            drawing: string;
+        };
+        /** PartNamePage */
+        Page_PartName_: {
+            /** Items */
+            items: components["schemas"]["PartName"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** NewItemVersion */
+        NewItemVersion: {
+            /** Change Reason */
+            change_reason: string;
         };
         /**
          * MpnInfo
@@ -4726,7 +5632,7 @@ export interface components {
              * Area
              * @enum {string}
              */
-            area: "parts" | "mpns" | "products" | "pcbs";
+            area: "parts" | "mpns" | "library" | "products" | "pcbs";
             /** Total */
             total: number;
             /** Items */
@@ -4973,6 +5879,17 @@ export interface components {
              */
             role_id: string;
         };
+        /**
+         * ClientChoice
+         * @description Something that people can let a client do.
+         */
+        ClientChoice: {
+            code: components["schemas"]["Privilege"];
+            /** Label */
+            label: string;
+            /** Prepares */
+            prepares: boolean;
+        };
         /** ConnectedClient */
         ConnectedClient: {
             /**
@@ -4992,13 +5909,15 @@ export interface components {
             last_used_at: string | null;
             /** Privileges */
             privileges: components["schemas"]["Privilege"][];
+            /** It May */
+            it_may: string;
         };
         /** OwnConnections */
         OwnConnections: {
             /** Address */
             address: string;
             /** Possible */
-            possible: components["schemas"]["Privilege"][];
+            possible: components["schemas"]["ClientChoice"][];
             /** Sign In Days */
             sign_in_days: number;
             /** Clients */
@@ -5012,7 +5931,7 @@ export interface components {
         /** ClientRules */
         ClientRules: {
             /** Possible */
-            possible: components["schemas"]["Privilege"][];
+            possible: components["schemas"]["ClientChoice"][];
             /** Allowed */
             allowed: components["schemas"]["Privilege"][];
             /** Clients */
@@ -5022,6 +5941,102 @@ export interface components {
         AllowedPrivileges: {
             /** Allowed */
             allowed: components["schemas"]["Privilege"][];
+        };
+        /** Computer */
+        Computer: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            person: components["schemas"]["PersonRef"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Program */
+            program: string;
+        };
+        /** KicadAccess */
+        KicadAccess: {
+            /** Version */
+            version: number;
+            /** Parts */
+            parts: number;
+            package: components["schemas"]["KicadPackage"] | null;
+            /** Sign In Days */
+            sign_in_days: number;
+            /** Computers */
+            computers: components["schemas"]["Computer"][];
+            /** Address */
+            address: string;
+            panel: components["schemas"]["PanelSignIn"] | null;
+        };
+        /**
+         * KicadPackage
+         * @description Symbols and footprints, as the package manager of KiCad installs them.
+         */
+        KicadPackage: {
+            /** Version */
+            version: string;
+            /**
+             * Made At
+             * Format: date-time
+             */
+            made_at: string;
+            /** Symbols */
+            symbols: number;
+            /** Footprints */
+            footprints: number;
+            /** Size */
+            size: number;
+        };
+        /**
+         * PanelSignIn
+         * @description Somebody who uses KiCad's panel “Remote Symbols”, on any number of computers.
+         */
+        PanelSignIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            person: components["schemas"]["PersonRef"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+        };
+        /**
+         * NewComputer
+         * @description Both addresses contain the key. PartStudio cannot show them again later.
+         */
+        NewComputer: {
+            computer: components["schemas"]["Computer"];
+            /** Settings File */
+            settings_file: string;
+            /** Repository */
+            repository: string;
+        };
+        /** ComputerInput */
+        ComputerInput: {
+            /** Name */
+            name: string;
+        };
+        /** GitRepository */
+        GitRepository: {
+            /** Address */
+            address: string;
+            /** Branch */
+            branch: string;
         };
         /** JobInfo */
         JobInfo: {
@@ -5049,6 +6064,109 @@ export interface components {
             message: string;
             /** Failed */
             failed: boolean;
+        };
+        /** KicadAdministration */
+        KicadAdministration: {
+            package: components["schemas"]["KicadPackage"] | null;
+            git: components["schemas"]["GitRepository"] | null;
+            /** Worker Running */
+            worker_running: boolean;
+            /** Jobs */
+            jobs: components["schemas"]["JobInfo"][];
+            /** Computers */
+            computers: components["schemas"]["Computer"][];
+            /** Panels */
+            panels: components["schemas"]["PanelSignIn"][];
+        };
+        /** ComponentQuery */
+        ComponentQuery: {
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 50
+             */
+            page_size: number;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+        };
+        /** ComponentRow */
+        ComponentRow: {
+            /** Kpn */
+            kpn: string;
+            /** Value */
+            value: string;
+            /** Description */
+            description: string;
+        };
+        /** ComponentRowPage */
+        Page_ComponentRow_: {
+            /** Items */
+            items: components["schemas"]["ComponentRow"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** ComponentDetail */
+        ComponentDetail: {
+            /** Kpn */
+            kpn: string;
+            /** Category */
+            category: string;
+            /** Value */
+            value: string;
+            /** Description */
+            description: string;
+            symbol: components["schemas"]["ItemVersionInfo"];
+            footprint: components["schemas"]["ItemVersionInfo"] | null;
+            /** Pads */
+            pads: {
+                [key: string]: string[];
+            };
+            /** Footprint Installed */
+            footprint_installed: boolean;
+            /** Values */
+            values: components["schemas"]["NamedValue"][];
+            /** Mpns */
+            mpns: components["schemas"]["ComponentMpn"][];
+        };
+        /** ComponentMpn */
+        ComponentMpn: {
+            /** Manufacturer */
+            manufacturer: string;
+            /** Mpn */
+            mpn: string;
+        };
+        /** NamedValue */
+        NamedValue: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * ComponentFiles
+         * @description What KiCad needs to place it. The page hands both over as they are.
+         */
+        ComponentFiles: {
+            /** Library */
+            library: string;
+            /** Data */
+            data: string;
         };
         /** Jobs */
         Jobs: {
@@ -5086,6 +6204,11 @@ export interface components {
              * @default false
              */
             system: boolean;
+            /**
+             * Ai
+             * @default false
+             */
+            ai: boolean;
             /**
              * Area
              * @default
@@ -5135,6 +6258,8 @@ export interface components {
             doubts: string[];
             /** Similar */
             similar: components["schemas"]["NamedRef"][];
+            /** Choices */
+            choices: string[];
         };
     };
     responses: never;
@@ -5197,6 +6322,40 @@ export type PageQuery = components['schemas']['PageQuery'];
 export type AuditChange = components['schemas']['AuditChange'];
 export type AuditEntry = components['schemas']['AuditEntry'];
 export type PageAuditEntry = components['schemas']['Page_AuditEntry_'];
+export type Area = components['schemas']['Area'];
+export type DrawnLine = components['schemas']['DrawnLine'];
+export type DrawnText = components['schemas']['DrawnText'];
+export type Place = components['schemas']['Place'];
+export type Spot = components['schemas']['Spot'];
+export type Spots = components['schemas']['Spots'];
+export type KlcFinding = components['schemas']['KlcFinding'];
+export type CadContent = components['schemas']['CadContent'];
+export type FootprintInfo = components['schemas']['FootprintInfo'];
+export type ItemKind = components['schemas']['ItemKind'];
+export type ItemVersionInfo = components['schemas']['ItemVersionInfo'];
+export type ModelInfo = components['schemas']['ModelInfo'];
+export type OpenCad = components['schemas']['OpenCad'];
+export type PartCad = components['schemas']['PartCad'];
+export type Pin = components['schemas']['Pin'];
+export type SymbolInfo = components['schemas']['SymbolInfo'];
+export type ViewState = components['schemas']['ViewState'];
+export type CadChoice = components['schemas']['CadChoice'];
+export type CadUpload = components['schemas']['CadUpload'];
+export type SameName = components['schemas']['SameName'];
+export type CadChange = components['schemas']['CadChange'];
+export type ChangedItem = components['schemas']['ChangedItem'];
+export type ItemPair = components['schemas']['ItemPair'];
+export type PartName = components['schemas']['PartName'];
+export type CadChangeReason = components['schemas']['CadChangeReason'];
+export type NewCadChange = components['schemas']['NewCadChange'];
+export type MoreCadFiles = components['schemas']['MoreCadFiles'];
+export type LibraryQuery = components['schemas']['LibraryQuery'];
+export type LibraryRow = components['schemas']['LibraryRow'];
+export type PageLibraryRow = components['schemas']['Page_LibraryRow_'];
+export type LibraryItemDetail = components['schemas']['LibraryItemDetail'];
+export type LibraryVersionRow = components['schemas']['LibraryVersionRow'];
+export type PagePartName = components['schemas']['Page_PartName_'];
+export type NewItemVersion = components['schemas']['NewItemVersion'];
 export type MpnInfo = components['schemas']['MpnInfo'];
 export type MpnStatus = components['schemas']['MpnStatus'];
 export type Rohs = components['schemas']['Rohs'];
@@ -5331,13 +6490,29 @@ export type RoleDetail = components['schemas']['RoleDetail'];
 export type RoleData = components['schemas']['RoleData'];
 export type GroupRole = components['schemas']['GroupRole'];
 export type NewGroupRole = components['schemas']['NewGroupRole'];
+export type ClientChoice = components['schemas']['ClientChoice'];
 export type ConnectedClient = components['schemas']['ConnectedClient'];
 export type OwnConnections = components['schemas']['OwnConnections'];
 export type ClientPrivileges = components['schemas']['ClientPrivileges'];
 export type ClientRules = components['schemas']['ClientRules'];
 export type AllowedPrivileges = components['schemas']['AllowedPrivileges'];
+export type Computer = components['schemas']['Computer'];
+export type KicadAccess = components['schemas']['KicadAccess'];
+export type KicadPackage = components['schemas']['KicadPackage'];
+export type PanelSignIn = components['schemas']['PanelSignIn'];
+export type NewComputer = components['schemas']['NewComputer'];
+export type ComputerInput = components['schemas']['ComputerInput'];
+export type GitRepository = components['schemas']['GitRepository'];
 export type JobInfo = components['schemas']['JobInfo'];
 export type JobRun = components['schemas']['JobRun'];
+export type KicadAdministration = components['schemas']['KicadAdministration'];
+export type ComponentQuery = components['schemas']['ComponentQuery'];
+export type ComponentRow = components['schemas']['ComponentRow'];
+export type PageComponentRow = components['schemas']['Page_ComponentRow_'];
+export type ComponentDetail = components['schemas']['ComponentDetail'];
+export type ComponentMpn = components['schemas']['ComponentMpn'];
+export type NamedValue = components['schemas']['NamedValue'];
+export type ComponentFiles = components['schemas']['ComponentFiles'];
 export type Jobs = components['schemas']['Jobs'];
 export type JobRequest = components['schemas']['JobRequest'];
 export type AuditQuery = components['schemas']['AuditQuery'];
@@ -6296,6 +7471,587 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AuditEntry_"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_cad_drawing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_cad_spots: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spots"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_cad_klc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KlcFinding"][];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_cad_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_cad_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_part_cad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartCad"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    choose_part_cad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CadChoice"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartCad"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_part_cad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Version */
+                    version?: number | null;
+                    /**
+                     * Symbol
+                     * @default
+                     */
+                    symbol?: string;
+                    /** @default ask */
+                    same_name?: "ask" | "new_version" | "keep";
+                    /** Files */
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartCad"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_cad_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadChange"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rename_cad_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CadChangeReason"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadChange"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_cad_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Change Reason */
+                    change_reason: string;
+                    /** @default ask */
+                    same_name?: "ask" | "new_version" | "keep";
+                    /** Files */
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadChange"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_cad_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Version */
+                    version: number;
+                    /** @default ask */
+                    same_name?: "ask" | "new_version" | "keep";
+                    /** Files */
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadChange"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_cad_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_library: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string;
+                kind?: components["schemas"]["ItemKind"] | null;
+                unused?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_LibraryRow_"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_library_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryItemDetail"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_library_item_parts: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PartName_"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_library_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Change Reason */
+                    change_reason: string;
+                    /** Files */
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CadChange"];
                 };
             };
             /** @description It was not possible. The answer says why. */
@@ -10081,6 +11837,222 @@ export interface operations {
             };
         };
     };
+    get_kicad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KicadAccess"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connect_computer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputerInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewComputer"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disconnect_computer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_kicad_administration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KicadAdministration"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_components: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string;
+                category?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ComponentRow_"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_component: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentDetail"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_component_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentFiles"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_jobs: {
         parameters: {
             query?: never;
@@ -10149,6 +12121,7 @@ export interface operations {
                 q?: string;
                 person?: string | null;
                 system?: boolean;
+                ai?: boolean;
                 area?: string;
                 first?: string | null;
                 last?: string | null;

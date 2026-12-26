@@ -10,10 +10,13 @@ from partstudio.core.errors import Invalid, Missing, Unavailable
 from partstudio.platform.files.models import Picture, StoredFile
 from partstudio.platform.files.store import open_file
 
-# Pictures that PartStudio has drawn itself. They never change under their address, so the browser
-# of this person may keep them. Opened alone, it puts them on a page with styles of its own.
+# For what never changes under its address. Only the browser of this person may keep it.
+KEPT = "private, max-age=31536000, immutable"
+
+# Pictures that PartStudio has drawn itself. Opened alone, a browser puts them on a page with
+# styles of its own.
 DRAWN = {
-    "Cache-Control": "private, max-age=31536000, immutable",
+    "Cache-Control": KEPT,
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
 }
 
@@ -37,6 +40,16 @@ def send_image(stored: StoredFile) -> FileResponse:
     return FileResponse(
         _opened(stored), filename="image.webp", content_type="image/webp", headers=DRAWN
     )
+
+
+def send_drawing(svg: bytes) -> HttpResponse:
+    """A drawing that PartStudio makes from a file. All texts in it are escaped."""
+    return HttpResponse(svg, content_type="image/svg+xml", headers=DRAWN)
+
+
+def send_view(stored: StoredFile) -> FileResponse:
+    """A 3D view that the worker has made."""
+    return FileResponse(_opened(stored), content_type="model/gltf-binary", headers=DRAWN)
 
 
 def send_picture(picture: Picture | None, *, small: bool) -> HttpResponse:

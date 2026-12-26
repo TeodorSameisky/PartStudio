@@ -32,6 +32,8 @@ from partstudio.platform.reviews.models import (
 )
 from partstudio.platform.reviews.workflow import (
     Workflow,
+    clients_of,
+    followers,
     reference,
     workflow_named,
     workflow_of,
@@ -154,6 +156,7 @@ class ConversationEntry(BaseModel):
     step: Step
     at: datetime
     author: PersonRef
+    via: str  # the AI client that wrote it in the name of the author, usually none
     text: str
     images: list[ConversationImage]
     person: PersonRef | None  # who was asked
@@ -168,6 +171,7 @@ class ReviewPanel(BaseModel):
     state: State
     version: int  # send it with every step
     created_by: PersonRef
+    ai_clients: list[str]  # that helped to write it
     submitted_at: datetime | None
     decided_at: datetime | None
     decided_by: PersonRef | None
@@ -175,6 +179,7 @@ class ReviewPanel(BaseModel):
     move: Move | None
     options: ReviewOptions
     decided_with: ReviewRef | None  # its decision includes this record, so open that one
+    along: list[ReviewRef]  # records that this decision includes
     reviewers: list[Reviewer]
     conversation: list[ConversationEntry]
 
@@ -202,6 +207,7 @@ def _entry(entry: Entry) -> ConversationEntry:
         step=Step(entry.step),
         at=entry.at,
         author=person(entry.author),
+        via=entry.via,
         text=entry.text,
         images=[
             ConversationImage(id=image.pk, width=image.width, height=image.height)
@@ -222,6 +228,7 @@ def panel(user: User, subject: Reviewable) -> ReviewPanel:
         state=State(subject.state),
         version=subject.version,
         created_by=person(subject.created_by),
+        ai_clients=clients_of(subject),
         submitted_at=subject.submitted_at,
         decided_at=subject.decided_at,
         decided_by=person_or_none(subject.decided_by),
@@ -240,6 +247,7 @@ def panel(user: User, subject: Reviewable) -> ReviewPanel:
             obstacle=can.obstacle,
         ),
         decided_with=review_ref(can.decided_with) if can.decided_with else None,
+        along=[review_ref(one) for one in followers(subject)] if subject.is_open else [],
         reviewers=[_reviewer(request, subject) for request in inbox.requests_for(subject)],
         conversation=[_entry(entry) for entry in inbox.conversation(subject)],
     )

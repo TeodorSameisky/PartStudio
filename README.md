@@ -6,12 +6,14 @@ was approved by somebody.
 
 - **Library:** parts with their own numbers, parameters and approved MPNs, for one or several
   organisations with different part numbers
+- **CAD data:** symbols, footprints and 3D models, checked, drawn and approved together with the part
+- **KiCad:** the approved parts in the symbol chooser, in a panel beside the schematic, and as a package
+  that KiCad keeps up to date
 - **Hardware:** PCB revisions with BOM and manufacturing files, products, where a part is used
-- **Decisions:** one review for parts, MPNs and PCBs, with a history that cannot be changed
+- **Decisions:** one review for parts, CAD data, MPNs and PCBs, with a history that cannot be changed
 - **Risks and costs:** availability, second source, RoHS, offers, price lists and distributor prices
-- **Access:** sign-in with Authentik or Entra ID, configurable roles, reading for AI clients over MCP
-
-The connection of EDA tools is the next step.
+- **AI clients:** over MCP they answer questions and prepare drafts, and only people approve
+- **Access:** sign-in with Authentik or Entra ID, configurable roles
 
 ## Documents
 
@@ -20,6 +22,7 @@ The connection of EDA tools is the next step.
 | [Foundation](docs/foundation.md) | What PartStudio does and which rules it follows |
 | [Architecture](docs/architecture/README.md) | How it is built, and why. Start here to change the code. |
 | [Deployment](docs/deployment.md) | Running it on a server: Coolify, sign-in, backups, moving from the first version |
+| [Setting up KiCad](docs/kicad-setup.md) | Getting the approved parts into KiCad on your computer, with pictures |
 
 ## Start it on your computer
 
@@ -59,7 +62,8 @@ npm run dev
 
 Open <http://localhost:5173>. Changes in the code are visible at once.
 
-**5. The worker**, only if you work on scheduled jobs, in `backend`:
+**5. The worker**, in `backend`. It makes the 3D views of footprints and the package for KiCad, and updates the
+exchange rates. Everything else works without it.
 
 ```sh
 uv run --env-file ../.env python manage.py procrastinate worker

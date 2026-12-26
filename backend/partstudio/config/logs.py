@@ -1,4 +1,7 @@
-"""Log lines: JSON for servers, plain text for work at the desk."""
+"""Log lines: JSON for servers, plain text for work at the desk.
+
+Both leave out the keys of programs, because some programs send theirs in the address.
+"""
 
 import json
 import logging
@@ -6,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from partstudio.core.context import request_id
+from partstudio.core.keys import without_keys
 
 _STANDARD = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
 
@@ -31,7 +35,12 @@ class JsonFormatter(logging.Formatter):
                 entry[name] = value
         if record.exc_info:
             entry["error"] = self.formatException(record.exc_info)
-        return json.dumps(entry, default=str, ensure_ascii=False)
+        return without_keys(json.dumps(entry, default=str, ensure_ascii=False))
+
+
+class TextFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return without_keys(super().format(record))
 
 
 def logging_settings(style: str, level: str) -> dict[str, Any]:
@@ -41,7 +50,11 @@ def logging_settings(style: str, level: str) -> dict[str, Any]:
         "filters": {"request_id": {"()": "partstudio.config.logs.RequestIdFilter"}},
         "formatters": {
             "json": {"()": "partstudio.config.logs.JsonFormatter"},
-            "text": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"},
+            "text": {
+                "()": "partstudio.config.logs.TextFormatter",
+                "format": "{asctime} {levelname} {name}: {message}",
+                "style": "{",
+            },
         },
         "handlers": {
             "console": {

@@ -5,6 +5,7 @@ from django.core.management.base import SystemCheckError
 from django.db import connection
 from django.urls import get_resolver
 
+from partstudio.interfaces.eda.kicad import urls as kicad
 from partstudio.interfaces.web import views
 
 
@@ -12,9 +13,9 @@ from partstudio.interfaces.web import views
 def built(settings, tmp_path):
     """A stand-in for the built app."""
     settings.FRONTEND_DIR = tmp_path
-    views._built_page.cache_clear()
+    views._built.cache_clear()
     yield tmp_path / "index.html"
-    views._built_page.cache_clear()
+    views._built.cache_clear()
 
 
 # --- Health ----------------------------------------------------------------
@@ -114,6 +115,11 @@ def test_no_address_is_open_by_accident(client, db):
         "dcr-register",
         "dcr-register-management",
         "mcp",  # checks the token itself
+        "kicad-provider",
+        "kicad-panel",  # shows that somebody has to sign in, KiCad does the rest
+        "kicad-panel-parts",
+        "kicad-panel-start",  # checks the token
+        "kicad-panel-enter",
     }
     found = {}
 
@@ -126,5 +132,7 @@ def test_no_address_is_open_by_accident(client, db):
                 found[pattern.name or view.__name__] = getattr(view, "login_required", True)
 
     walk(get_resolver().url_patterns)
+    # What KiCad asks for needs a key, see tests/interfaces/eda/test_access.py.
+    open_on_purpose |= {str(pattern.name) for pattern in kicad.urlpatterns}
     opened = {name for name, needs_sign_in in found.items() if not needs_sign_in}
     assert opened - open_on_purpose == {"protected_resource"}

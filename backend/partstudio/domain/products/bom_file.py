@@ -7,6 +7,7 @@ from decimal import Decimal
 from partstudio.core.errors import Invalid
 from partstudio.core.tables import Row, read_rows, refuse_rows
 from partstudio.core.text import split_references
+from partstudio.domain.products.models import BomLine
 
 COLUMNS = {
     "kpn": ["kpn", "internal part number", "part number", "item number"],
@@ -35,6 +36,19 @@ class BomRow:
 class BomFile:
     rows: list[BomRow] = field(default_factory=list)
     not_fitted: int = 0
+
+    @property
+    def lines(self) -> list[BomLine]:
+        """For a revision that the caller names, or to look them up without one."""
+        return [
+            BomLine(
+                kpn=row.kpn,
+                quantity=row.quantity,
+                designators=", ".join(row.designators),
+                description=row.description,
+            )
+            for row in self.rows
+        ]
 
 
 class _Problem(ValueError):

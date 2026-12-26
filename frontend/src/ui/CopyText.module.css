@@ -7,6 +7,8 @@
 }
 
 .copy code {
+  /* The button stays beside it, only the word after copying may go below. */
+  max-inline-size: calc(100% - 2.5rem);
   padding: 0.3rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);

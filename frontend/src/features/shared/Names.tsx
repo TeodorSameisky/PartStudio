@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { BomPlace, MpnInfo, MpnRef, NamedRef, PcbRevisionRef, ProductRef } from "@/api";
 import { lifecycles, states } from "@/labels";
 import { ExternalIcon } from "@/ui/Button";
+import { classes } from "@/ui/classes";
 import styles from "./Names.module.css";
 
 export function Sub({ children }: { children: ReactNode }) {
@@ -146,11 +147,25 @@ export function Several<Item>({
 }
 
 /** A small picture beside a name in a list. */
-export function Pictured({ source, children }: { source: string | null; children: ReactNode }) {
+export function Pictured({
+  source,
+  whole = false,
+  children,
+}: {
+  source: string | null;
+  /** A drawing must not be cut off. A photo may be, so that all have the same shape. */
+  whole?: boolean;
+  children: ReactNode;
+}) {
   return (
     <span className={styles.pictured}>
       {source ? (
-        <img src={source} alt="" loading="lazy" className={styles.picture} />
+        <img
+          src={source}
+          alt=""
+          loading="lazy"
+          className={classes(styles.picture, whole && styles.whole)}
+        />
       ) : (
         <span className={styles.picture} aria-hidden />
       )}

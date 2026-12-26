@@ -6,38 +6,40 @@ the modules work together, and what the code in them looks like.
 ## Layers
 
 ```
-interfaces   api, mcp, web, first_version, example
+interfaces   api, eda, mcp, web, first_version, example
 insights     search, health, used_parts, sustaining
-domain       pricing > products > parts > manufacturers
+domain       pricing > products, cad > parts > manufacturers
 platform     connections > reviews > identity > audit, files > jobs
 core         errors, models, text, tables, money, context
 ```
 
 A module may import from the layers below it. Within `domain` and `platform` it may import from
-the modules to its right. `config` stands beside the layers: it holds the settings and the
+the modules to the right of a `>`. `config` stands beside the layers: it holds the settings and the
 addresses, and nothing imports it except Django.
 
 - **core** knows nothing about parts, products or people. It holds the errors, the base classes
   for records, and helpers for text, money and CSV files.
 - **platform** holds what every module needs and what says nothing about electronics: people and
-  privileges, the audit log, approval, files, jobs, and the connections of AI clients. Another
-  product could use it as it is. See [platform.md](platform.md).
+  privileges, the audit log, approval, files, jobs, and the connections of AI clients and KiCad.
+  Another product could use most of it as it is. See [platform.md](platform.md).
 - **domain** holds what PartStudio is about, and all rules of it.
 - **insights** answers questions that need several domain modules at once, such as the health of
   a BOM. It only reads.
 - **interfaces** lets people and programs in. It translates requests into calls and results into
-  answers. There is no rule in it. The interfaces do not know each other; only the addresses of
-  the pages in `interfaces/links.py` are common to them.
+  answers. There is no rule in it. The interfaces do not know each other. What two of them need stands
+  beside them: the addresses of the pages in `interfaces/links.py`, and the sign-in of the page in KiCad in
+  `interfaces/panel_cookie.py`.
 
 ### The build checks it
 
-`uv run lint-imports` checks five contracts, which are written down in `backend/pyproject.toml`:
+`uv run lint-imports` checks six contracts, which are written down in `backend/pyproject.toml`:
 
 1. The layers, from `interfaces` down to `core`.
-2. The domain modules build on each other in one direction.
+2. The domain modules build on each other in one direction. `products` and `cad` stand side by side.
 3. The platform modules build on each other in one direction.
 4. The interfaces do not know each other.
 5. Rules do not know the API framework: nothing below the interfaces imports `ninja`.
+6. The tools for AI clients do not know the steps of the approval, so they cannot send, approve or comment.
 
 Ruff adds that nothing below the interfaces knows HTTP: `django.http`, `django.shortcuts` and
 `django.urls` are refused there. The only exception is `platform/identity/sign_in.py`, because
@@ -67,6 +69,7 @@ not for rules, because nobody sees them when reading the rule.
 |---|---|---|
 | `manufacturers` | Manufacturers and the spellings of their names, MPNs, their status and RoHS | nothing about internal parts |
 | `parts` | Organisations and numbers, categories and parameters, parts and their revisions, and which MPN a part may use | manufacturers |
+| `cad` | Symbols, footprints and 3D models, which part uses which, and the library as EDA tools get it | parts |
 | `products` | PCBs, their revisions with BOM and files, products | parts |
 | `pricing` | Offers, price lists, distributor prices, exchange rates, purchases, and the cost of a BOM | products |
 

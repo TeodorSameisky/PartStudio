@@ -43,7 +43,7 @@ class SearchHit(BaseModel):
 
 
 class SearchArea(BaseModel):
-    area: Literal["parts", "mpns", "products", "pcbs"]
+    area: Literal["parts", "mpns", "library", "products", "pcbs"]
     total: int
     items: list[SearchHit]
 

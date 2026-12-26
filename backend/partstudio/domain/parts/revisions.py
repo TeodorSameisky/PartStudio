@@ -1,6 +1,6 @@
 """Rules for parts: their numbers, their content in revisions, and their approval."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
@@ -273,15 +273,18 @@ class PartWorkflow(Workflow[PartRevision]):
             return "You proposed one of its MPNs, so someone else must approve it."
         return ""
 
-    def decidable_by(self, actor: User, records: QuerySet[PartRevision]) -> QuerySet[PartRevision]:
+    def blocked(self, actor: User) -> Q:
         uses = MpnUse.objects.filter(part=OuterRef("part"), state=State.IN_REVIEW)
         if not actor.may(Privilege.SOURCE_APPROVE):
-            return records.exclude(Exists(uses))
+            return Q(Exists(uses))
         not_ready = ~Q(manufacturer_part__state=State.APPROVED)
         if not settings.ALLOW_SELF_APPROVAL:
             mine = rows_about(Contributor, MpnUse.AUDIT_TYPE).filter(user=actor)
             not_ready |= Q(Exists(mine))
-        return records.exclude(Exists(uses.filter(not_ready)))
+        return Q(Exists(uses.filter(not_ready)))
+
+    def along(self, subject: PartRevision) -> Iterable[MpnUse]:
+        return new_uses(subject.part) if subject.is_open else ()
 
     def approved(self, actor: User, subject: PartRevision) -> Evidence:
         """The revision becomes the valid one, and the part may use its new MPNs."""

@@ -1652,9 +1652,1068 @@
             }
           }
         },
+        "description": "Also of its MPNs and its CAD data.",
         "tags": [
           "Parts"
         ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-versions/{version_id}/drawing": {
+      "get": {
+        "operationId": "get_cad_drawing",
+        "summary": "Get Cad Drawing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "As SVG. Add the ID of the drawing as `v`, so that another drawing has another address.",
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-versions/{version_id}/spots": {
+      "get": {
+        "operationId": "get_cad_spots",
+        "summary": "Get Cad Spots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "default": "",
+              "title": "V",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spots"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Where and how the pins or pads are drawn in the drawing with the ID `v`.",
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-versions/{version_id}/klc": {
+      "get": {
+        "operationId": "get_cad_klc",
+        "summary": "Get Cad Klc",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KlcFinding"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Without the rules that the company does not follow. Whoever approves it decides.",
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-versions/{version_id}/view": {
+      "get": {
+        "operationId": "get_cad_view",
+        "summary": "Get Cad View",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "The 3D view of a footprint as GLB. Add its ID as `v`.",
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-versions/{version_id}/file": {
+      "get": {
+        "operationId": "get_cad_file",
+        "summary": "Get Cad File",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "For KiCad. A footprint has its 3D model in it.",
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/parts/{kpn}/cad": {
+      "get": {
+        "operationId": "get_part_cad",
+        "summary": "Get Part Cad",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartCad"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "choose_part_cad",
+        "summary": "Choose Part Cad",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartCad"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Choose a symbol and a footprint of the library, and the value.",
+        "tags": [
+          "CAD data"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/parts/{kpn}/cad/files": {
+      "post": {
+        "operationId": "upload_part_cad",
+        "summary": "Upload Part Cad",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartCad"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take a symbol, a footprint and 3D models, together or one after the other.",
+        "tags": [
+          "CAD data"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "title": "MultiPartBodyParams",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Version"
+                  },
+                  "symbol": {
+                    "default": "",
+                    "title": "Symbol",
+                    "type": "string"
+                  },
+                  "same_name": {
+                    "allOf": [
+                      {
+                        "description": "What to do with a file if the library has something else with this name.",
+                        "enum": [
+                          "ask",
+                          "new_version",
+                          "keep"
+                        ],
+                        "title": "SameName",
+                        "type": "string"
+                      }
+                    ],
+                    "default": "ask"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "files"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-changes/{change_id}": {
+      "get": {
+        "operationId": "get_cad_change",
+        "summary": "Get Cad Change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "rename_cad_change",
+        "summary": "Rename Cad Change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CAD data"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CadChangeReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-changes": {
+      "post": {
+        "operationId": "create_cad_change",
+        "summary": "Create Cad Change",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Bring many symbols and footprints into the library, or new versions of them.",
+        "tags": [
+          "CAD data"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "title": "MultiPartBodyParams",
+                "type": "object",
+                "properties": {
+                  "change_reason": {
+                    "title": "Change Reason",
+                    "type": "string"
+                  },
+                  "same_name": {
+                    "allOf": [
+                      {
+                        "description": "What to do with a file if the library has something else with this name.",
+                        "enum": [
+                          "ask",
+                          "new_version",
+                          "keep"
+                        ],
+                        "title": "SameName",
+                        "type": "string"
+                      }
+                    ],
+                    "default": "ask"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "change_reason",
+                  "files"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-changes/{change_id}/files": {
+      "post": {
+        "operationId": "add_cad_files",
+        "summary": "Add Cad Files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CAD data"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "title": "MultiPartBodyParams",
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "title": "Version",
+                    "type": "integer"
+                  },
+                  "same_name": {
+                    "allOf": [
+                      {
+                        "description": "What to do with a file if the library has something else with this name.",
+                        "enum": [
+                          "ask",
+                          "new_version",
+                          "keep"
+                        ],
+                        "title": "SameName",
+                        "type": "string"
+                      }
+                    ],
+                    "default": "ask"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "version",
+                  "files"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cad-versions/{version_id}": {
+      "delete": {
+        "operationId": "remove_cad_version",
+        "summary": "Remove Cad Version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Take a symbol or footprint out of a draft.",
+        "tags": [
+          "CAD data"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/library": {
+      "get": {
+        "operationId": "list_library",
+        "summary": "List Library",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ItemKind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "unused",
+            "schema": {
+              "default": false,
+              "title": "Unused",
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LibraryRow_"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Library"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/library/{item_id}": {
+      "get": {
+        "operationId": "get_library_item",
+        "summary": "Get Library Item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryItemDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Library"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/library/{item_id}/parts": {
+      "get": {
+        "operationId": "list_library_item_parts",
+        "summary": "List Library Item Parts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PartName_"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "The parts that use it.",
+        "tags": [
+          "Library"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/library/{item_id}/versions": {
+      "post": {
+        "operationId": "create_library_version",
+        "summary": "Create Library Version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CadChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Begin a change with another file of the same name, or with another 3D model.",
+        "tags": [
+          "Library"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "title": "MultiPartBodyParams",
+                "type": "object",
+                "properties": {
+                  "change_reason": {
+                    "title": "Change Reason",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "title": "Files",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "change_reason",
+                  "files"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "SessionAuth": []
@@ -7762,7 +8821,7 @@
             }
           }
         },
-        "description": "Change what an own client may see, without signing in again.",
+        "description": "Change what an own client may do, without signing in again.",
         "tags": [
           "AI clients"
         ],
@@ -7812,7 +8871,7 @@
             }
           }
         },
-        "description": "Works at once. Administrators can also disconnect the clients of others.",
+        "description": "Works at once, also for KiCad's panel. Administrators can disconnect those of others.",
         "tags": [
           "AI clients"
         ],
@@ -7850,7 +8909,7 @@
             }
           }
         },
-        "description": "What clients may see at most, and all that are connected.",
+        "description": "What clients may do at most, and all that are connected.",
         "tags": [
           "AI clients"
         ],
@@ -7900,6 +8959,347 @@
           },
           "required": true
         },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad": {
+      "get": {
+        "operationId": "get_kicad",
+        "summary": "Get Kicad",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KicadAccess"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "What KiCad gets, and the computers of the signed-in person.",
+        "tags": [
+          "KiCad"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/computers": {
+      "post": {
+        "operationId": "connect_computer",
+        "summary": "Connect Computer",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewComputer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "KiCad"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/computers/{computer_id}": {
+      "delete": {
+        "operationId": "disconnect_computer",
+        "summary": "Disconnect Computer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Works at once. Administrators can also disconnect the computers of others.",
+        "tags": [
+          "KiCad"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/administration": {
+      "get": {
+        "operationId": "get_kicad_administration",
+        "summary": "Get Kicad Administration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KicadAdministration"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Is everything published, and who uses it?",
+        "tags": [
+          "KiCad"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/components": {
+      "get": {
+        "operationId": "list_components",
+        "summary": "List Components",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "default": "",
+              "title": "Category",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ComponentRow_"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Approved parts with approved CAD data, without those that are marked “do not use”.",
+        "tags": [
+          "KiCad's panel"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/components/{kpn}": {
+      "get": {
+        "operationId": "get_component",
+        "summary": "Get Component",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "KiCad's panel"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/components/{kpn}/files": {
+      "get": {
+        "operationId": "get_component_files",
+        "summary": "Get Component Files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentFiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "KiCad's panel"
+        ],
         "security": [
           {
             "SessionAuth": []
@@ -8053,6 +9453,16 @@
             "schema": {
               "default": false,
               "title": "System",
+              "type": "boolean"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "ai",
+            "schema": {
+              "default": false,
+              "title": "Ai",
               "type": "boolean"
             },
             "required": false
@@ -8215,6 +9625,9 @@
           "part.approve",
           "source.draft",
           "source.approve",
+          "cad.edit",
+          "cad.approve",
+          "cad.download",
           "product.view",
           "product.download",
           "product.edit",
@@ -8585,6 +9998,10 @@
           "author": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "via": {
+            "title": "Via",
+            "type": "string"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -8612,6 +10029,7 @@
           "step",
           "at",
           "author",
+          "via",
           "text",
           "images",
           "person"
@@ -8735,6 +10153,13 @@
           "created_by": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "ai_clients": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Clients",
+            "type": "array"
+          },
           "submitted_at": {
             "anyOf": [
               {
@@ -8796,6 +10221,13 @@
               }
             ]
           },
+          "along": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRef"
+            },
+            "title": "Along",
+            "type": "array"
+          },
           "reviewers": {
             "items": {
               "$ref": "#/components/schemas/Reviewer"
@@ -8820,6 +10252,7 @@
           "state",
           "version",
           "created_by",
+          "ai_clients",
           "submitted_at",
           "decided_at",
           "decided_by",
@@ -8827,6 +10260,7 @@
           "move",
           "options",
           "decided_with",
+          "along",
           "reviewers",
           "conversation"
         ],
@@ -10115,6 +11549,10 @@
             "title": "Person Name",
             "type": "string"
           },
+          "via": {
+            "title": "Via",
+            "type": "string"
+          },
           "action": {
             "title": "Action",
             "type": "string"
@@ -10155,6 +11593,7 @@
           "at",
           "person",
           "person_name",
+          "via",
           "action",
           "item",
           "link",
@@ -10194,6 +11633,1338 @@
           "page_size"
         ],
         "title": "AuditEntryPage",
+        "type": "object"
+      },
+      "Area": {
+        "description": "In the units of the drawing.",
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "height": {
+            "title": "Height",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "Area",
+        "type": "object"
+      },
+      "DrawnLine": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "path",
+          "width"
+        ],
+        "title": "DrawnLine",
+        "type": "object"
+      },
+      "DrawnText": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "size": {
+            "title": "Size",
+            "type": "number"
+          },
+          "angle": {
+            "title": "Angle",
+            "type": "number"
+          },
+          "anchor": {
+            "enum": [
+              "start",
+              "middle",
+              "end"
+            ],
+            "title": "Anchor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "x",
+          "y",
+          "size",
+          "angle",
+          "anchor"
+        ],
+        "title": "DrawnText",
+        "type": "object"
+      },
+      "Place": {
+        "description": "One of the places where a pin or a pad is, and how it is drawn there.",
+        "properties": {
+          "area": {
+            "$ref": "#/components/schemas/Area"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DrawnLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "texts": {
+            "items": {
+              "$ref": "#/components/schemas/DrawnText"
+            },
+            "title": "Texts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "area",
+          "x",
+          "y",
+          "lines",
+          "texts"
+        ],
+        "title": "Place",
+        "type": "object"
+      },
+      "Spot": {
+        "description": "A pin or a pad in a drawing, so that a page can mark it.",
+        "properties": {
+          "numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Numbers",
+            "type": "array"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "title": "Places",
+            "type": "array"
+          }
+        },
+        "required": [
+          "numbers",
+          "places"
+        ],
+        "title": "Spot",
+        "type": "object"
+      },
+      "Spots": {
+        "properties": {
+          "view": {
+            "$ref": "#/components/schemas/Area"
+          },
+          "spots": {
+            "items": {
+              "$ref": "#/components/schemas/Spot"
+            },
+            "title": "Spots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "view",
+          "spots"
+        ],
+        "title": "Spots",
+        "type": "object"
+      },
+      "KlcFinding": {
+        "description": "What the KiCad Library Convention says about a symbol or footprint.",
+        "properties": {
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "must": {
+            "title": "Must",
+            "type": "boolean"
+          },
+          "numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Numbers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rule",
+          "link",
+          "text",
+          "must",
+          "numbers"
+        ],
+        "title": "KlcFinding",
+        "type": "object"
+      },
+      "CadContent": {
+        "properties": {
+          "symbol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pads": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Pads",
+            "type": "object"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "symbol",
+          "footprint",
+          "pads",
+          "value",
+          "errors",
+          "notes"
+        ],
+        "title": "CadContent",
+        "type": "object"
+      },
+      "FootprintInfo": {
+        "properties": {
+          "pads": {
+            "title": "Pads",
+            "type": "integer"
+          },
+          "smd": {
+            "title": "Smd",
+            "type": "integer"
+          },
+          "through_hole": {
+            "title": "Through Hole",
+            "type": "integer"
+          },
+          "holes": {
+            "title": "Holes",
+            "type": "integer"
+          },
+          "pitch": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pitch"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pads",
+          "smd",
+          "through_hole",
+          "holes",
+          "pitch",
+          "size",
+          "model"
+        ],
+        "title": "FootprintInfo",
+        "type": "object"
+      },
+      "ItemKind": {
+        "enum": [
+          "symbol",
+          "footprint"
+        ],
+        "title": "ItemKind",
+        "type": "string"
+      },
+      "ItemVersionInfo": {
+        "description": "A symbol or footprint in one of its versions.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item": {
+            "format": "uuid",
+            "title": "Item",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "drawing": {
+            "title": "Drawing",
+            "type": "string"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SymbolInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FootprintInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "item",
+          "kind",
+          "name",
+          "number",
+          "approved",
+          "description",
+          "drawing",
+          "symbol",
+          "footprint"
+        ],
+        "title": "ItemVersionInfo",
+        "type": "object"
+      },
+      "ModelInfo": {
+        "description": "The 3D model of a footprint.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ViewState"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "problem",
+          "view",
+          "size"
+        ],
+        "title": "ModelInfo",
+        "type": "object"
+      },
+      "OpenCad": {
+        "description": "A change that is not approved yet.",
+        "properties": {
+          "symbol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pads": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Pads",
+            "type": "object"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "change_reason": {
+            "title": "Change Reason",
+            "type": "string"
+          },
+          "needs_reason": {
+            "title": "Needs Reason",
+            "type": "boolean"
+          },
+          "with_part": {
+            "title": "With Part",
+            "type": "boolean"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "title": "Pending",
+            "type": "array"
+          },
+          "move": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Move"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "symbol",
+          "footprint",
+          "pads",
+          "value",
+          "errors",
+          "notes",
+          "id",
+          "state",
+          "version",
+          "change_reason",
+          "needs_reason",
+          "with_part",
+          "pending",
+          "move"
+        ],
+        "title": "OpenCad",
+        "type": "object"
+      },
+      "PartCad": {
+        "properties": {
+          "approved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenCad"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "automatic_value": {
+            "title": "Automatic Value",
+            "type": "string"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_download": {
+            "title": "Can Download",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approved",
+          "open",
+          "automatic_value",
+          "can_edit",
+          "can_download"
+        ],
+        "title": "PartCad",
+        "type": "object"
+      },
+      "Pin": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "type",
+          "unit"
+        ],
+        "title": "Pin",
+        "type": "object"
+      },
+      "SymbolInfo": {
+        "properties": {
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          },
+          "pins": {
+            "items": {
+              "$ref": "#/components/schemas/Pin"
+            },
+            "title": "Pins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reference",
+          "units",
+          "pins"
+        ],
+        "title": "SymbolInfo",
+        "type": "object"
+      },
+      "ViewState": {
+        "enum": [
+          "ready",
+          "waiting",
+          "missing"
+        ],
+        "title": "ViewState",
+        "type": "string"
+      },
+      "CadChoice": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footprint"
+          },
+          "value": {
+            "default": "",
+            "title": "Value",
+            "type": "string"
+          },
+          "change_reason": {
+            "default": "",
+            "title": "Change Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "footprint"
+        ],
+        "title": "CadChoice",
+        "type": "object"
+      },
+      "CadUpload": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "symbol": {
+            "default": "",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "same_name": {
+            "allOf": [
+              {
+                "description": "What to do with a file if the library has something else with this name.",
+                "enum": [
+                  "ask",
+                  "new_version",
+                  "keep"
+                ],
+                "title": "SameName",
+                "type": "string"
+              }
+            ],
+            "default": "ask"
+          }
+        },
+        "title": "CadUpload",
+        "type": "object"
+      },
+      "SameName": {
+        "description": "What to do with a file if the library has something else with this name.",
+        "enum": [
+          "ask",
+          "new_version",
+          "keep"
+        ],
+        "title": "SameName",
+        "type": "string"
+      },
+      "CadChange": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "change_reason": {
+            "title": "Change Reason",
+            "type": "string"
+          },
+          "needs_reason": {
+            "title": "Needs Reason",
+            "type": "boolean"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "automatic_value": {
+            "title": "Automatic Value",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ItemPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state",
+          "version",
+          "change_reason",
+          "needs_reason",
+          "part",
+          "content",
+          "before",
+          "automatic_value",
+          "items",
+          "pairs",
+          "can_edit"
+        ],
+        "title": "CadChange",
+        "type": "object"
+      },
+      "ChangedItem": {
+        "properties": {
+          "now": {
+            "$ref": "#/components/schemas/ItemVersionInfo"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "differences": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "now",
+          "before",
+          "differences",
+          "parts"
+        ],
+        "title": "ChangedItem",
+        "type": "object"
+      },
+      "ItemPair": {
+        "description": "A symbol and a footprint that some part uses together.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "parts",
+          "errors",
+          "notes"
+        ],
+        "title": "ItemPair",
+        "type": "object"
+      },
+      "PartName": {
+        "properties": {
+          "kpn": {
+            "title": "Kpn",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kpn",
+          "description"
+        ],
+        "title": "PartName",
+        "type": "object"
+      },
+      "CadChangeReason": {
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "change_reason": {
+            "title": "Change Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "change_reason"
+        ],
+        "title": "CadChangeReason",
+        "type": "object"
+      },
+      "NewCadChange": {
+        "properties": {
+          "change_reason": {
+            "title": "Change Reason",
+            "type": "string"
+          },
+          "same_name": {
+            "allOf": [
+              {
+                "description": "What to do with a file if the library has something else with this name.",
+                "enum": [
+                  "ask",
+                  "new_version",
+                  "keep"
+                ],
+                "title": "SameName",
+                "type": "string"
+              }
+            ],
+            "default": "ask"
+          }
+        },
+        "required": [
+          "change_reason"
+        ],
+        "title": "NewCadChange",
+        "type": "object"
+      },
+      "MoreCadFiles": {
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "same_name": {
+            "allOf": [
+              {
+                "description": "What to do with a file if the library has something else with this name.",
+                "enum": [
+                  "ask",
+                  "new_version",
+                  "keep"
+                ],
+                "title": "SameName",
+                "type": "string"
+              }
+            ],
+            "default": "ask"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "MoreCadFiles",
+        "type": "object"
+      },
+      "LibraryQuery": {
+        "properties": {
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "title": "Q",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unused": {
+            "default": false,
+            "title": "Unused",
+            "type": "boolean"
+          }
+        },
+        "title": "LibraryQuery",
+        "type": "object"
+      },
+      "LibraryRow": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "connections": {
+            "title": "Connections",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "version": {
+            "format": "uuid",
+            "title": "Version",
+            "type": "string"
+          },
+          "drawing": {
+            "title": "Drawing",
+            "type": "string"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "description",
+          "connections",
+          "state",
+          "version",
+          "drawing",
+          "parts"
+        ],
+        "title": "LibraryRow",
+        "type": "object"
+      },
+      "Page_LibraryRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "LibraryRowPage",
+        "type": "object"
+      },
+      "LibraryItemDetail": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "shown": {
+            "$ref": "#/components/schemas/ItemVersionInfo"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryVersionRow"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_download": {
+            "title": "Can Download",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "shown",
+          "versions",
+          "parts",
+          "can_edit",
+          "can_download"
+        ],
+        "title": "LibraryItemDetail",
+        "type": "object"
+      },
+      "LibraryVersionRow": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "replaced": {
+            "title": "Replaced",
+            "type": "boolean"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ReviewRef"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drawing": {
+            "title": "Drawing",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "state",
+          "replaced",
+          "change",
+          "created_at",
+          "created_by",
+          "decided_at",
+          "decided_by",
+          "drawing"
+        ],
+        "title": "LibraryVersionRow",
+        "type": "object"
+      },
+      "Page_PartName_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PartName"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PartNamePage",
+        "type": "object"
+      },
+      "NewItemVersion": {
+        "properties": {
+          "change_reason": {
+            "title": "Change Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_reason"
+        ],
+        "title": "NewItemVersion",
         "type": "object"
       },
       "MpnInfo": {
@@ -14882,6 +17653,7 @@
             "enum": [
               "parts",
               "mpns",
+              "library",
               "products",
               "pcbs"
             ],
@@ -15515,6 +18287,29 @@
         "title": "NewGroupRole",
         "type": "object"
       },
+      "ClientChoice": {
+        "description": "Something that people can let a client do.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Privilege"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "prepares": {
+            "title": "Prepares",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "prepares"
+        ],
+        "title": "ClientChoice",
+        "type": "object"
+      },
       "ConnectedClient": {
         "properties": {
           "id": {
@@ -15552,6 +18347,10 @@
             },
             "title": "Privileges",
             "type": "array"
+          },
+          "it_may": {
+            "title": "It May",
+            "type": "string"
           }
         },
         "required": [
@@ -15560,7 +18359,8 @@
           "person",
           "created_at",
           "last_used_at",
-          "privileges"
+          "privileges",
+          "it_may"
         ],
         "title": "ConnectedClient",
         "type": "object"
@@ -15573,7 +18373,7 @@
           },
           "possible": {
             "items": {
-              "$ref": "#/components/schemas/Privilege"
+              "$ref": "#/components/schemas/ClientChoice"
             },
             "title": "Possible",
             "type": "array"
@@ -15619,7 +18419,7 @@
         "properties": {
           "possible": {
             "items": {
-              "$ref": "#/components/schemas/Privilege"
+              "$ref": "#/components/schemas/ClientChoice"
             },
             "title": "Possible",
             "type": "array"
@@ -15661,6 +18461,238 @@
           "allowed"
         ],
         "title": "AllowedPrivileges",
+        "type": "object"
+      },
+      "Computer": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "program": {
+            "title": "Program",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "person",
+          "created_at",
+          "last_used_at",
+          "program"
+        ],
+        "title": "Computer",
+        "type": "object"
+      },
+      "KicadAccess": {
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KicadPackage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sign_in_days": {
+            "title": "Sign In Days",
+            "type": "integer"
+          },
+          "computers": {
+            "items": {
+              "$ref": "#/components/schemas/Computer"
+            },
+            "title": "Computers",
+            "type": "array"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "panel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PanelSignIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "parts",
+          "package",
+          "sign_in_days",
+          "computers",
+          "address",
+          "panel"
+        ],
+        "title": "KicadAccess",
+        "type": "object"
+      },
+      "KicadPackage": {
+        "description": "Symbols and footprints, as the package manager of KiCad installs them.",
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "made_at": {
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "symbols": {
+            "title": "Symbols",
+            "type": "integer"
+          },
+          "footprints": {
+            "title": "Footprints",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "made_at",
+          "symbols",
+          "footprints",
+          "size"
+        ],
+        "title": "KicadPackage",
+        "type": "object"
+      },
+      "PanelSignIn": {
+        "description": "Somebody who uses KiCad's panel “Remote Symbols”, on any number of computers.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "PanelSignIn",
+        "type": "object"
+      },
+      "NewComputer": {
+        "description": "Both addresses contain the key. PartStudio cannot show them again later.",
+        "properties": {
+          "computer": {
+            "$ref": "#/components/schemas/Computer"
+          },
+          "settings_file": {
+            "title": "Settings File",
+            "type": "string"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computer",
+          "settings_file",
+          "repository"
+        ],
+        "title": "NewComputer",
+        "type": "object"
+      },
+      "ComputerInput": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ComputerInput",
+        "type": "object"
+      },
+      "GitRepository": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "branch"
+        ],
+        "title": "GitRepository",
         "type": "object"
       },
       "JobInfo": {
@@ -15725,6 +18757,278 @@
           "failed"
         ],
         "title": "JobRun",
+        "type": "object"
+      },
+      "KicadAdministration": {
+        "properties": {
+          "package": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KicadPackage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "git": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitRepository"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worker_running": {
+            "title": "Worker Running",
+            "type": "boolean"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobInfo"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "computers": {
+            "items": {
+              "$ref": "#/components/schemas/Computer"
+            },
+            "title": "Computers",
+            "type": "array"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/PanelSignIn"
+            },
+            "title": "Panels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "git",
+          "worker_running",
+          "jobs",
+          "computers",
+          "panels"
+        ],
+        "title": "KicadAdministration",
+        "type": "object"
+      },
+      "ComponentQuery": {
+        "properties": {
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "title": "Q",
+            "type": "string"
+          },
+          "category": {
+            "default": "",
+            "title": "Category",
+            "type": "string"
+          }
+        },
+        "title": "ComponentQuery",
+        "type": "object"
+      },
+      "ComponentRow": {
+        "properties": {
+          "kpn": {
+            "title": "Kpn",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kpn",
+          "value",
+          "description"
+        ],
+        "title": "ComponentRow",
+        "type": "object"
+      },
+      "Page_ComponentRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "ComponentRowPage",
+        "type": "object"
+      },
+      "ComponentDetail": {
+        "properties": {
+          "kpn": {
+            "title": "Kpn",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "symbol": {
+            "$ref": "#/components/schemas/ItemVersionInfo"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pads": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Pads",
+            "type": "object"
+          },
+          "footprint_installed": {
+            "title": "Footprint Installed",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/NamedValue"
+            },
+            "title": "Values",
+            "type": "array"
+          },
+          "mpns": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentMpn"
+            },
+            "title": "Mpns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kpn",
+          "category",
+          "value",
+          "description",
+          "symbol",
+          "footprint",
+          "pads",
+          "footprint_installed",
+          "values",
+          "mpns"
+        ],
+        "title": "ComponentDetail",
+        "type": "object"
+      },
+      "ComponentMpn": {
+        "properties": {
+          "manufacturer": {
+            "title": "Manufacturer",
+            "type": "string"
+          },
+          "mpn": {
+            "title": "Mpn",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manufacturer",
+          "mpn"
+        ],
+        "title": "ComponentMpn",
+        "type": "object"
+      },
+      "NamedValue": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "NamedValue",
+        "type": "object"
+      },
+      "ComponentFiles": {
+        "description": "What KiCad needs to place it. The page hands both over as they are.",
+        "properties": {
+          "library": {
+            "title": "Library",
+            "type": "string"
+          },
+          "data": {
+            "title": "Data",
+            "type": "string"
+          }
+        },
+        "required": [
+          "library",
+          "data"
+        ],
+        "title": "ComponentFiles",
         "type": "object"
       },
       "Jobs": {
@@ -15796,6 +19100,11 @@
           "system": {
             "default": false,
             "title": "System",
+            "type": "boolean"
+          },
+          "ai": {
+            "default": false,
+            "title": "Ai",
             "type": "boolean"
           },
           "area": {
@@ -15926,6 +19235,13 @@
             },
             "title": "Similar",
             "type": "array"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
           }
         },
         "required": [
@@ -15937,7 +19253,8 @@
           "fields",
           "rows",
           "doubts",
-          "similar"
+          "similar",
+          "choices"
         ],
         "title": "Problem",
         "type": "object"

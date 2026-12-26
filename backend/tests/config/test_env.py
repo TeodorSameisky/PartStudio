@@ -60,6 +60,11 @@ def test_empty_values_count_as_missing(environment):
         ({"TIME_ZONE": "Berlin"}, "TIME_ZONE"),
         ({"COST_CURRENCY": "XXX"}, "COST_CURRENCY"),
         ({"MCP_SIGN_IN_DAYS": "0"}, "MCP_SIGN_IN_DAYS"),
+        ({"KLC_EXCEPT": "S3.3, F5"}, "must be rules such as S3.3 F5.4"),
+        ({"KICAD_VERSION": "10"}, "KICAD_VERSION"),
+        ({"KICAD_GIT_URL": "git@github.com:company/library.git"}, "must look like https://"),
+        ({"KICAD_GIT_URL": "https://me:token@github.com/company/library.git"}, "no token in it"),
+        ({"KICAD_GIT_BRANCH": "--force"}, "KICAD_GIT_BRANCH"),
         ({"DEBUG": "perhaps"}, "DEBUG"),
     ],
 )

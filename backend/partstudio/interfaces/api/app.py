@@ -7,17 +7,20 @@ from django.urls import register_converter
 from django.urls.converters import StringConverter
 from ninja import NinjaAPI
 from ninja.operation import Operation
-from ninja.security import SessionAuth
 
 from partstudio.interfaces.api import (
     audit,
     avl,
+    cad,
     categories,
+    components,
     connections,
     costs,
     errors,
     insights,
     jobs,
+    kicad,
+    library,
     manufacturers,
     mpns,
     offers,
@@ -31,6 +34,7 @@ from partstudio.interfaces.api import (
     security_keys,
     session,
 )
+from partstudio.interfaces.api.auth import IN_BROWSER
 from partstudio.interfaces.links import from_address, in_address
 
 PREFIX = "/api/v1"
@@ -54,11 +58,11 @@ class Api(NinjaAPI):
         return operation.view_func.__name__
 
 
-# Every operation needs a session, and every change also needs its CSRF token.
+# Every operation needs a session, except for the few that KiCad's panel can use too.
 api = Api(
     title="PartStudio",
     version="1",
-    auth=SessionAuth(),
+    auth=IN_BROWSER,
     docs_url=None,
     openapi_url=None,
     urls_namespace="api",
@@ -69,6 +73,8 @@ for module in (
     security_keys,
     reviews,
     parts,
+    cad,
+    library,
     avl,
     mpns,
     manufacturers,
@@ -82,6 +88,8 @@ for module in (
     insights,
     people,
     connections,
+    kicad,
+    components,
     jobs,
     audit,
 ):

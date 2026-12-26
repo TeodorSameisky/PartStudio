@@ -15,7 +15,7 @@ interface Hit {
   link: string;
 }
 
-/** Finds parts, MPNs, products and PCBs from every page. Enter opens the marked one. */
+/** Finds parts, MPNs, CAD data, products and PCBs from every page. Enter opens the marked one. */
 export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
@@ -80,7 +80,7 @@ function Finder({ onClose }: { onClose: () => void }) {
       <div className={styles.field}>
         <Search size={16} aria-hidden />
         <Autocomplete.Input
-          aria-label="Search parts, MPNs, products and PCBs"
+          aria-label="Search parts, MPNs, CAD data, products and PCBs"
           placeholder="Part number, MPN, value, product…"
           spellCheck={false}
         />

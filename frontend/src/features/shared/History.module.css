@@ -18,6 +18,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The AI client that did it in the name of the person, below the name and not the portrait. */
+.via {
+  display: block;
+  padding-inline-start: 1.9rem;
+  color: var(--muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
 .changes {
   display: grid;
   gap: 0.1rem 0.75rem;

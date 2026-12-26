@@ -3,6 +3,7 @@
 import pytest
 from django.core.management import CommandError, call_command
 
+from partstudio.domain.cad.models import CadRevision, ItemKind, LibraryItem
 from partstudio.domain.manufacturers.models import ManufacturerPart
 from partstudio.domain.parts.models import Organisation, Part, PartRevision
 from partstudio.domain.pricing.models import Offer
@@ -25,7 +26,8 @@ def test_shows_something_of_everything(client) -> None:
         assert client.login(username=name, password="only-for-this-test")
 
     assert {"draft", "in_review", "approved"} <= states(ManufacturerPart) & states(PartRevision)
-    assert {"in_review", "approved"} <= states(PcbRevision)
+    assert {"in_review", "approved"} <= states(PcbRevision) & states(CadRevision)
+    assert set(LibraryItem.objects.values_list("kind", flat=True)) == set(ItemKind.values)
     assert Part.objects.filter(do_not_use=True, replaced_by__isnull=False).exists()
     assert set(Product.objects.values_list("lifecycle", flat=True)) >= {"active", "discontinued"}
     assert Offer.objects.exclude(file_name="").exists()
@@ -33,7 +35,8 @@ def test_shows_something_of_everything(client) -> None:
 
     ben = Api(User.objects.get(username="ben"))
     waiting = ben.get("/reviews")["waiting"]
-    assert {one["kind"] for one in waiting} >= {"mpn", "part_revision", "pcb_revision"}
+    kinds = {"mpn", "part_revision", "pcb_revision", "cad_revision"}
+    assert {one["kind"] for one in waiting} >= kinds
     chris = User.objects.get(username="chris")
     assert chris.may(Privilege.IMPORT_RUN) and not chris.may(Privilege.CATEGORY_MANAGE)
     issued, typed = Organisation.objects.order_by("name")

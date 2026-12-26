@@ -148,7 +148,20 @@ def test_the_key_of_another_administrator_is_refused(client, api):
     assert not signed_in(client)
 
 
-@pytest.mark.parametrize("answer", ["", "no json", "[]", "{}", '"text"', '{"response": {}}'])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "",
+        "no json",
+        "[]",
+        "{}",
+        '"text"',
+        '{"response": {}}',
+        '{"id": "abc"}',
+        '{"id": 5, "rawId": 5, "response": 5}',
+        '{"id": "abc", "rawId": "abc", "type": "public-key", "response": "text"}',
+    ],
+)
 def test_a_damaged_answer_is_refused(client, api, answer):
     add_key(api)
     enter_password(client)

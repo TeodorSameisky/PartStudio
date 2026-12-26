@@ -19,7 +19,8 @@ export function Conversation({ panel }: { panel: ReviewPanel }) {
               <Avatar person={entry.author} />
               <div>
                 <header>
-                  <strong>{entry.author.name}</strong>, <Moment at={entry.at} />
+                  <strong>{entry.author.name}</strong>
+                  {entry.via && ` via ${entry.via}`}, <Moment at={entry.at} />
                 </header>
                 <Muted>
                   {steps[entry.step]}

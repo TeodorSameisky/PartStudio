@@ -6,6 +6,7 @@ import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   CircuitBoard,
   Cpu,
+  DraftingCompass,
   Inbox,
   type LucideIcon,
   Menu,
@@ -132,6 +133,9 @@ function Navigation({ onSearch }: { onSearch: () => void }) {
             </Entry>
             <Entry to="/mpns" also={["/manufacturers"]} icon={Tag}>
               MPNs
+            </Entry>
+            <Entry to="/library" icon={DraftingCompass}>
+              CAD data
             </Entry>
             <Entry to="/sustaining" also={["/price-lists", "/offers"]} icon={Wrench}>
               Sustaining

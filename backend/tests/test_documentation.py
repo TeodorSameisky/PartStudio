@@ -1,4 +1,4 @@
-"""Links and paths in the documents lead somewhere, so nobody has to search for what was moved."""
+"""Links, pictures and paths in the documents lead somewhere, so nobody has to search for them."""
 
 import re
 from collections.abc import Iterator
@@ -9,8 +9,8 @@ import pytest
 PROJECT = Path(__file__).resolve().parents[2]
 DOCUMENTS = [PROJECT / "README.md", *sorted((PROJECT / "docs").rglob("*.md"))]
 LAYERS = ("config", "core", "platform", "domain", "insights", "interfaces")
-# Named, but not there: made by the build, or planned.
-MISSING = {"frontend/dist", "domain/cad", "interfaces/eda"}
+# Named, but not there, because the build makes it.
+MISSING = {"frontend/dist"}
 
 
 def text_of(document: Path) -> str:
@@ -25,7 +25,8 @@ def headings(document: Path) -> set[str]:
 
 
 def broken_links(document: Path) -> Iterator[str]:
-    for target in re.findall(r"\]\(([^)\s]+)\)", text_of(document)):
+    text = text_of(document)
+    for target in re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'<img src="([^"]+)"', text):
         if "://" in target:
             continue
         path, _, section = target.partition("#")

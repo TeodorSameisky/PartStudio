@@ -1,15 +1,19 @@
 """Pieces of answers that several tools share, and finding things by the names people use."""
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from datetime import date, datetime
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
 
-from partstudio.core.errors import Invalid, Missing
-from partstudio.core.text import plain
+from partstudio.core.errors import Conflict, Invalid, Missing
+from partstudio.core.text import match_key, plain
+from partstudio.domain.manufacturers.makers import find_manufacturer
 from partstudio.domain.manufacturers.models import ManufacturerPart, MpnStatus, Rohs
 from partstudio.domain.parts.models import Category, Organisation, Part
+from partstudio.domain.parts.parameters import field_of
 from partstudio.domain.pricing.cost import Choice
 from partstudio.domain.pricing.distributors import ProviderAnswer, kept_prices
 from partstudio.domain.pricing.offers import OfferFor, Target, offers_by
@@ -20,7 +24,8 @@ from partstudio.interfaces import links
 from partstudio.interfaces.mcp.registry import Facts
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
-from partstudio.platform.reviews.models import State
+from partstudio.platform.reviews.models import Reviewable, State
+from partstudio.platform.reviews.workflow import workflow_of
 
 NO_PRICES = "This connection may not see prices."
 
@@ -33,6 +38,32 @@ def day(value: date | None) -> str | None:
     if isinstance(value, datetime):
         value = value.date()
     return value.isoformat() if value else None
+
+
+# --- Drafts ----------------------------------------------------------------
+
+
+def edit_version(subject: Reviewable) -> str:
+    """Stands for the state that somebody has read. Nobody can guess it."""
+    return f"{subject.pk.hex[:8]}-{subject.version}"
+
+
+def check_version(expected: str, given: str) -> None:
+    """Nobody can change what they have not read."""
+    if given.strip() != expected:
+        raise Conflict(
+            "This is not the current edit_version. Read the item again and check what is different."
+        )
+
+
+def prepared(what: str, subject: Reviewable, **facts: Any) -> Facts:
+    """The answer of every tool that writes. Nobody must take it for something approved."""
+    decided_with = workflow_of(subject).belongs_to(subject) or subject
+    waits = "In review: it waits for the approval of another person."
+    if decided_with.state == State.DRAFT:
+        waits = "Draft: the user has to check it on this page and send it for approval."
+    page = links.review(decided_with.AUDIT_TYPE, decided_with.pk)
+    return {"done": what, "state": waits, "check_and_send": address(page), **facts}
 
 
 # --- Parts and MPNs --------------------------------------------------------
@@ -83,7 +114,7 @@ def _offers(rows: Iterable[OfferFor]) -> list[Facts]:
     ]
 
 
-def _distributor_prices(answers: Iterable[ProviderAnswer]) -> list[Facts]:
+def distributor_prices(answers: Iterable[ProviderAnswer]) -> list[Facts]:
     return [
         {
             "distributor": answer.provider.name,
@@ -116,7 +147,7 @@ def prices_of(user: User, items: Sequence[ManufacturerPart]) -> Callable[[Manufa
     kept = kept_prices(user, items)
     return lambda item: {
         "offers": offers(item),
-        "distributor_prices": _distributor_prices(kept.get(item.pk, [])),
+        "distributor_prices": distributor_prices(kept.get(item.pk, [])),
     }
 
 
@@ -176,6 +207,64 @@ def find_categories(names: Iterable[str]) -> list[Category]:
             raise Missing(f"There is no category “{name}”. Call list_categories.")
         found |= {category.pk: category for category in match}
     return list(found.values())
+
+
+def find_category(name: str) -> Category:
+    """The one category that is meant."""
+    found = find_categories([name])
+    if len(found) > 1:
+        raise Invalid(f"Choose one of: {', '.join(map(str, found))}.")
+    return found[0]
+
+
+def by_parameter(category: Category, values: Mapping[str, str]) -> dict[UUID, str]:
+    """Values by the ID of the parameter instead of its name."""
+    known = {one.name.casefold(): one for one in category.parameters.all() if one.active}
+    found = {}
+    for name, value in values.items():
+        parameter = known.get(name.strip().casefold())
+        if parameter is None:
+            names = ", ".join(one.name for one in known.values()) or "none"
+            raise Invalid(f"There is no parameter “{name}”. Possible: {names}.")
+        found[parameter.pk] = value
+    return found
+
+
+@contextmanager
+def named(**names: str) -> Iterator[None]:
+    """Errors inside use the names of the tool's own arguments. An AI model knows no others."""
+    try:
+        yield
+    except Invalid as error:
+        fields = {names.get(key, key): texts for key, texts in error.fields.items()}
+        raise Invalid(error.message, fields=fields, rows=error.rows) from error
+
+
+def parameters_by_name(category: Category | None) -> AbstractContextManager[None]:
+    """The same for the values of a part, which errors call by the ID of their parameter."""
+    parameters = category.parameters.all() if category else ()
+    return named(**{field_of(one.pk): one.name for one in parameters})
+
+
+def find_part(kpn: str) -> Part:
+    parts = Part.objects.select_related("category", "organisation", "shown", "replaced_by")
+    part = parts.filter(kpn__iexact=kpn.strip()).first()
+    if part is None:
+        raise Missing(f"There is no part {kpn}.")
+    return part
+
+
+def find_mpn(manufacturer: str, mpn: str) -> ManufacturerPart:
+    """However manufacturer and MPN are written, unless two have almost the same MPN."""
+    items = ManufacturerPart.objects.select_related("manufacturer").exclude(state=State.DISCARDED)
+    maker = find_manufacturer(manufacturer)
+    similar = list(items.filter(key=match_key(mpn), manufacturer=maker)) if maker else []
+    found = [one for one in similar if one.mpn == mpn.strip()] or similar
+    if not found:
+        raise Missing(f"There is no MPN {mpn} of {manufacturer}. Call search_mpns.")
+    if len(found) > 1:
+        raise Invalid(f"Write the MPN exactly: {', '.join(one.mpn for one in found)}.")
+    return found[0]
 
 
 def find_organisation(name: str) -> Organisation:

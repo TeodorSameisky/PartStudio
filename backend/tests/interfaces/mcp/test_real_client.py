@@ -11,7 +11,9 @@ import pytest
 from mcp.client import Client as McpClient
 from mcp.client.streamable_http import streamable_http_client
 
-from tests.oauth_client import MCP, connect
+from partstudio.platform.audit.models import AuditEvent
+from partstudio.platform.connections.models import AllowedPrivilege
+from tests.oauth_client import MCP, READ, connect
 
 
 class ToDjango(httpx2.AsyncBaseTransport):
@@ -53,7 +55,8 @@ class ToDjango(httpx2.AsyncBaseTransport):
 
 @pytest.mark.parametrize(("mode", "version"), [("auto", "2026-07-28"), ("legacy", "2025-11-25")])
 def test_the_official_client(ada, client, drives, mode, version) -> None:
-    token = connect(client, ada)["access_token"]
+    AllowedPrivilege.objects.create(privilege="part.draft")
+    token = connect(client, ada, (*READ, "part.draft"))["access_token"]
     network = ToDjango(client)
 
     async def talk() -> None:
@@ -62,12 +65,18 @@ def test_the_official_client(ada, client, drives, mode, version) -> None:
         async with http, McpClient(streamable_http_client(MCP, http_client=http), mode=mode) as ai:
             assert ai.protocol_version == version
             assert ai.instructions and "PartStudio" in ai.instructions
-            listed = (await ai.list_tools()).tools
-            assert "get_part" in [tool.name for tool in listed]
+            tools = {tool.name: tool for tool in (await ai.list_tools()).tools}
+            hints = [tools[name].annotations for name in ("get_part", "create_part")]
+            assert [hint and hint.read_only_hint for hint in hints] == [True, False]
             result = await ai.call_tool("get_part", {"kpn": "1301-001"})
             assert not result.is_error and result.structured_content
             assert result.structured_content["description"] == "Header 4 pins"
             wrong = await ai.call_tool("get_part", {"kpn": "9-9"})
             assert wrong.is_error and "There is no part 9-9" in str(wrong.content)
+            wanted = {"category": "1301", "description": "Header 6 pins"}
+            made = await ai.call_tool("create_part", wanted)
+            assert not made.is_error and made.structured_content
+            assert made.structured_content["part"]["state"] == "Draft"
 
     network.serve(talk())
+    assert AuditEvent.objects.get(entity_label="1301-002").via == "Test client"

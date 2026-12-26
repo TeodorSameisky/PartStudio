@@ -28,6 +28,8 @@ h1 { margin: 0 0 1.25rem; font-size: 1.5rem; font-weight: 600; line-height: 1.25
 
 .field { display: grid; gap: 0.25rem; margin: 0 0 1rem; padding: 0; border: 0; }
 .field legend { padding: 0 0 0.25rem; }
+.field p { margin: 0.25rem 0 0; }
+fieldset.field { margin-bottom: 1.25rem; }
 input:not([type="checkbox"], [type="hidden"]) {
   width: 100%;
   padding: 0.45rem 0.6rem;

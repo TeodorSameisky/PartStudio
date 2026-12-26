@@ -1,5 +1,6 @@
 """PartStudio as the sign-in server for AI clients."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -10,9 +11,9 @@ from oauth2_provider.models import AccessToken, Application, RefreshToken
 
 from partstudio.interfaces.web import oauth
 from partstudio.platform.audit.models import AuditEvent
-from partstudio.platform.connections.models import Connection
+from partstudio.platform.connections.models import AllowedPrivilege, Connection
 from partstudio.platform.connections.rules import tidy
-from partstudio.platform.connections.tokens import user_for
+from partstudio.platform.connections.tokens import caller_of
 from partstudio.platform.identity.models import User
 from tests.oauth_client import (
     HERE,
@@ -34,8 +35,14 @@ def no_limits_left_over(db):
     cache.clear()
 
 
+def others():
+    """Without KiCad, which every installation knows."""
+    return Application.objects.exclude(client_id="kicad")
+
+
 def person(tokens):
-    return user_for(f"Bearer {tokens['access_token']}")
+    caller = caller_of(f"Bearer {tokens['access_token']}")
+    return caller and caller.user
 
 
 def test_a_client_finds_the_way_to_sign_in(client):
@@ -103,6 +110,26 @@ def test_the_page_shows_who_asks_and_always_asks(client, ada):
         assert "Not verified" in page and "An app on this computer" in page
         assert "View offers" not in page and "cost.view" not in page
         authorize(client, client_id)
+
+
+def checked(response):
+    return re.findall(r'value="([a-z.]+)" checked', response.content.decode())
+
+
+def test_people_choose_what_a_client_may_prepare(client, ada):
+    AllowedPrivilege.objects.create(privilege="part.draft")
+    client.force_login(ada)
+    client_id = register(client).json()["client_id"]
+    page = client.get(AUTHORIZE, request_for(client_id))
+    assert "It may prepare" in page.content.decode()
+    assert checked(page) == ["part.view", "product.view"]  # drafts only if somebody wants them
+    wrong = authorize(client, client_id, ["product.view", "part.draft"])
+    assert "also has to read" in wrong.content.decode()
+    assert checked(wrong) == ["product.view", "part.draft"]  # nobody has to choose again
+    wanted = ["part.view", "part.draft"]
+    tokens = exchange(client, client_id, authorize(client, client_id, wanted)).json()
+    assert person(tokens).privileges == set(wanted)
+    assert checked(client.get(AUTHORIZE, request_for(client_id))) == wanted
 
 
 def test_signing_in_needs_an_account(client):
@@ -176,7 +203,12 @@ def test_codes_only_go_to_safe_addresses(client, uri):
 )
 def test_odd_registrations_are_refused(client, changes):
     assert register(client, **changes).status_code == 400
-    assert not Application.objects.exists()
+    assert not others().exists()
+
+
+@pytest.mark.parametrize("body", ["", "null", "[" * 5_000, "[" * 100_000], ids=len)
+def test_a_registration_that_cannot_be_read_is_refused(client, body):
+    assert client.post("/oauth/register/", body, "application/json").status_code == 400
 
 
 def test_registration_is_limited_and_gives_nothing(client, monkeypatch):
@@ -193,7 +225,8 @@ def test_unused_clients_are_deleted(client, ada):
     register(client)
     Application.objects.update(updated=timezone.now() - timedelta(days=40))
     tidy()
-    assert [app.client_id for app in Application.objects.all()] == [kept]
+    assert [app.client_id for app in others()] == [kept]
+    assert Application.objects.filter(client_id="kicad").exists()  # it never registers
 
 
 def test_the_other_pages_of_the_library_do_not_exist():

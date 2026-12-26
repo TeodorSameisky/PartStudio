@@ -83,6 +83,11 @@ export function formatSize(bytes: number): string {
   return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
 
+/** The size of a part: "1.6 × 0.8 × 0.45 mm". */
+export function formatLengths(lengths: readonly number[]): string {
+  return `${lengths.map((one) => Number(one.toFixed(2))).join(" × ")} mm`;
+}
+
 /** "1 part", "2 parts", "1,200 parts". */
 export function count(number: number, one: string, many = `${one}s`): string {
   return `${whole.format(number)} ${number === 1 ? one : many}`;

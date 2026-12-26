@@ -5,6 +5,7 @@ import io
 import pytest
 from PIL import Image
 
+from partstudio.core.context import working_through
 from partstudio.platform.connections import rules
 from partstudio.platform.connections.models import Connection
 from partstudio.platform.identity.models import Role, User
@@ -120,9 +121,15 @@ def test_own_ai_clients(ada, ben, client) -> None:
     connect(client, ada)
     found = Api(ada).get("/connections")
     assert found["address"] == "http://testserver/mcp" and found["sign_in_days"] > 0
-    assert found["possible"] == ["part.view", "product.view"]
+    choice = {
+        "code": "part.view",
+        "label": "Parts, MPNs, symbols and footprints",
+        "prepares": False,
+    }
+    assert found["possible"][0] == choice and len(found["possible"]) == 2
     (one,) = found["clients"]
     assert one["person"]["name"] == "ada" and one["privileges"] == ["part.view", "product.view"]
+    assert one["it_may"] == "Read parts and products"
     address = f"/connections/{one['id']}"
     changed = Api(ada).put(address, {"privileges": ["part.view"]})
     assert changed["privileges"] == ["part.view"] and changed["id"] == one["id"]
@@ -139,11 +146,14 @@ def test_administrators_limit_ai_clients(ada, boss, client) -> None:
     connect(client, ada)
     person = Api(boss)
     found = person.get("/ai-clients")
-    assert found["possible"] == ["part.view", "product.view", "cost.view"]
+    prepares = [one["code"] for one in found["possible"] if one["prepares"]]
+    assert prepares == ["part.draft", "source.draft", "cad.edit", "product.edit"]
+    assert len(found["possible"]) == 7
     assert [one["person"]["name"] for one in found["clients"]] == ["ada"]
     assert person.put("/ai-clients", {"allowed": ["part.view"]})["allowed"] == ["part.view"]
     assert rules.allowed() == {"part.view"}
-    person.put("/ai-clients", {"allowed": ["part.draft"]}, expect=403)
+    person.put("/ai-clients", {"allowed": ["part.draft"]}, expect=422)  # it has to read them
+    person.put("/ai-clients", {"allowed": ["part.view", "part.approve"]}, expect=403)
     person.delete(f"/connections/{found['clients'][0]['id']}")
     assert person.get("/ai-clients")["clients"] == []
 
@@ -186,6 +196,18 @@ def test_the_audit_log(changes, ada, boss) -> None:
     assert person.get("/audit-events", last="2020-01-01")["items"] == []
     wrong = person.get("/audit-events", first="yesterday", expect=422)
     assert list(wrong["fields"]) == ["first"]
+
+
+def test_what_was_done_through_an_ai_client(ada, boss, resistors) -> None:
+    world.new_part(ada, resistors, "By hand")
+    with working_through("Claude Code"):
+        part = world.new_part(ada, resistors, "Resistor")
+    (entry,) = Api(boss).get("/audit-events", ai="true")["items"]
+    assert (entry["person"]["name"], entry["via"]) == ("ada", "Claude Code")
+    everything = Api(boss).get("/audit-events", area="parts")["items"]
+    assert [one["via"] for one in everything] == ["Claude Code", ""]
+    (entry,) = Api(ada).get(f"/parts/{part.kpn}/history")["items"]
+    assert entry["via"] == "Claude Code"
 
 
 def test_links_only_go_where_the_person_may_go(changes, make_user) -> None:

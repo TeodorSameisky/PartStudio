@@ -8,6 +8,12 @@ export const sessionQuery = queryOptions({
   staleTime: 60_000,
 });
 
+/** Whoever is signed out comes back to the same page afterwards. */
+export function goToSignIn(): void {
+  const here = window.location.pathname + window.location.search;
+  window.location.assign(`/accounts/login/?next=${encodeURIComponent(here)}`);
+}
+
 export function may(session: Session, ...privileges: Privilege[]): boolean {
   return privileges.every((privilege) => session.privileges.includes(privilege));
 }

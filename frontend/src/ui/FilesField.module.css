@@ -1,0 +1,37 @@
+.area {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-block-start: 0.25rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius);
+}
+
+/* Somebody holds files above it. */
+.above {
+  border-color: var(--ink);
+  background: var(--hover);
+}
+
+.note {
+  color: var(--muted);
+}
+
+.files {
+  flex: 1 0 100%;
+  max-block-size: 14rem;
+  overflow: auto;
+}
+
+.files li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.files li span:first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

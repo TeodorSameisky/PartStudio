@@ -15,6 +15,7 @@ class AuditEvent(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
     )
     actor_label = models.CharField(max_length=200)  # the name at that time
+    via = models.CharField(max_length=255, blank=True, default="")  # the AI client that they used
     action = models.CharField(max_length=100)
     entity_type = models.CharField(max_length=40)
     entity_id = models.CharField(max_length=100)

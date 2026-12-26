@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from django.db import models
 
+from partstudio.domain.cad.models import CadRevision
 from partstudio.domain.manufacturers.models import Manufacturer, ManufacturerPart
 from partstudio.domain.parts.models import (
     Category,
@@ -69,6 +70,10 @@ def organisation(pk: object) -> str:
     return f"/admin/organisations/{pk}"
 
 
+def library_item(pk: object) -> str:
+    return f"/library/{pk}"
+
+
 def product(pk: object) -> str:
     return f"/products/{pk}"
 
@@ -102,12 +107,14 @@ def review(kind: str, pk: object) -> str:
 
 
 REVIEWS = "/reviews"
+LIBRARY = "/library"
 AI_CLIENTS = "/account/ai-clients"
 
 # In the search, by the name of the area.
 AREAS: dict[str, Callable[[object], str]] = {
     "parts": part,
     "mpns": mpn,
+    "library": library_item,
     "products": product,
     "pcbs": pcb,
 }
@@ -133,6 +140,9 @@ _PLACES = {
     "mpn_use": _Place(MpnUse, "part__kpn", part, Privilege.PART_VIEW),
     "mpn": _Place(ManufacturerPart, "pk", mpn, Privilege.PART_VIEW),
     "manufacturer": _Place(Manufacturer, "pk", manufacturer, Privilege.PART_VIEW),
+    "cad_revision": _Place(
+        CadRevision, "pk", lambda pk: review(CadRevision.AUDIT_TYPE, pk), Privilege.PART_VIEW
+    ),
     "category": _Place(Category, "code", category, Privilege.CATEGORY_MANAGE),
     "parameter": _Place(Parameter, "category__code", category, Privilege.CATEGORY_MANAGE),
     "organisation": _Place(Organisation, "pk", organisation, Privilege.KPN_MANAGE),
@@ -171,6 +181,8 @@ def of_subject(subject: Reviewable) -> str:
     match subject:
         case PartRevision() | MpnUse():
             return part(subject.part.kpn)
+        case CadRevision():
+            return part(subject.part.kpn) if subject.part else LIBRARY
         case ManufacturerPart():
             return mpn(subject.pk)
         case PcbRevision():

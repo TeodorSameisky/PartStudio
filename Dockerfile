@@ -22,6 +22,9 @@ RUN uv sync --locked --no-dev --no-cache --compile-bytecode --link-mode copy
 FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/app/backend/.venv/bin:$PATH"
 WORKDIR /app/backend
+# For the copy of the library in a Git repository.
+RUN apt-get update -q && apt-get install -qy --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=packages /app/backend/.venv .venv
 COPY --from=app /app/frontend/dist /app/frontend/dist
 COPY backend/manage.py ./
@@ -35,5 +38,6 @@ RUN useradd --system --uid 10002 --no-create-home app
 USER app
 EXPOSE 8000
 # The application writes one line per request itself, with the user and the duration.
+# A download keeps its thread until the last byte is sent, and the package for KiCad is large.
 CMD ["gunicorn", "partstudio.config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2", \
-     "--threads", "4", "--worker-tmp-dir", "/dev/shm", "--no-control-socket"]
+     "--threads", "8", "--worker-tmp-dir", "/dev/shm", "--no-control-socket"]

@@ -16,3 +16,8 @@ If a decision changes, a new record replaces it and the old one says so.
 | [0009](0009-organisations-and-part-numbers.md) | Several organisations in one library, each with its own part numbers | Accepted |
 | [0010](0010-permanent-link-of-a-part.md) | A permanent link for every part | Accepted |
 | [0011](0011-security-key-for-the-emergency-administrator.md) | A security key for the emergency administrator | Accepted |
+| [0012](0012-one-library-of-cad-data.md) | One library of CAD data, approved with the parts | Accepted |
+| [0013](0013-three-ways-into-kicad.md) | KiCad gets the library in three ways, from one master | Accepted |
+| [0014](0014-our-own-pictures-of-cad-data.md) | Our own pictures of symbols, footprints and 3D models | Accepted |
+| [0015](0015-our-own-check-of-the-library-convention.md) | Our own check of the KiCad Library Convention | Accepted |
+| [0016](0016-ai-clients-prepare-and-people-decide.md) | AI clients prepare, people decide | Accepted |

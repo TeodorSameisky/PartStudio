@@ -61,7 +61,7 @@ def ada(make_user: Callable[..., User]) -> User:
     """An engineer: prepares everything, approves nothing."""
     return make_user(
         "ada",
-        *("part.view", "part.draft", "part.submit", "source.draft"),
+        *("part.view", "part.draft", "part.submit", "source.draft", "cad.edit", "cad.download"),
         *("product.view", "product.edit", "product.download", "cost.view", "cost.edit"),
     )
 
@@ -71,7 +71,7 @@ def ben(make_user: Callable[..., User]) -> User:
     """Approves everything, prepares nothing."""
     return make_user(
         "ben",
-        *("part.view", "part.approve", "source.approve"),
+        *("part.view", "part.approve", "source.approve", "cad.approve", "cad.download"),
         *("product.view", "product.download", "product.release", "cost.view"),
     )
 

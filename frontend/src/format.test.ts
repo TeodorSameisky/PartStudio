@@ -3,6 +3,7 @@ import {
   count,
   formatDay,
   formatDayName,
+  formatLengths,
   formatMoment,
   formatMoney,
   formatNumber,
@@ -41,6 +42,11 @@ describe("numbers", () => {
     expect(formatSize(1536)).toBe("1.5 KB");
     expect(formatSize(10 * 1024 * 1024)).toBe("10 MB");
     expect(formatSize(5000 * 1024 ** 3)).toBe("5000 GB");
+  });
+
+  test("sizes of parts", () => {
+    expect(formatLengths([1.6, 0.8, 0.45])).toBe("1.6 × 0.8 × 0.45 mm");
+    expect(formatLengths([10, 4.8999999])).toBe("10 × 4.9 mm");
   });
 });
 

@@ -1,7 +1,7 @@
 # Approval
 
-Part revisions, MPNs, the use of an MPN in a part, and PCB revisions are all approved in the same
-way: one page, one inbox, one set of steps. The code for it is `platform/reviews`. A module only
+Part revisions, CAD data, MPNs, the use of an MPN in a part, and PCB revisions are all approved in
+the same way: one page, one inbox, one set of steps. The code for it is `platform/reviews`. A module only
 describes what is special about its records.
 
 The process is simple on purpose, and should stay so. No kind of record may add its own states,
@@ -39,7 +39,8 @@ these states. `rejected` is only used by proposals without a draft, see [the kin
 
 **Nobody approves their own work.** Everybody who created or changed a record is noted as a
 `Contributor` and cannot approve it. Very small teams can turn this off for the whole installation
-with `ALLOW_SELF_APPROVAL`.
+with `ALLOW_SELF_APPROVAL`. If an AI client helped, `Contributor` also keeps its name (`via`), and
+the reviewer sees it. It counts as the work of its person.
 
 **Nobody decides about something they did not see.** Every record has a `version` that every change
 raises. The page sends the version it showed. If the record was changed in between, the step is
@@ -65,6 +66,7 @@ A reason has to be written, because the audit log and the page of the part show 
 |---|---|---|---|---|
 | `mpn` | `ManufacturerPart` | `source.draft` | `source.approve` | A discarded MPN can be restored, because the same MPN cannot be entered twice. |
 | `part_revision` | `PartRevision` | `part.draft`, sent with `part.submit` | `part.approve` | All required values must be there. New MPNs of the part are approved along, which also needs `source.approve`. |
+| `cad_revision` | `CadRevision` | `cad.edit` | `cad.approve` | Symbol, footprint and 3D model together, for a part or for the library. The CAD data of a new part [go along](#records-that-go-along) with it. |
 | `mpn_use` | `MpnUse` | `source.draft` | `source.approve` | There is no draft: a proposal waits at once. Taken back it is discarded, not agreed it is rejected. An approved use can be ended. |
 | `pcb_revision` | `PcbRevision` | `product.edit` | `product.release` | Needs a BOM. The approval is called release. |
 
@@ -76,6 +78,25 @@ never approved, the waiting proposals are shown in that review and decided with 
 approve a new part in three steps. Otherwise a proposal is a small review of its own. When the list
 of MPNs changes during a review, the version of the revision goes up, so that the reviewer looks
 again.
+
+## Records that go along
+
+A new part with its symbol and footprint is one piece of work for the person who approves it. So the first CAD
+data of a part have no steps of their own: they are sent, taken back, returned, discarded and approved together
+with the part, in one transaction. From the first approval of the part on, a change of its CAD data is a review
+of its own.
+
+The part does not know about this. `CadWorkflow` names the kind that takes its records along (`goes_with`), and
+`following` finds them:
+
+- **Everything must be ready.** The part cannot be sent if a pin of its symbol has no pad.
+- **The person must be allowed to approve all of it.** Whoever may approve parts but no CAD data, or drew the
+  symbol, cannot approve the part, and the page says why.
+- **The page shows both**, and the audit log has an entry for each.
+
+**One thing may wait for another.** If a part uses a footprint that is still in review for another part, it cannot
+be approved before that. The page then names the review that has to come first (`obstacle`). Unless somebody was
+asked by name, such a review is not in the list “Waiting for you” until it can be decided (`blocked`).
 
 ## The inbox
 
@@ -95,7 +116,8 @@ these buttons. Each step checks everything again when it is taken.
 
 ## Adding a kind
 
-This is how the CAD data of a part will be approved later. In the module that owns the record:
+CAD data are the example here, shortened. The complete code is in `domain/cad/revisions.py`. In the module
+that owns the record:
 
 1. **The table** inherits from `Reviewable`, and takes over its constraint:
 
@@ -112,7 +134,7 @@ This is how the CAD data of a part will be approved later. In the module that ow
    ```python
    class CadWorkflow(Workflow[CadRevision]):
        model = CadRevision
-       view, edit = Privilege.CAD_VIEW, Privilege.CAD_EDIT
+       view, edit = Privilege.PART_VIEW, Privilege.CAD_EDIT
        send, decide = Privilege.CAD_EDIT, Privilege.CAD_APPROVE
        area = ("cad", "CAD data")
 

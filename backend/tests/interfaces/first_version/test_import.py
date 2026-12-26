@@ -104,6 +104,19 @@ def test_people_keep_their_sign_in_and_roles(imported: str) -> None:
     assert allowed() == {"part.view", "product.view", "cost.view"}
 
 
+def test_people_can_do_with_cad_data_what_was_planned_for_them(imported: str) -> None:
+    given = RolePrivilege.objects.filter(privilege__startswith="cad.").order_by("privilege")
+    rights: dict[str, list[str]] = {}
+    for role, privilege in given.values_list("role__name", "privilege"):
+        rights.setdefault(role, []).append(privilege)
+    # The same as the starting roles of a new installation have.
+    assert rights == {
+        "Engineer": ["cad.download", "cad.edit"],
+        "Librarian": ["cad.download", "cad.edit"],
+        "Approver": ["cad.approve", "cad.download"],
+    }
+
+
 def test_parts_and_their_revisions(imported: str) -> None:
     ten = part("1102-001")
     states = [(one.number, one.state) for one in ten.revisions.order_by("number")]

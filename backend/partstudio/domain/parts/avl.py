@@ -74,8 +74,8 @@ class MpnUseWorkflow(Workflow[MpnUse]):
             return "This MPN is not approved yet. Approve the MPN itself first."
         return ""
 
-    def decidable_by(self, actor: User, records: QuerySet[MpnUse]) -> QuerySet[MpnUse]:
-        return records.filter(manufacturer_part__state=State.APPROVED)
+    def blocked(self, actor: User) -> Q:
+        return ~Q(manufacturer_part__state=State.APPROVED)
 
     def ended(self, actor: User, subject: MpnUse, text: str) -> None:
         _look_again(subject.part)
