@@ -66,11 +66,19 @@ def test_empty_values_count_as_missing(environment):
         ({"KICAD_GIT_URL": "https://me:token@github.com/company/library.git"}, "no token in it"),
         ({"KICAD_GIT_BRANCH": "--force"}, "KICAD_GIT_BRANCH"),
         ({"DEBUG": "perhaps"}, "DEBUG"),
+        ({"DEBUG": "true", "STORAGE_BACKEND": "folder"}, "DEBUG must be off"),
+        ({"DEBUG": "true", "BASE_URL": "http://plm"}, "DEBUG must be off"),
     ],
 )
 def test_problems_are_named(environment, changes, problem):
     with pytest.raises(ImproperlyConfigured, match=problem):
         environment(**changes)
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]"])
+def test_local_work_needs_no_https_and_no_storage(environment, host):
+    env = environment(DEBUG="true", BASE_URL=f"http://{host}:5173", STORAGE_BACKEND="folder")
+    assert env.debug and not env.https
 
 
 def test_all_problems_are_listed_at_once_and_no_secret_is_shown(environment):

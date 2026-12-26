@@ -1,0 +1,73 @@
+# The storage for the files of PartStudio: RustFS, with a bucket and a key that can use only this
+# bucket. In Coolify, paste it as a resource "Docker Compose Empty". Coolify makes up the values
+# whose names begin with SERVICE_. See docs/deployment.md.
+
+services:
+  files:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: ${SERVICE_USER_RUSTFS}
+      RUSTFS_SECRET_KEY: ${SERVICE_PASSWORD_RUSTFS}
+    volumes:
+      - files:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--fail", "http://127.0.0.1:9000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Makes the bucket and the key, and leaves them alone if they are there. Runs once per deployment.
+  setup:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: ${SERVICE_USER_RUSTFS}
+      RUSTFS_SECRET_KEY: ${SERVICE_PASSWORD_RUSTFS}
+      S3_ACCESS_KEY: ${SERVICE_USER_PARTSTUDIO}
+      S3_SECRET_KEY: ${SERVICE_PASSWORD_PARTSTUDIO}
+    depends_on:
+      files:
+        condition: service_healthy
+    restart: "no"
+    exclude_from_hc: true
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        ask() {
+          curl --silent --show-error --fail --aws-sigv4 aws:amz:us-east-1:s3 \
+            --user "$$RUSTFS_ACCESS_KEY:$$RUSTFS_SECRET_KEY" "$$@"
+        }
+        ask --request PUT http://files:9000/partstudio
+        keys=$$(ask http://files:9000/rustfs/admin/v3/list-service-accounts)
+        case $$keys in
+          *"\"$$S3_ACCESS_KEY\""*) echo "The bucket and the key are there."; exit ;;
+        esac
+        ask --request PUT http://files:9000/rustfs/admin/v3/add-service-accounts \
+          --output /dev/null --data-binary @- <<END
+        {
+          "accessKey": "$$S3_ACCESS_KEY",
+          "secretKey": "$$S3_SECRET_KEY",
+          "name": "PartStudio",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": ["s3:ListBucket"],
+                "Resource": ["arn:aws:s3:::partstudio"]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"
+                ],
+                "Resource": ["arn:aws:s3:::partstudio/*"]
+              }
+            ]
+          }
+        }
+        END
+        echo "Made the bucket and the key."
+
+volumes:
+  files:

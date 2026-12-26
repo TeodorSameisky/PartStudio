@@ -455,13 +455,13 @@ All checks happen in the rules of each module, so the app, KiCad and AI clients 
 | `migrate` | Same image; runs once per deployment, before the others start |
 | `worker` | Same image; 3D views, the package for KiCad and the Git copy, exchange rates, expired prices, the nightly check of the files |
 | PostgreSQL | Coolify-managed database, separate from the application |
-| File storage | RustFS on Coolify |
+| File storage | RustFS on Coolify, from `compose.storage.yaml` |
 
-- **Deployment:** Coolify deploys when the connected branch is pushed. Use a protected `main`, and merge only after tests pass, because a merge goes live.
+- **Deployment:** Coolify builds the branch `main`, when somebody presses *Deploy* or with every push. Merge only after tests pass, because `main` goes live.
 - **Migrations:** run as one explicit step before the new version starts, never from each container.
 - **RustFS version:** pin 1.1.0 or later, not `latest`. Two high-severity access-control advisories affect 1.0.7 and earlier. The project publishes advisories often, so check them when updating.
-- **RustFS access:** replace the default `rustfsadmin` login before first use. Keep ports 9000 and 9001 on the internal network; PartStudio is the only client. Give it a key limited to its own bucket.
-- **RustFS volumes:** the container runs as user 10001, so bind-mounted folders must be writable by that user.
+- **RustFS access:** ports 9000 and 9001 stay on the internal network, because PartStudio is the only client. `compose.storage.yaml` replaces the default login and makes a key limited to the one bucket.
+- **RustFS volumes:** the container runs as user 10001. A named volume belongs to that user by itself; a folder of the server would have to be given to it.
 - **Portability:** Azure Blob Storage does not speak the S3 protocol. The code therefore uses one small storage interface (save, open, exists, delete, list) and nothing specific to either provider.
 - **Tested on both from milestone 1:** the same storage tests run against RustFS and against Azurite, Microsoft's local emulator. Azurite differs from real Azure in places, so one test against a real account is needed before launch.
 - **Moving to Azure:** copy the files, check every checksum, then change the settings. Database records stay the same, because they store the file's checksum and not a provider address.

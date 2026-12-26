@@ -1,27 +1,46 @@
 # Running PartStudio on a server
 
-This guide uses Coolify. Three resources: PostgreSQL, RustFS for the files, and PartStudio. Enter
-passwords and keys only in Coolify, never in this repository. How the running system works is described
-in [operations.md](architecture/operations.md).
+This guide uses [Coolify](https://coolify.io) 4. In one project you make three resources: PostgreSQL, the
+storage for the files, and PartStudio. Enter passwords and keys only in Coolify, never in this repository. How
+the running system works is described in [operations.md](architecture/operations.md).
 
 You already use the first version of PartStudio? Read
 [Moving from the first version](#moving-from-the-first-version) before you deploy anything.
 
+You need:
+
+- **An address that can stay for many years**, such as `parts.example.com`, with a DNS entry that leads to your
+  server. The links of parts contain it, and KiCad stores them in schematics. It has to be `https`. Coolify gets
+  the certificate by itself if the server can be reached from the internet.
+- **A sign-in provider**, Authentik or Entra ID. You can add it later. Until then only the emergency
+  administrator can sign in.
+- **A place for backups** that is not on this server.
+- **2 GB of free memory**: one for PartStudio, its database and the storage, and one more for the minutes in which
+  Coolify builds a new version.
+
 ## 1. PostgreSQL
 
-1. Create a PostgreSQL 17 database resource.
-2. Note its **internal** address. Do not make it publicly available.
+1. Create a PostgreSQL 17 database resource and start it.
+2. Copy its **internal** address. Do not make it publicly available.
 
-## 2. RustFS
+## 2. The storage for the files
 
-1. Deploy `rustfs/rustfs:1.1.0`. Do not use `latest`.
-2. Set `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` to your own values. Never keep the default `rustfsadmin`.
-3. Mount a persistent volume at `/data`. A bind-mounted folder must belong to user 10001.
-4. Do not give port 9000 a public domain. Expose the console (9001) only while you need it.
-5. Create a bucket named `partstudio` and an access key limited to it.
+[compose.storage.yaml](../compose.storage.yaml) runs RustFS. It makes the bucket `partstudio`, and a key that can
+use nothing but this bucket. Nobody can reach it from outside.
 
-Azure Blob Storage works too: set `STORAGE_BACKEND=azure`, `AZURE_CONNECTION_STRING` and
-`AZURE_CONTAINER`.
+1. Create a resource **Docker Compose Empty** and paste the content of this file.
+2. In the section *Network*, set *Predefined network* to *Connect to the predefined Coolify network*. Without it,
+   PartStudio cannot reach the storage.
+3. Deploy. In the end the log of `setup` says *Made the bucket and the key.*
+4. Coolify made up all passwords. Under *Environment Variables* you find the two that PartStudio needs:
+   `SERVICE_USER_PARTSTUDIO` and `SERVICE_PASSWORD_PARTSTUDIO`.
+5. Note the name of the container `files`. Coolify adds the ID of the resource to it, such as
+   `files-vk8s4o0…`. The ID is also in the address of the page, after `service/`.
+
+**Whoever deletes this resource deletes all files**, because Coolify offers to delete its volume as well.
+
+Azure Blob Storage works too: set `STORAGE_BACKEND=azure`, `AZURE_CONNECTION_STRING` and `AZURE_CONTAINER`, and
+leave out the variables that begin with `S3_`.
 
 ## 3. Sign-in
 
@@ -43,34 +62,57 @@ Authentik normally sends group names in the `profile` scope. PartStudio uses the
 
 ## 4. PartStudio
 
-**Choose an address that can stay for many years.** The links of parts contain it, and KiCad stores them
-in schematics.
-
-1. Create a resource from this GitHub repository through Coolify's GitHub App, branch `main`.
-2. Choose the build pack **Docker Compose** with the file `/compose.yaml`.
-3. Give the service `web` your domain with port 8000, for example `https://parts.example.com:8000`. The
+1. Create a resource **Public Repository** with the address of this repository on GitHub, and check it. The
+   branch is `main`.
+2. If Coolify offers to import `.env.example`, **do not do it**. Its values are for work on your own computer.
+3. Choose the build pack **Docker Compose** with the file `/compose.yaml`.
+4. Give the service `web` your address with port 8000, for example `https://parts.example.com:8000`. The
    port tells Coolify where to send traffic; visitors do not see it.
-4. Turn on **Connect To Predefined Network**, so PartStudio can reach the other two resources.
-5. Enter the variables:
+5. Under *Advanced → Docker compose*, set *Predefined network* to *Connect to the predefined Coolify network*,
+   so PartStudio can reach the other two resources.
+6. Under *Environment Variables*, open the *Developer view*, replace everything there with these lines, and fill
+   them in. Coolify adds the optional variables again by itself.
 
-| Variable | Value |
-|---|---|
-| `BASE_URL` | `https://parts.example.com` |
-| `SECRET_KEY` | A long random value, at least 32 characters |
-| `DATABASE_URL` | The internal PostgreSQL address |
-| `S3_ENDPOINT_URL` | `http://RUSTFS-CONTAINER:9000` |
-| `S3_BUCKET` | `partstudio` |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | The limited RustFS key |
-| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the sign-in provider |
+   ```sh
+   BASE_URL=https://parts.example.com
+   TIME_ZONE=Europe/Berlin
+   # coolify: literal buildtime=false
+   SECRET_KEY=
+   # coolify: literal buildtime=false
+   DATABASE_URL=
+   S3_ENDPOINT_URL=http://files-RESOURCE-ID:9000
+   S3_BUCKET=partstudio
+   # coolify: literal buildtime=false
+   S3_ACCESS_KEY=
+   # coolify: literal buildtime=false
+   S3_SECRET_KEY=
+   OIDC_ISSUER_URL=
+   OIDC_CLIENT_ID=
+   # coolify: literal buildtime=false
+   OIDC_CLIENT_SECRET=
+   ```
 
-6. Deploy. The service `migrate` prepares the database, then `web` and `worker` start. If it fails, they
+   | Variable | Value |
+   |---|---|
+   | `BASE_URL` | The address people open, without the port |
+   | `SECRET_KEY` | A long random value, at least 32 characters, such as the output of `openssl rand -hex 32` |
+   | `DATABASE_URL` | The internal address of PostgreSQL |
+   | `S3_ENDPOINT_URL` | The name of the container `files` from step 2, with port 9000 |
+   | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SERVICE_USER_PARTSTUDIO` and `SERVICE_PASSWORD_PARTSTUDIO` of the storage |
+   | `OIDC_…` | From the sign-in provider. Leave them empty if you have none yet. |
+
+7. Deploy. The service `migrate` prepares the database, then `web` and `worker` start. If it fails, they
    do not start, and its log says why.
 
-All other settings are optional and explained in [.env.example](../.env.example). Three that you may want:
+All other settings are optional and explained in [.env.example](../.env.example). Two that you may want:
 
-- `TIME_ZONE`, for example `Europe/Berlin`. The default is UTC.
 - `ALLOW_SELF_APPROVAL=true` if you work alone. Otherwise nobody can approve what they worked on.
 - `TRUSTED_PROXY_COUNT=2` if another proxy, such as Cloudflare, stands in front of Coolify.
+
+**If large uploads break off after a minute:** the proxy of Coolify gives every request 60 seconds. A file of
+200 MB, the largest that PartStudio takes, needs a connection with 30 Mbit/s for that. To give more time, add
+`--entrypoints.https.transport.respondingTimeouts.readTimeout=5m` to the commands of the proxy in the settings
+of the server.
 
 ## 5. First use
 
@@ -207,17 +249,23 @@ Nothing has to be scheduled in Coolify.
 
 ## 9. Updates
 
-Coolify deploys whenever `main` is pushed. So merge only what passed the tests.
+With a public repository, nothing changes until somebody presses *Deploy*.
 
-1. Check that the last backup of the database is fresh.
-2. Merge. `migrate` changes the database, then the new version starts.
-3. Look at *Administration → Jobs*. It says whether the worker runs and how its jobs went.
+1. Look whether the tests of the newest commit passed on GitHub.
+2. Check that the last backup of the database is fresh.
+3. Deploy. `migrate` changes the database, then the new version starts. During that time PartStudio cannot be
+   reached.
+4. Look at *Administration → Jobs*. It says whether the worker runs and how its jobs went.
+
+To deploy with every push instead, connect the repository through Coolify's GitHub App or a webhook, and choose
+*Deploy on push* under *Advanced → Deployment*. Then merge only what passed the tests.
 
 ## 10. Backups
 
 If all services share one server, both backups must leave it.
 
-- **Database:** in the PostgreSQL resource, schedule a daily backup to an external S3 provider.
+- **Database:** in the PostgreSQL resource, schedule a daily backup to an external storage. Coolify can use
+  S3, SFTP, FTPS and WebDAV for it.
 - **Files:** copy the `partstudio` bucket daily to an external location, for example with `rclone copy`.
   Files are never changed, so a copy that only adds is safe. Do not use a mode that deletes. The folder
   `packages/` can be left out, because the worker builds the packages for KiCad again.

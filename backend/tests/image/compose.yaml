@@ -1,4 +1,4 @@
-# What PartStudio needs beside it. On a server these are separate services.
+# The database, which Coolify has as a resource of its own, and what else only the test needs.
 services:
   database:
     image: postgres:17-alpine
@@ -9,12 +9,6 @@ services:
       test: ["CMD", "pg_isready", "--username", "postgres", "--host", "127.0.0.1"]
       interval: 2s
       retries: 30
-
-  storage:
-    image: rustfs/rustfs:1.1.0
-    environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
 
   migrate:
     depends_on:

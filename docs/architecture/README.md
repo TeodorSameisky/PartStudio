@@ -138,6 +138,7 @@ frontend/
 docs/                what PartStudio does, how to run it, and this architecture
 Dockerfile           one image for everything
 compose.yaml         the services on a server
+compose.storage.yaml the storage for the files beside them
 compose.dev.yaml     the database for development
 .env.example         every setting
 ```

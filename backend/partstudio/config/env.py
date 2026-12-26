@@ -14,6 +14,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from partstudio.core.money import CURRENCIES
 
+THIS_COMPUTER = ("localhost", "127.0.0.1", "::1", "testserver")  # the last one is for tests
+
 
 class Environment(BaseSettings):
     model_config = SettingsConfigDict(
@@ -127,7 +129,11 @@ class Environment(BaseSettings):
     @model_validator(mode="after")
     def _fits_together(self) -> Self:
         problems = []
-        if not self.debug:
+        if self.debug:
+            # Its error pages show too much, and files in a folder are gone with the container.
+            if self.host not in THIS_COMPUTER:
+                problems.append("DEBUG must be off unless BASE_URL is on localhost")
+        else:
             if not self.https:
                 problems.append("BASE_URL must use https unless DEBUG is on")
             if self.oidc_issuer_url and not self.oidc_issuer_url.startswith("https://"):

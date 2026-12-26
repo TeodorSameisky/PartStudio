@@ -8,7 +8,7 @@ which nobody would notice breaking.
 | `backend/tests/` | Rules, API, sign-in, tools for AI clients, import, against a real PostgreSQL | About a minute with several processes |
 | `frontend/src/**/*.test.ts(x)` | Forms, tables, formats and addresses, in an imitated browser | Some seconds |
 | `frontend/e2e/` | The built app in a real browser, against the real backend with the example library | About three minutes |
-| `backend/tests/image/` | The container image with all its services, as on a server | Some minutes |
+| `backend/tests/image/` | The container image with all its services and the storage, as on a server | Some minutes |
 
 ## Running them
 
@@ -38,7 +38,7 @@ npm run e2e
 `npm run check` compares the types with the API, checks types and style, and runs the unit tests.
 `npm run e2e` builds the app, starts its own backend with its own database on port 8765, and runs the
 browser. The first time it needs `npx playwright install chromium`, or `E2E_CHANNEL=msedge` to use the
-Edge that is installed. The browser opens `localhost` and not an IP address, because it allows security
+Edge that is installed. The CI uses Chromium. The browser opens `localhost` and not an IP address, because it allows security
 keys only there. It imitates the key itself.
 
 Only one such backend can run at a time, because all of them use the same database and the same folder. After

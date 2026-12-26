@@ -1,5 +1,5 @@
-# Used by Coolify (build pack: Docker Compose). PostgreSQL and RustFS are separate
-# Coolify resources. See docs/deployment.md.
+# Used by Coolify (build pack: Docker Compose). PostgreSQL and the storage for the files
+# (compose.storage.yaml) are resources of their own there. See docs/deployment.md.
 
 x-app: &app
   build: .

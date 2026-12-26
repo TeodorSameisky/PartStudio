@@ -96,4 +96,5 @@ What these tests cover, and how to write one, is in [docs/architecture/testing.m
 | `frontend/src` | The app for the browser |
 | `docs` | The documents above |
 | `compose.yaml`, `Dockerfile` | How it runs on a server |
+| `compose.storage.yaml` | The storage for the files beside it |
 | `compose.dev.yaml` | The database for development and tests |

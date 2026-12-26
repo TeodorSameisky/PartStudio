@@ -1,16 +1,17 @@
-"""The image with the settings of a real server: compose.yaml with PostgreSQL and RustFS.
+"""What Coolify runs, with the settings of a real server: the image and the storage.
 
     uv run python -m tests.image        (CONTAINER_TOOL=podman if there is no Docker)
 
-Shows what the other tests cannot: that the image is complete, that all its services start, and
-that files, the worker, the library for KiCad, security keys and the rules for https work when
-DEBUG is off.
+Shows what the other tests cannot: that the image is complete, that all its services start, that
+the storage makes its bucket and its key, and that files, the worker, the library for KiCad,
+security keys and the rules for https work when DEBUG is off.
 """
 
 import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -23,20 +24,10 @@ PROJECT = HERE.parents[2]
 COMPOSE = [
     *(os.environ.get("CONTAINER_TOOL", "docker"), "compose", "--project-name", "partstudio-image"),
     *("--project-directory", str(PROJECT), "--env-file", str(HERE / "server.env")),
-    *("--file", "-", "--file", str(HERE / "compose.yaml")),
 ]
-# Only Coolify knows this word. Docker Compose refuses the file because of it.
-SERVICES = (PROJECT / "compose.yaml").read_text("utf-8").replace("    exclude_from_hc: true\n", "")
+FILES = [PROJECT / "compose.yaml", PROJECT / "compose.storage.yaml", HERE / "compose.yaml"]
 ADDRESS = "https://partstudio.example.com"
 PASSWORD = "only-for-the-test-of-the-image"
-NEW_BUCKET = """
-import boto3
-from django.conf import settings
-options = settings.STORAGES["blobs"]["OPTIONS"]
-keys = {"aws_access_key_id": options["access_key"], "aws_secret_access_key": options["secret_key"]}
-client = boto3.client("s3", endpoint_url=options["endpoint_url"], region_name="us-east-1", **keys)
-client.create_bucket(Bucket=options["bucket_name"])
-"""
 NEW_REPOSITORY = """
 import subprocess
 from django.conf import settings
@@ -49,9 +40,21 @@ assert copy_to_git() is None
 
 
 def main() -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        for number, file in enumerate(FILES):
+            # Only Coolify knows this word. Docker Compose refuses a file that contains it.
+            text = file.read_text("utf-8").replace("    exclude_from_hc: true\n", "")
+            copy = Path(folder, f"{number}.yaml")
+            copy.write_text(text, "utf-8")
+            COMPOSE.extend(("--file", str(copy)))
+        check_everything()
+
+
+def check_everything() -> None:
     try:
-        compose("up", "--build", "--wait", "web", "worker", "storage")
-        manage("shell", "--command", NEW_BUCKET)
+        compose("up", "--build", "--wait", "web", "worker")
+        for _ in range(2):  # Coolify runs it again with every deployment
+            compose("run", "--rm", "-T", "setup")
         manage("check_storage")
         manage("load_example", "--password", PASSWORD)
         manage("verify_files")
@@ -70,8 +73,7 @@ def main() -> None:
 
 
 def compose(*arguments: str) -> None:
-    command = [*COMPOSE, *arguments]
-    subprocess.run(command, check=True, input=SERVICES, encoding="utf-8")  # noqa: S603
+    subprocess.run([*COMPOSE, *arguments], check=True, stdin=subprocess.DEVNULL)  # noqa: S603
 
 
 def manage(*arguments: str) -> None:
