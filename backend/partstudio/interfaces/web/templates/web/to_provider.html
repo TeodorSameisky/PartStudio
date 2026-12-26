@@ -1,0 +1,7 @@
+{% extends "web/page.html" %}
+{% block title %}Sign in{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="0; url={{ address }}">{% endblock %}
+{% block content %}
+<h1>PartStudio</h1>
+<p><a href="{{ address }}">Continue with {{ oidc.name }}</a></p>
+{% endblock %}

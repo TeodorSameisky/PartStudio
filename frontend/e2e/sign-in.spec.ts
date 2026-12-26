@@ -1,4 +1,4 @@
-import { everybodyCanUse, expect, heading, signIn, test } from "./test";
+import { complaints, everybodyCanUse, expect, heading, signIn, test } from "./test";
 
 test("whoever opens a page signs in first and then comes to that page", async ({ page }) => {
   await page.goto("/parts?q=10k&status=approved");
@@ -9,6 +9,17 @@ test("whoever opens a page signs in first and then comes to that page", async ({
   await signIn(page, "dana");
   await expect(heading(page, "Parts")).toBeVisible();
   await expect(page).toHaveURL(/\/parts\?q=10k&status=approved$/);
+});
+
+// Only a browser notices if a rule of the page keeps the form from leading on to the provider.
+test("the sign-in of the company leads to the page that somebody wanted", async ({ page }) => {
+  const errors = complaints(page);
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Continue with Authentik" }).click();
+  await expect(page).toHaveURL("/account");
+  await expect(page.getByRole("main").getByText("Erin Example")).toBeVisible();
+  await expect(page.getByText("Ask an administrator to give you a role")).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("signing out ends the session", async ({ page }) => {

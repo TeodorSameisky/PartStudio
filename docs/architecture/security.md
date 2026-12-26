@@ -89,6 +89,7 @@ refuses to change or delete these entries.
 | A foreign script on a page | React writes texts as texts. The content security policy allows only scripts from PartStudio, and none inside the page. |
 | A foreign page sends a request in the name of a person | Every change needs the CSRF token. Cookies are `SameSite=Lax`. |
 | PartStudio inside a foreign page | `frame-ancestors 'none'` |
+| A form that sends a password to a foreign address | Forms lead only to PartStudio. Browsers count a redirect as part of the form, so a page leads on to the identity provider. Only the page where somebody allows a program may lead to other addresses. |
 | An uploaded file that runs in the browser | Files are always sent as a download with a neutral type, and always through PartStudio. Nobody gets a link into the storage. |
 | A symbol or footprint with a script in it | The browser never gets the uploaded file, but a drawing that PartStudio made of it. Every text in it is written as text, and it is shown as an image, in which no script runs. |
 | A picture that attacks its reader, or tells where it was taken | Pictures, also those in comments, are checked for size, decoded and written again as WebP. The original is not kept. Only what PartStudio has written itself is shown in the browser. |

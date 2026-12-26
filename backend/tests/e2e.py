@@ -3,7 +3,8 @@
     uv run python -m tests.e2e
 
 It shows the built app (npm run build) and needs the PostgreSQL of the other tests. Every start
-makes its own database anew, so the tests always find the same data. A worker runs beside it.
+makes its own database anew, so the tests always find the same data. A worker runs beside it, and a
+small sign-in provider that signs in Erin, who is not in the library.
 """
 
 import os
@@ -20,6 +21,8 @@ from django.core.management import call_command
 from django.core.servers.basehttp import WSGIServer
 from psycopg import sql
 
+from tests.fake_oidc import CLIENT_ID, CLIENT_SECRET, FakeProvider
+
 BACKEND = Path(__file__).resolve().parents[1]
 SERVER = os.environ.get("DATABASE_URL", "postgres://postgres:test@127.0.0.1:55432/postgres")
 DATABASE = "partstudio_e2e"
@@ -29,7 +32,12 @@ PASSWORD = "only-for-the-end-to-end-tests"  # frontend/e2e/test.ts knows it too
 
 
 def main() -> None:
-    with alone(), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+    with (
+        alone(),
+        FakeProvider() as provider,
+        tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder,
+    ):
+        provider.person |= {"preferred_username": "erin", "name": "Erin Example"}
         new_database()
         os.environ.update(
             DJANGO_SETTINGS_MODULE="partstudio.config.settings",
@@ -44,7 +52,9 @@ def main() -> None:
             LOG_LEVEL="ERROR",
             MCP_ENABLED="true",
             EXCHANGE_RATES_URL="off",
-            OIDC_ISSUER_URL="",
+            OIDC_ISSUER_URL=provider.issuer,
+            OIDC_CLIENT_ID=CLIENT_ID,
+            OIDC_CLIENT_SECRET=CLIENT_SECRET,
         )
         django.setup()
         call_command("migrate", verbosity=0)

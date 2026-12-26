@@ -25,9 +25,11 @@ export function cookiesOf(person: PersonName): string {
   return fileURLToPath(new URL(`../test-results/.people/${person}.json`, import.meta.url));
 }
 
-/** Without a sign-in provider the form for the emergency administrator is open. */
+/** The people of the library use the form of the emergency administrator, closed at first. */
 export async function signIn(page: Page, person: PersonName | "backup", password = PASSWORD) {
-  await page.getByLabel("Username").fill(person);
+  const username = page.getByLabel("Username");
+  if (!(await username.isVisible())) await page.getByText("Emergency administrator").click();
+  await username.fill(person);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }

@@ -18,13 +18,18 @@ logger = logging.getLogger(__name__)
 
 @login_not_required
 def oidc_login(request: HttpRequest, provider_id: str) -> HttpResponse:
-    """Start the provider sign-in, with a readable page when the provider is down."""
+    """Start the provider sign-in, with a readable page when the provider is down.
+
+    A page leads on to the provider, not a redirect. Browsers count a redirect as part of the
+    form that was sent, and the content security policy lets forms lead only to PartStudio.
+    """
     try:
         response: HttpResponse = provider_views.login(request, provider_id=provider_id)
     except requests.RequestException:
         logger.exception("The sign-in provider cannot be reached")
         return render(request, "socialaccount/authentication_error.html", status=503)
-    return response
+    address = response.headers.get("Location")
+    return render(request, "web/to_provider.html", {"address": address}) if address else response
 
 
 @login_not_required

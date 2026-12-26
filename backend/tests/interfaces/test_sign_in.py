@@ -2,6 +2,7 @@ import pytest
 import requests
 from allauth.socialaccount.models import SocialAccount
 from django.urls import reverse
+from django.utils.html import escape
 
 from partstudio.platform.audit.models import AuditEvent
 from partstudio.platform.identity.models import Role, User
@@ -20,8 +21,7 @@ def provider(settings, db):
 
 def sign_in(client, query=""):
     start = client.post(LOGIN + query)
-    assert start.status_code == 302
-    back = requests.get(start["Location"], allow_redirects=False, timeout=5)
+    back = requests.get(start.context["address"], allow_redirects=False, timeout=5)
     return client.get(back.headers["Location"])
 
 
@@ -32,6 +32,18 @@ def test_the_first_sign_in_creates_a_person_without_privileges(client, provider)
     assert not user.has_usable_password()
     account = SocialAccount.objects.get(user=user)
     assert (account.provider, account.uid) == ("authentik", "person-1")
+
+
+def test_a_page_leads_on_to_the_provider(client, provider):
+    """A redirect would count as part of the form, and forms may only lead to PartStudio."""
+    start = client.post(LOGIN)
+    assert start.status_code == 200
+    assert "form-action 'self'" in start["Content-Security-Policy"]
+    address = start.context["address"]
+    assert address.startswith(f"{provider.issuer}/authorize?") and "&" in address
+    shown = start.content.decode()
+    assert f'<meta http-equiv="refresh" content="0; url={escape(address)}">' in shown
+    assert f'<a href="{escape(address)}">Continue with Authentik</a>' in shown
 
 
 def test_the_second_sign_in_finds_the_same_person_after_a_change(client, provider):

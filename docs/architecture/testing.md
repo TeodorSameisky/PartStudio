@@ -38,8 +38,8 @@ npm run e2e
 `npm run check` compares the types with the API, checks types and style, and runs the unit tests.
 `npm run e2e` builds the app, starts its own backend with its own database on port 8765, and runs the
 browser. The first time it needs `npx playwright install chromium`, or `E2E_CHANNEL=msedge` to use the
-Edge that is installed. The CI uses Chromium. The browser opens `localhost` and not an IP address, because it allows security
-keys only there. It imitates the key itself.
+Edge that is installed. The CI uses Chromium. The browser opens `localhost` and not an IP address, because
+it allows security keys only there. It imitates the key itself.
 
 Only one such backend can run at a time, because all of them use the same database and the same folder. After
 `npm run build` or a change of the backend it has to be started again.
@@ -70,10 +70,10 @@ def test_approved_content_stays_until_the_next_approval(ada, ben, part):
   prepares nothing, `boss` manages, `viewer` looks, `nobody` has no privileges.
 - **The database is real.** Constraints, triggers and locks are part of the rules, so a test with an
   imitated database would prove little. Every test runs in a transaction that is rolled back.
-- **Only the outside is imitated:** the distributors, the exchange rates, the identity provider, the
-  security key (`backend/tests/software_key.py`), and KiCad with its panel (`frontend/e2e/kicad.ts`). No
-  test reaches the internet. The Git copy is tested with the real program `git` and a repository in a
-  folder.
+- **Only the outside is imitated:** the distributors, the exchange rates, the identity provider
+  (`backend/tests/fake_oidc.py`), the security key (`backend/tests/software_key.py`), and KiCad with its
+  panel (`frontend/e2e/kicad.ts`). No test reaches the internet. The Git copy is tested with the real
+  program `git` and a repository in a folder.
 - **CAD files are written by the test**, with only what it is about (`backend/tests/cad_files.py`). So
   nobody has to look for the one pin that matters in a real file.
 - Tests of the app use what a person uses: labels, buttons and headings, never the names of CSS classes.
