@@ -6,6 +6,7 @@
 <form method="post" action="{{ oidc.url }}">{% csrf_token %}
   {% if redirect_field_value %}<input type="hidden" name="next" value="{{ redirect_field_value }}">{% endif %}
   <button class="wide">Continue with {{ oidc.name }}</button>
+  <button class="wide quiet" formaction="{{ oidc.other_url }}">Use another account</button>
 </form>
 {% endif %}
 <details{% if form.errors or not oidc %} open{% endif %}>

@@ -43,6 +43,9 @@ it, never by its email address, because an address can be reused or claimed.
 - A person who is switched off in PartStudio is out with their next request, also in their AI clients
   and in KiCad.
 - A session ends after 12 hours. Then the provider decides again.
+- Signing out ends the session in PartStudio, not at the provider, where other programs may use it. So
+  *Continue* signs in the same person again. *Use another account* makes the provider ask who it is.
+- If a sign-in fails, the log says why.
 
 There is one kind of account with a password: the emergency administrator, made on the command line,
 for the day when the provider does not work. The password has at least 14 characters. After five wrong

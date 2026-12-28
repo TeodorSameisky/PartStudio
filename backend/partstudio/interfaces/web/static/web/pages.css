@@ -53,6 +53,7 @@ button {
 button.quiet { border-color: var(--edge); background: none; color: inherit; }
 button.quiet:hover { background: var(--hover); }
 button.wide { width: 100%; }
+button.wide + button.wide { margin-top: 0.5rem; }
 .actions { display: flex; gap: 0.5rem; }
 details { margin-top: 1.5rem; }
 summary { color: var(--muted); cursor: pointer; }

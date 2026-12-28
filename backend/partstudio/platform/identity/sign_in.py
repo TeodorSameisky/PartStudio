@@ -9,7 +9,7 @@ from allauth.account.signals import user_logged_in
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialLogin
-from allauth.socialaccount.providers.base import AuthProcess
+from allauth.socialaccount.providers.base import AuthError, AuthProcess
 from django.conf import settings
 from django.dispatch import receiver
 from django.http import HttpRequest, HttpResponseForbidden
@@ -35,6 +35,25 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
         # account needs a reviewed procedure, not a link.
         if sociallogin.state.get("process") == AuthProcess.CONNECT:
             raise ImmediateHttpResponse(HttpResponseForbidden("Linking accounts is not allowed."))
+
+    def on_authentication_error(
+        self,
+        request: HttpRequest,
+        provider: Any,
+        error: Any = None,
+        exception: Exception | None = None,
+        extra_context: dict[str, Any] | None = None,
+    ) -> None:
+        """The page tells the person only that it failed, so the reason goes to the log."""
+        if error == AuthError.CANCELLED:
+            return
+        if exception:
+            reason = f"{type(exception).__name__}: {exception.__cause__ or exception}"
+        elif "state" in (extra_context or {}):
+            reason = f"The provider answered: {request.GET.get('error', 'no code')[:100]}"
+        else:
+            reason = "The answer belongs to no sign-in that was started in this browser"
+        logger.warning("A sign-in failed. %s", reason)
 
 
 def read_groups(claims: Mapping[str, Any]) -> list[str] | None:

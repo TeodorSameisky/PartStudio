@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 import requests
 from allauth.socialaccount.models import SocialAccount
@@ -44,6 +46,31 @@ def test_a_page_leads_on_to_the_provider(client, provider):
     shown = start.content.decode()
     assert f'<meta http-equiv="refresh" content="0; url={escape(address)}">' in shown
     assert f'<a href="{escape(address)}">Continue with Authentik</a>' in shown
+
+
+def test_somebody_can_choose_another_account(client, provider):
+    """Otherwise the provider takes the account that is still signed in there."""
+    page = client.get("/accounts/login/?next=/parts")
+    other = page.context["oidc"]["other_url"]
+    assert f'formaction="{escape(other)}">Use another account</button>' in page.content.decode()
+    start = client.post(other, {"next": "/parts"})
+    asked = parse_qs(urlsplit(start.context["address"]).query)
+    assert (asked["prompt"], asked["max_age"]) == (["select_account"], ["10"])
+    back = requests.get(start.context["address"], allow_redirects=False, timeout=5)
+    assert client.get(back.headers["Location"])["Location"] == "/parts"
+    client.logout()
+    assert "max_age" not in client.post(LOGIN).context["address"]
+
+
+def test_the_log_says_why_a_sign_in_failed(client, provider, caplog):
+    provider.token_overrides = {"aud": "another-app"}
+    sign_in(client)
+    assert "OAuth2Error: Audience doesn't match" in caplog.text
+    client.get(LOGIN + "callback/?code=code-0&state=forged")
+    assert "belongs to no sign-in that was started in this browser" in caplog.text
+    state = parse_qs(urlsplit(client.post(LOGIN).context["address"]).query)["state"][0]
+    client.get(LOGIN + f"callback/?error=server_error&state={state}")
+    assert "The provider answered: server_error" in caplog.text
 
 
 def test_the_second_sign_in_finds_the_same_person_after_a_change(client, provider):

@@ -149,7 +149,8 @@ password in a password manager. If the terminal does not react any more, load th
 
 1. Sign in once with your own account. Authentik takes the account that is already signed in there, often
    its built-in administrator. The name of the account appears in approvals and in the audit log, so it
-   should be your own. Change it in Authentik, or sign out there and take another account.
+   should be your own. Change it in Authentik, or press
+   *Use another account* on the sign-in page.
 2. Sign in as the emergency administrator and give your account the role *Administrator* under
    *Administration → People*. People appear there after their first sign-in.
 3. If you have a YubiKey or another security key (FIDO2, or the older U2F), protect the emergency
