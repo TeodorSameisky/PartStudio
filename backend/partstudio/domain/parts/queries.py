@@ -28,7 +28,7 @@ from partstudio.platform.audit.log import about
 from partstudio.platform.audit.models import AuditEvent
 from partstudio.platform.reviews.models import OPEN, State
 
-SUGGESTIONS = 10
+SUGGESTIONS = 50  # the list scrolls, and shows small libraries completely
 MOST_WORDS = 8
 SHORTEST_MPN = 3  # fewer letters and digits are part of nearly every MPN
 
@@ -159,9 +159,12 @@ def values_for(parts: Iterable[Part]) -> dict[UUID, dict[UUID, str]]:
 
 
 def suggest_mpns(part: Part, text: str) -> QuerySet[ManufacturerPart]:
-    """MPNs not listed for the part. Every word must match the MPN, maker or description."""
+    """MPNs not listed for the part. Every word must match the MPN, maker or description.
+
+    Without any word, those that no part uses yet come first.
+    """
     words = text.split()[:MOST_WORDS]
-    if not any(match_key(word) for word in words):
+    if words and not any(match_key(word) for word in words):
         return ManufacturerPart.objects.none()
     listed = part.uses.filter(state__in=LISTED).values("manufacturer_part")
     found = ManufacturerPart.objects.exclude(state=State.DISCARDED).exclude(pk__in=listed)
@@ -171,9 +174,10 @@ def suggest_mpns(part: Part, text: str) -> QuerySet[ManufacturerPart]:
             names = ManufacturerName.objects.filter(key__contains=maker_key(word))
             wanted |= Q(key__contains=key) | Q(manufacturer__in=names.values("manufacturer"))
         found = found.filter(wanted)
-    first = Case(When(key__startswith=match_key(text), then=0), default=1)
-    found = found.select_related("manufacturer").order_by(first, "mpn", "manufacturer__name")
-    return found[:SUGGESTIONS]
+    begins = Case(When(key__startswith=match_key(text), then=0), default=1)
+    used = Exists(MpnUse.objects.filter(manufacturer_part=OuterRef("pk"), state__in=LISTED))
+    order = (begins if words else used, "mpn", "manufacturer__name")
+    return found.select_related("manufacturer").order_by(*order)[:SUGGESTIONS]
 
 
 # --- History ---------------------------------------------------------------

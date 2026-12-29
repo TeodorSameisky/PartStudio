@@ -56,7 +56,8 @@ textarea.input {
   resize: vertical;
 }
 
-select.input {
+/* A text field with suggestions looks as if it had a list, because it has one. */
+:is(select, [role="combobox"]).input {
   padding-inline-end: 2rem;
   appearance: none;
   background:

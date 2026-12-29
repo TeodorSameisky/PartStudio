@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactElement, useDeferredValue } from "react";
-import { api, read } from "@/api";
+import { type ReactElement, useState } from "react";
+import { api, type PartDetail, read } from "@/api";
 import { Sub } from "@/features/shared/Names";
 import { ActionDialog } from "@/ui/ActionDialog";
 import { Actions, Button } from "@/ui/Button";
@@ -11,31 +11,31 @@ import { Suggest } from "@/ui/Suggest";
 import { partQueries } from "./queries";
 
 /** Marks a part, so that everybody who has it on a BOM sees that they should replace it. */
-export function DoNotUse({ kpn, trigger }: { kpn: string; trigger: ReactElement }) {
+export function DoNotUse({ part, trigger }: { part: PartDetail; trigger: ReactElement }) {
   return (
     <Dialog
       trigger={trigger}
-      title={`Do not use ${kpn} any more?`}
+      title={`Do not use ${part.kpn} any more?`}
       text="Every BOM with this part shows a warning. What is already released stays as it is."
     >
-      {(close) => <DoNotUseForm kpn={kpn} close={close} />}
+      {(close) => <DoNotUseForm part={part} close={close} />}
     </Dialog>
   );
 }
 
-function DoNotUseForm({ kpn, close }: { kpn: string; close: () => void }) {
+function DoNotUseForm({ part, close }: { part: PartDetail; close: () => void }) {
+  const { kpn, category } = part;
   const form = useForm({
     initial: { replaced_by: "", reason: "" },
     send: (body) =>
       read(api.POST("/api/v1/parts/{kpn}/do-not-use", { params: { path: { kpn } }, body })),
     done: close,
   });
-  const wanted = useDeferredValue(form.values.replaced_by.trim());
-  const { data } = useQuery({
-    ...partQueries.list({ q: wanted }),
-    enabled: wanted.length > 0,
-  });
-  const others = (data?.items ?? []).filter((part) => part.kpn !== kpn && !part.do_not_use);
+  const [typed, setTyped] = useState("");
+  // As long as nobody looks for another, a part of the same category is the most likely one.
+  const { data } = useQuery(partQueries.list(typed ? { q: typed } : { category }));
+  const others = data?.items.filter((one) => one.kpn !== kpn && !one.do_not_use);
+  const nothing = typed ? "No other part matches." : "This category has no other part.";
 
   return (
     <Form form={form} guard={false}>
@@ -44,14 +44,16 @@ function DoNotUseForm({ kpn, close }: { kpn: string; close: () => void }) {
         label="Replaced by"
         optional
         placeholder="Part number or description"
-        items={others.slice(0, 8)}
-        itemKey={(part) => part.kpn}
-        itemText={(part) => part.kpn}
-        show={(part) => (
+        onSearch={setTyped}
+        items={others}
+        itemKey={(one) => one.kpn}
+        itemText={(one) => one.kpn}
+        show={(one) => (
           <>
-            {part.kpn} <Sub>{part.description}</Sub>
+            {one.kpn} <Sub>{one.description}</Sub>
           </>
         )}
+        note={others?.length === 0 ? nothing : undefined}
       />
       <TextArea {...form.field("reason")} label="Reason" rows={2} />
       <FormError form={form} />

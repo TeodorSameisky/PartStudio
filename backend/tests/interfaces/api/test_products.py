@@ -30,6 +30,7 @@ def test_a_product_and_its_content(ada, ben, part, product) -> None:
 
     suggested = person.get(f"{address}/part-suggestions", q="resis")
     assert suggested == [{"kpn": part.kpn, "description": "Resistor"}]
+    assert person.get(f"{address}/part-suggestions") == suggested  # also before anybody types
     found = person.post(f"{address}/parts", {"kpn": part.kpn, "quantity": "0.5"})
     (direct,) = found["parts"]
     assert direct["quantity"] == "0.5" and direct["approved"] is True

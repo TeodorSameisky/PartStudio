@@ -1,7 +1,7 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Merge, Pencil, X } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { api, type ManufacturerDetail, type NamedRef, read, type Spelling } from "@/api";
 import { useMay } from "@/app/session";
 import { Several } from "@/features/shared/Names";
@@ -165,15 +165,18 @@ function MergeForm({ maker, close }: { maker: ManufacturerDetail; close: () => v
       navigate({ to: "/manufacturers/$id", params: { id }, replace: true });
     },
   });
-  const typed = useDeferredValue(form.values.name.trim());
-  const { data } = useQuery({ ...manufacturerNames(typed), enabled: typed.length > 0 });
+  const [typed, setTyped] = useState("");
+  const { data: makers } = useQuery(manufacturerNames(typed));
+  // As long as nobody looks for another, one with a similar name is the most likely one.
+  const likely = !typed && maker.similar.length > 0 ? maker.similar : makers;
   return (
     <Form form={form} guard={false}>
       <Suggest
         {...form.field("name")}
         label="Manufacturer that stays"
         autoFocus
-        items={(data ?? maker.similar).filter((one) => one.id !== maker.id)}
+        onSearch={setTyped}
+        items={likely?.filter((one) => one.id !== maker.id)}
         itemKey={(one) => one.id}
         itemText={(one) => one.name}
         onPick={setOther}

@@ -46,7 +46,7 @@ export function PartPage() {
             <IconLink to="/parts/$kpn/edit" params={{ kpn }} icon={Pencil} label="Edit" />
           )}
           {may("part.draft") && !part.do_not_use && !part.discarded && (
-            <DoNotUse kpn={kpn} trigger={<IconButton icon={Ban} label="Do not use any more" />} />
+            <DoNotUse part={part} trigger={<IconButton icon={Ban} label="Do not use any more" />} />
           )}
           {part.number_is_final && <CopyLink kpn={part.kpn} />}
           <IconLink to="/parts/$kpn/history" params={{ kpn }} icon={History} label="History" />

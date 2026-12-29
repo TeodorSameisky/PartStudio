@@ -116,6 +116,7 @@ test("offers and price lists are entered and removed again", async ({ as }) => {
   // One wrong price refuses the whole list, a number nobody knows is only left out.
   await ada.goto("/price-lists/new");
   await ada.getByLabel("Supplier").fill(supplier);
+  await ada.keyboard.press("Tab"); // the supplier is known now, so a list was open
   const list = ada.getByLabel("Price list");
   await list.setInputFiles(csv("list.csv", "KPN,Quantity,Price", "1102-002,100,cheap"));
   await button(ada, "Import").click();

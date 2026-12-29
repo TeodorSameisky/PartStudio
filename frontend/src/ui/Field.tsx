@@ -80,7 +80,6 @@ interface TextFieldProps extends Described, Bound<string> {
   placeholder?: string;
   maxLength?: number;
   autoFocus?: boolean;
-  suggestions?: readonly string[];
 }
 
 export function TextField({
@@ -92,34 +91,22 @@ export function TextField({
   onChange,
   numeric = false,
   short = false,
-  suggestions,
   type = "text",
   ...rest
 }: TextFieldProps) {
-  const list = useId();
   return (
     <FieldFrame label={label} hint={hint} optional={optional ?? false} error={error}>
       {({ className, ...frame }) => (
-        <>
-          <input
-            {...frame}
-            {...rest}
-            type={type}
-            className={classes(className, numeric && styles.numeric, short && styles.short)}
-            inputMode={numeric ? "decimal" : undefined}
-            autoComplete="off"
-            value={value}
-            list={suggestions ? list : undefined}
-            onChange={(event) => onChange(event.target.value)}
-          />
-          {suggestions && (
-            <datalist id={list}>
-              {suggestions.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          )}
-        </>
+        <input
+          {...frame}
+          {...rest}
+          type={type}
+          className={classes(className, numeric && styles.numeric, short && styles.short)}
+          inputMode={numeric ? "decimal" : undefined}
+          autoComplete="off"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
       )}
     </FieldFrame>
   );

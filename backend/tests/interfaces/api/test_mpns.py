@@ -127,7 +127,9 @@ def test_spellings(ada, makers) -> None:
     names = {one["name"]: one for one in added["spellings"]}
     assert names["Vishay"]["is_name"] is True and names["Vishay Dale"]["is_name"] is False
     assert [one["name"] for one in person.get("/manufacturer-suggestions", q="dale")] == ["Vishay"]
-    assert person.get("/manufacturer-suggestions") == []
+    assert person.get("/manufacturer-suggestions", q="?") == []
+    everybody = person.get("/manufacturer-suggestions")
+    assert [one["name"] for one in everybody] == ["Vishay", "Vishay Siliconix"]
     assert person.get("/manufacturers", q="dale")["total"] == 1
     removed = person.put(
         address,

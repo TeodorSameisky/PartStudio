@@ -5,6 +5,7 @@ import {
   drawing,
   expect,
   heading,
+  openWindow,
   pasteDrawing,
   row,
   test,
@@ -150,7 +151,7 @@ test("a change is returned, corrected and approved", async ({ as }) => {
   await button(ada, "Discard").click();
   await ada.getByLabel("Why is it no longer needed?").fill("The old one is good enough");
   await ada.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
-  await expect(ada.getByRole("dialog")).toHaveCount(0);
+  await expect(openWindow(ada)).toHaveCount(0);
   await ada.goto(`/parts/${kpn}/history`);
   await expect(row(ada, "Discarded")).toBeVisible();
   await expect(ada.getByText("The old one is good enough").first()).toBeVisible();
@@ -164,7 +165,7 @@ test("a discarded part leaves the list, and its number can be used again", async
   await button(ada, "Discard").click();
   await ada.getByLabel("Why is it no longer needed?").fill("We have it already");
   await ada.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
-  await expect(ada.getByRole("dialog")).toHaveCount(0);
+  await expect(openWindow(ada)).toHaveCount(0);
 
   await ada.goto("/parts");
   await ada.getByLabel("Number, description, MPN").fill(description);

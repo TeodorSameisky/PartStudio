@@ -1,6 +1,6 @@
 /** What a product contains: adding boards and parts, and changing how many. */
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue } from "react";
+import { useState } from "react";
 import { api, type NamedRef, type ProductDetail, read } from "@/api";
 import { Sub } from "@/features/shared/Names";
 import { Actions, Button } from "@/ui/Button";
@@ -73,11 +73,9 @@ export function AddPart({ product, close }: FormProps) {
       ),
     done: close,
   });
-  const typed = useDeferredValue(form.values.kpn.trim());
-  const { data: parts } = useQuery({
-    ...productQueries.partSuggestions(product.id, typed),
-    enabled: typed.length > 0,
-  });
+  const [typed, setTyped] = useState("");
+  const { data: parts } = useQuery(productQueries.partSuggestions(product.id, typed));
+  const nothing = typed ? "No other part matches." : "There is no other part.";
   return (
     <Form form={form} guard={false}>
       <Suggest
@@ -85,7 +83,8 @@ export function AddPart({ product, close }: FormProps) {
         label="Part number"
         hint="Type a number or words from the description"
         autoFocus
-        items={(parts ?? []).filter((part) => part.kpn !== typed)}
+        onSearch={setTyped}
+        items={parts}
         itemKey={(part) => part.kpn}
         itemText={(part) => part.kpn}
         show={(part) => (
@@ -94,6 +93,7 @@ export function AddPart({ product, close }: FormProps) {
             <Sub>{part.description}</Sub>
           </>
         )}
+        note={parts?.length === 0 ? nothing : undefined}
       />
       <TextField {...form.field("quantity")} label="How many in one product" numeric short />
       <TextArea {...form.field("reason")} label="Reason" rows={2} optional />

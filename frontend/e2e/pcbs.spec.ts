@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { button, csv, expect, heading, row, test, unique } from "./test";
+import { button, csv, expect, heading, openWindow, row, test, unique } from "./test";
 
 test("a PCB from its first draft to the released BOM", async ({ as }) => {
   const [ada, ben] = [await as("ada"), await as("ben")];
@@ -107,5 +107,5 @@ test("a new revision shows what changed since the last one", async ({ as }) => {
   await button(ada, "Discard").click();
   await ada.getByLabel("Why is it no longer needed?").fill("Only a test");
   await ada.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
-  await expect(ada.getByRole("dialog")).toHaveCount(0);
+  await expect(openWindow(ada)).toHaveCount(0);
 });

@@ -159,7 +159,7 @@ test("everything works without a mouse", async ({ as }) => {
   const mpn = dialog.getByLabel("MPN", { exact: true });
   await expect(mpn).toBeFocused();
   await ada.keyboard.type("CRCW");
-  await expect(ada.getByRole("option").first()).toBeVisible();
+  await expect(ada.getByRole("option", { disabled: false }).first()).toBeVisible();
   await ada.keyboard.press("ArrowDown");
   await ada.keyboard.press("Enter");
   await expect(mpn).toHaveValue(/^CRCW\w+/);

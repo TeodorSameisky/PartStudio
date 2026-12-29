@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import {
   api,
   type MpnDetail,
@@ -150,11 +150,8 @@ function ProposeForm({ part, close }: { part: PartDetail; close: () => void }) {
       close();
     },
   });
-  const typed = useDeferredValue(form.values.mpn.trim());
-  const { data } = useQuery({
-    ...partQueries.mpnSuggestions(kpn, typed),
-    enabled: typed.length > 0,
-  });
+  const [typed, setTyped] = useState("");
+  const { data } = useQuery(partQueries.mpnSuggestions(kpn, typed));
 
   return (
     <Form form={form} guard={false}>
@@ -162,7 +159,8 @@ function ProposeForm({ part, close }: { part: PartDetail; close: () => void }) {
         {...form.field("mpn")}
         label="MPN"
         autoFocus
-        items={data?.items ?? []}
+        onSearch={setTyped}
+        items={data?.items}
         itemKey={(item) => item.id}
         itemText={(item) => item.mpn}
         show={(item) => (

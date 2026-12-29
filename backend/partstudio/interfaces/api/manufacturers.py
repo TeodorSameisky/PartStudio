@@ -20,7 +20,7 @@ from partstudio.platform.identity.privileges import Privilege
 
 router = Router(tags=["Manufacturers"])
 
-SUGGESTIONS = 10
+SUGGESTIONS = 50
 
 
 class ManufacturerRow(BaseModel):
@@ -77,12 +77,14 @@ def list_manufacturers(request: Request, query: Query[ManufacturerQuery]) -> Pag
 def suggest_manufacturers(request: Request, q: str = "") -> list[NamedRef]:
     """Known manufacturers whose name, in any spelling, contains what was typed."""
     require(request.user, Privilege.PART_VIEW)
-    key = maker_key(q)
-    if not key:
-        return []
-    names = ManufacturerName.objects.filter(key__contains=key)
-    found = Manufacturer.objects.filter(pk__in=names.values("manufacturer"))[:SUGGESTIONS]
-    return [_ref(maker) for maker in found]
+    found = Manufacturer.objects.all()
+    if q.strip():
+        key = maker_key(q)
+        if not key:
+            return []
+        names = ManufacturerName.objects.filter(key__contains=key)
+        found = found.filter(pk__in=names.values("manufacturer"))
+    return [_ref(maker) for maker in found[:SUGGESTIONS]]
 
 
 class Spelling(BaseModel):

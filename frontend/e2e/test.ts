@@ -111,6 +111,11 @@ export function row(page: Page, text: string | RegExp) {
   return page.getByRole("row").filter({ hasText: text });
 }
 
+/** The open window. A notice is a dialog too and stays for some seconds, but it has no name. */
+export function openWindow(page: Page) {
+  return page.getByRole("dialog", { name: /./ });
+}
+
 export function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
 }

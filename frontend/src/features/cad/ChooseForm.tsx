@@ -1,15 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import {
   ApiError,
   api,
   type CadContent,
   type ItemKind,
   type LibraryRow,
+  type PageLibraryRow,
   type PartCad,
   read,
 } from "@/api";
 import { Sub } from "@/features/shared/Names";
+import { formatNumber } from "@/format";
 import { itemKinds } from "@/labels";
 import { Actions, Button } from "@/ui/Button";
 import type { Bound } from "@/ui/Field";
@@ -133,23 +135,20 @@ function LibraryField({
   onPick,
   ...field
 }: Bound<string> & { kind: ItemKind; onPick: (item: LibraryRow) => void }) {
-  const typed = useDeferredValue(field.value.trim());
-  const { data } = useQuery({
-    ...cadQueries.library({ kind, q: typed }),
-    enabled: typed.length > 0,
-  });
-  const found = data?.items ?? [];
+  const [typed, setTyped] = useState("");
+  const { data } = useQuery(cadQueries.library({ kind, q: typed }));
   return (
     <Suggest
       {...field}
       label={itemKinds[kind]}
       optional
-      items={found.filter((item) => item.name !== field.value)}
+      onSearch={setTyped}
+      items={data?.items}
       itemKey={(item) => item.id}
       itemText={(item) => item.name}
       show={(item) => (
         <span className={styles.suggestion}>
-          <img src={drawingOf({ id: item.version, drawing: item.drawing })} alt="" />
+          <img src={drawingOf({ id: item.version, drawing: item.drawing })} alt="" loading="lazy" />
           <span>
             {item.name}
             <Sub>{item.description}</Sub>
@@ -157,7 +156,17 @@ function LibraryField({
         </span>
       )}
       onPick={onPick}
-      note={data?.total === 0 ? "Nothing in the library has this name." : undefined}
+      note={data && noteOf(kind, typed, data)}
     />
   );
+}
+
+/** Why there is nothing to choose from, or that there is more than the list shows. */
+function noteOf(kind: ItemKind, typed: string, { items, total }: PageLibraryRow) {
+  if (total > items.length) {
+    return `The first ${items.length} of ${formatNumber(total)}. Type to find others.`;
+  }
+  if (total > 0) return undefined;
+  if (typed) return "Nothing in the library has this name.";
+  return `The library has no ${itemKinds[kind].toLowerCase()} yet.`;
 }

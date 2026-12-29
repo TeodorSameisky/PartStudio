@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { api, type Currency, type NewOffer, type OfferKind, read } from "@/api";
 import { useSession } from "@/app/session";
 import { suppliersQuery } from "@/features/shared/queries";
 import { isoDay } from "@/format";
 import { currencies, offerKinds } from "@/labels";
 import { Actions, Button, IconButton } from "@/ui/Button";
-import { optionsOf, SelectField, TextField } from "@/ui/Field";
+import { type Bound, optionsOf, SelectField, TextField } from "@/ui/Field";
 import fields from "@/ui/Field.module.css";
 import { Form, FormError, FormRow, type FormState, useForm } from "@/ui/Form";
+import { Suggest } from "@/ui/Suggest";
 import styles from "./Prices.module.css";
 
 export interface OfferValues {
@@ -34,13 +35,28 @@ export function newOffer(kind: OfferKind, currency: string): OfferValues {
   };
 }
 
+export function SupplierField(field: Bound<string>) {
+  const [typed, setTyped] = useState("");
+  const { data: suppliers } = useQuery(suppliersQuery);
+  const fits = (name: string) => name.toLowerCase().includes(typed.toLowerCase());
+  return (
+    <Suggest
+      {...field}
+      label="Supplier"
+      onSearch={setTyped}
+      items={suppliers?.filter(fits)}
+      itemKey={(name) => name}
+      itemText={(name) => name}
+    />
+  );
+}
+
 /** What an offer for one item and a whole price list have in common. */
 export function OfferFields({ form }: { form: FormState<OfferValues> }) {
-  const { data: suppliers } = useQuery(suppliersQuery);
   return (
     <>
       <FormRow>
-        <TextField {...form.field("supplier")} label="Supplier" suggestions={suppliers ?? []} />
+        <SupplierField {...form.field("supplier")} />
         <TextField {...form.field("reference")} label="Offer number" optional />
       </FormRow>
       <SelectField {...form.field("kind")} label="Source" options={optionsOf(offerKinds)} />

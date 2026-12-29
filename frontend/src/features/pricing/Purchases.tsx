@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import {
   api,
@@ -10,7 +9,6 @@ import {
 } from "@/api";
 import { useMay, useSession } from "@/app/session";
 import { Sub } from "@/features/shared/Names";
-import { suppliersQuery } from "@/features/shared/queries";
 import { count, formatMoney, formatNumber, formatPrice, isoDay } from "@/format";
 import { currencies } from "@/labels";
 import { ActionDialog } from "@/ui/ActionDialog";
@@ -22,6 +20,7 @@ import { Form, FormError, FormRow, useForm } from "@/ui/Form";
 import { Section } from "@/ui/Page";
 import { type Column, Table } from "@/ui/Table";
 import { Day } from "@/ui/Time";
+import { SupplierField } from "./OfferForm";
 
 /** What was paid for assembled boards, beside what their parts cost today. */
 export function Purchases({
@@ -149,7 +148,6 @@ function Remove({ purchase }: { purchase: PurchaseRow }) {
 
 function PurchaseForm({ id, close }: { id: string; close: () => void }) {
   const { currency } = useSession();
-  const { data: suppliers } = useQuery(suppliersQuery);
   const form = useForm({
     initial: {
       supplier: "",
@@ -172,7 +170,7 @@ function PurchaseForm({ id, close }: { id: string; close: () => void }) {
   return (
     <Form form={form} guard={false}>
       <FormRow>
-        <TextField {...form.field("supplier")} label="Supplier" suggestions={suppliers ?? []} />
+        <SupplierField {...form.field("supplier")} />
         <TextField {...form.field("reference")} label="Order number" optional />
       </FormRow>
       <FormRow>

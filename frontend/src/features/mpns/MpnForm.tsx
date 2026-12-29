@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue } from "react";
+import { useState } from "react";
 import { api, type MpnDetail, type Rohs, read, type SendForApproval } from "@/api";
 import { RestrictionField, waitsAtOnce } from "@/features/parts/PartMpns";
 import { partQueries } from "@/features/parts/queries";
@@ -232,9 +232,8 @@ function EditForm({ mpn }: { mpn: MpnDetail }) {
 }
 
 function DetailFields({ form, fixed = false }: { form: FormState<Details>; fixed?: boolean }) {
-  const typed = useDeferredValue(form.values.manufacturer.trim());
-  const { data } = useQuery({ ...manufacturerNames(typed), enabled: typed.length > 0 && !fixed });
-  const makers = (data ?? []).filter((maker) => maker.name !== typed);
+  const [typed, setTyped] = useState("");
+  const { data: makers } = useQuery({ ...manufacturerNames(typed), enabled: !fixed });
   // Whoever changes a name has not confirmed the new one.
   return (
     <>
@@ -243,6 +242,7 @@ function DetailFields({ form, fixed = false }: { form: FormState<Details>; fixed
           <Suggest
             {...form.field("manufacturer")}
             label="Manufacturer"
+            onSearch={setTyped}
             items={makers}
             itemKey={(maker) => maker.id}
             itemText={(maker) => maker.name}

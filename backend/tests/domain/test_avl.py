@@ -260,9 +260,19 @@ def test_suggestions(ada, ben, part, resistors):
     assert suggested("yageo") == ["RC0603", "RC0603-DRAFT", "X-RC0603"]
     assert suggested("chip vishay") == ["CRCW0603-10K"]
     assert suggested("rc0603")[-1] == "X-RC0603"  # those that start with the text come first
-    assert suggested(" ") == suggested("--") == suggested("nothing") == []
+    assert suggested("--") == suggested("nothing") == []
     other = world.new_part(ada, resistors, "Other")
     assert "RC0603-USED" in [item.mpn for item in suggest_mpns(other, "yageo")]
+
+
+def test_suggestions_before_anybody_types(ada, ben, part, resistors):
+    """An MPN that no part uses is the most likely one."""
+    propose_mpn(ada, part, world.approved_mpn(ada, ben, "A-USED"))
+    for number in ("C-FREE", "B-FREE"):
+        world.approved_mpn(ada, ben, number)
+    other = world.new_part(ada, resistors, "Other")
+    assert [item.mpn for item in suggest_mpns(part, " ")] == ["B-FREE", "C-FREE"]
+    assert [item.mpn for item in suggest_mpns(other, "")] == ["B-FREE", "C-FREE", "A-USED"]
 
 
 # --- History ---------------------------------------------------------------

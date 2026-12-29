@@ -7,11 +7,16 @@
   max-block-size: min(var(--available-height), 22rem);
   padding: 0.25rem;
   overflow: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--raised);
   box-shadow: var(--shadow);
   overscroll-behavior: contain;
+}
+
+.busy {
+  opacity: 0.6;
+  transition: opacity 0.2s 0.15s;
 }
 
 .item {

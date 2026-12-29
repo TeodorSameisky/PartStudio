@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from partstudio.core.models import get
 from partstudio.core.text import plain
-from partstudio.domain.parts.queries import find_parts
+from partstudio.domain.parts.queries import SUGGESTIONS, find_parts
 from partstudio.domain.products import pictures, products
 from partstudio.domain.products.models import (
     Lifecycle,
@@ -261,10 +261,8 @@ class PartSuggestion(BaseModel):
 def suggest_product_parts(request: Request, product_id: UUID, q: str = "") -> list[PartSuggestion]:
     require(request.user, Privilege.PRODUCT_EDIT)
     require(request.user, Privilege.PART_VIEW)
-    if not q.strip():
-        return []
     used = ProductPart.objects.filter(product=product_id).values("part")
-    parts = find_parts(query=q.strip(), usable=True).exclude(pk__in=used)[:8]
+    parts = find_parts(query=q.strip(), usable=True).exclude(pk__in=used)[:SUGGESTIONS]
     return [PartSuggestion(kpn=part.kpn, description=part.shown.description) for part in parts]
 
 

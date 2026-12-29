@@ -1,4 +1,4 @@
-import { button, expect, heading, row, test, unique } from "./test";
+import { button, expect, heading, openWindow, row, test, unique } from "./test";
 
 test("a new MPN is checked, approved and used for a part", async ({ as }) => {
   const [ada, ben] = [await as("ada"), await as("ben")];
@@ -30,7 +30,7 @@ test("a new MPN is checked, approved and used for a part", async ({ as }) => {
   await ada.getByRole("option", { name: new RegExp(mpn) }).click();
   await ada.getByLabel("Only allowed for").fill("Revision B");
   await button(ada, "Add").click();
-  await expect(ada.getByRole("dialog")).toHaveCount(0);
+  await expect(openWindow(ada)).toHaveCount(0);
   await expect(row(ada, mpn)).toContainText("In review");
   await expect(row(ada, mpn)).toContainText("Revision B");
 
