@@ -5,6 +5,7 @@ import {
   createRoute,
   createRouter,
   RouterProvider,
+  useLocation,
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
@@ -25,7 +26,7 @@ export async function show(content: ReactNode, next?: Promise<unknown>): Promise
         getParentRoute: () => root,
         path: "$",
         loader: () => next,
-        component: () => <p>Another page</p>,
+        component: Elsewhere,
       }),
     ]),
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -41,6 +42,15 @@ export async function show(content: ReactNode, next?: Promise<unknown>): Promise
     if (!container.firstElementChild) throw new Error("Nothing is shown yet");
   });
   return userEvent.setup();
+}
+
+function Elsewhere() {
+  return (
+    <>
+      <p>Another page</p>
+      <p>{useLocation().pathname}</p>
+    </>
+  );
 }
 
 /** Answers the next requests in this order. */

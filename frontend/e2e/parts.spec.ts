@@ -324,8 +324,7 @@ test("the search finds a part from every page", async ({ as }) => {
   await dana.goto("/products");
   await expect(heading(dana, "Products")).toBeVisible();
   await search("1102-008");
-  await expect(dana.getByRole("option", { name: /1102-008/ })).toBeVisible();
-  await dana.keyboard.press("Enter");
+  await dana.keyboard.press("Enter"); // before the answer is there, as a scanner does
   await expect(heading(dana, "1102-008")).toBeVisible();
 
   await search("gate driver");
