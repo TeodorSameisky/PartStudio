@@ -359,7 +359,8 @@ def fetch_distributor_prices(user: User, wanted: FetchDistributorPrices) -> Fact
     """Ask the connected distributors now for price, stock and packaging of one MPN.
 
     Use it for single MPNs, not for whole BOMs: bom_cost and search_mpns already have the prices
-    that were fetched recently. A distributor in "without_answer" may still sell the MPN.
+    that were fetched recently, and every call uses up a quota that all people share. A distributor
+    in "without_answer" may still sell the MPN.
     """
     item = find_mpn(wanted.manufacturer, wanted.mpn)
     if item.custom_made:

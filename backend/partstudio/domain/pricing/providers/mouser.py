@@ -6,6 +6,7 @@ from django.conf import settings
 from partstudio.core.errors import Unavailable
 from partstudio.domain.pricing.providers.base import (
     Found,
+    Meter,
     Wanted,
     article,
     digits_of,
@@ -18,10 +19,11 @@ from partstudio.domain.pricing.providers.base import (
 )
 
 
-def ask(item: Wanted) -> list[Found]:
+def ask(item: Wanted, meter: Meter) -> list[Found]:
     answer = request(
         "POST",
         "https://api.mouser.com/api/v1/search/partnumber",
+        meter=meter,
         params={"apiKey": settings.MOUSER_API_KEY},
         json={"SearchByPartRequest": {"mouserPartNumber": item.mpn, "partSearchOptions": "Exact"}},
     )

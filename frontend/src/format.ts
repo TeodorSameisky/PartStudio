@@ -1,5 +1,6 @@
 /** Numbers, dates and money, written the same way everywhere. */
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
 const moment = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -23,6 +24,11 @@ function dateOf(value: string): Date {
 
 export function formatDay(value: string): string {
   return day.format(dateOf(value));
+}
+
+/** The month of a day: "December 2026". */
+export function formatMonth(value: string): string {
+  return monthName.format(dateOf(value));
 }
 
 export function formatMoment(value: string): string {

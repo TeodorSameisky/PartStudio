@@ -13,12 +13,15 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import django
 import psycopg
+from django.apps import apps
 from django.core.management import call_command
 from django.core.servers.basehttp import WSGIServer
+from django.utils import timezone
 from psycopg import sql
 
 from tests.fake_oidc import CLIENT_ID, CLIENT_SECRET, FakeProvider
@@ -60,6 +63,7 @@ def main() -> None:
         call_command("migrate", verbosity=0)
         call_command("createcachetable")
         call_command("load_example", password=PASSWORD)
+        ask_digikey()
         # An account of its own for the security key, because a key changes how everybody signs in.
         os.environ["DJANGO_SUPERUSER_PASSWORD"] = PASSWORD
         call_command("createsuperuser", username="backup", email="", interactive=False)
@@ -84,6 +88,15 @@ def new_database() -> None:
     with psycopg.connect(SERVER, autocommit=True) as connection:
         connection.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
         connection.execute(sql.SQL("CREATE DATABASE {}").format(name))
+
+
+def ask_digikey() -> None:
+    """What it counted until now. Nobody has a key here, so nobody can really ask it."""
+    provider = apps.get_model("pricing", "Provider").objects.get(code="digikey")
+    usage = apps.get_model("pricing", "ProviderUsage").objects
+    days = [132, 1000, 640, 0, 0, 415, 380, 512, 290, 75]  # today first
+    for ago, used in enumerate(days * 3):
+        usage.create(provider=provider, day=timezone.localdate() - timedelta(ago), used=used)
 
 
 @contextmanager

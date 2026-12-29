@@ -2,6 +2,7 @@ from django.conf import settings
 
 from partstudio.domain.pricing.providers.base import (
     Found,
+    Meter,
     Wanted,
     article,
     number,
@@ -13,7 +14,7 @@ from partstudio.domain.pricing.providers.base import (
 ADDRESS = "https://api.digikey.com"
 
 
-def ask(item: Wanted) -> list[Found]:
+def ask(item: Wanted, meter: Meter) -> list[Found]:
     country = "UK" if settings.PRICE_COUNTRY == "GB" else settings.PRICE_COUNTRY
     data = request_with_token(
         f"{ADDRESS}/v1/oauth2/token",
@@ -22,6 +23,7 @@ def ask(item: Wanted) -> list[Found]:
         lambda token: request(
             "POST",
             f"{ADDRESS}/products/v4/search/keyword",
+            meter=meter,
             headers={
                 "Authorization": f"Bearer {token}",
                 "X-DIGIKEY-Client-Id": settings.DIGIKEY_CLIENT_ID,

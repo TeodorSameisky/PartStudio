@@ -2,6 +2,7 @@
 
 import json
 import logging
+from contextlib import suppress
 from typing import Any
 
 import pytest
@@ -9,9 +10,9 @@ import requests
 
 from partstudio.core.errors import Unavailable
 from partstudio.domain.pricing import distributors
-from partstudio.domain.pricing.models import Provider
+from partstudio.domain.pricing.models import Provider, ProviderUsage
 from partstudio.domain.pricing.providers import CONNECTIONS, base
-from partstudio.domain.pricing.providers.base import Wanted, local_number
+from partstudio.domain.pricing.providers.base import Meter, Wanted, local_number
 from tests import world
 
 ITEM = Wanted("LM358DR", "Texas Instruments", ("Texas Instruments", "TI"), "EUR")
@@ -53,7 +54,15 @@ def web(monkeypatch):
 
 
 def ask(code):
-    return CONNECTIONS[code].ask(ITEM)
+    return CONNECTIONS[code].ask(ITEM, Meter())
+
+
+def used(code):
+    """How much one question costs, whatever comes of it."""
+    meter = Meter()
+    with suppress(Unavailable):
+        CONNECTIONS[code].ask(ITEM, meter)
+    return meter.used
 
 
 def digikey_product(mpn="LM358DR", maker="Texas Instruments", **more):
@@ -213,6 +222,28 @@ def test_octopart(web):
     assert ask("nexar") == []
 
 
+def test_every_request_counts_but_not_the_sign_in(web):
+    web.answers["keyword"] = (200, {"Products": []})
+    web.answers[""] = (500, "<h1>Oops</h1>")
+    assert [used(code) for code in ("digikey", "mouser", "farnell")] == [1, 1, 1]
+    web.answers["keyword"] = (401, {})
+    assert used("digikey") == 2  # it asks once more with a new token
+    web.answers["token"] = (400, {})
+    base._tokens.clear()
+    assert used("digikey") == 0
+
+
+def test_octopart_counts_parts_instead(web):
+    other = {"part": {"mpn": "LM358", "manufacturer": {"name": "onsemi"}, "sellers": []}}
+    for answer, parts in (
+        ({"data": {"supSearchMpn": {"results": [other] * 3}}}, 3),  # also those of no use
+        ({"data": {"supSearchMpn": {"results": [other]}}, "errors": [{"message": "Oops"}]}, 1),
+        ({"data": {"supSearchMpn": {"results": None}}}, 0),
+    ):
+        web.answers["graphql"] = (200, answer)
+        assert used("nexar") == parts
+
+
 def test_only_the_same_part_of_the_same_manufacturer(web):
     def found(*products):
         web.answers["keyword"] = (200, {"Products": list(products)})
@@ -264,7 +295,7 @@ def test_keys_never_appear_in_messages_or_logs(web, code, caplog):
     broken = {"Errors": [], "SearchResults": {"Parts": [{"ManufacturerPartNumber": 5}]}}
     for problem in (requests.ConnectionError("https://x/?apiKey=secret-KEY"), (200, broken)):
         web.answers[""] = problem
-        answer = distributors._ask(provider, ITEM)
+        (answer,) = distributors._ask([provider], ITEM)
         assert "secret" not in answer.error + caplog.text
 
 
@@ -296,3 +327,5 @@ def test_all_providers_are_asked_for_an_mpn(ada, web):
     assert mouser.offers[0].breaks[1] == (2500, "0.079")
     # What is kept is the same as what was asked for.
     assert distributors.get_prices(ada, item) == [digikey, mouser]
+    counted = ProviderUsage.objects.values_list("provider", "used")
+    assert dict(counted) == {"digikey": 1, "mouser": 1}

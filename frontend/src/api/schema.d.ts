@@ -5597,6 +5597,18 @@ export interface components {
             /** Turned Off */
             turned_off: string[];
         };
+        /**
+         * Counted
+         * @description What a provider counts of all that it is asked.
+         * @enum {string}
+         */
+        Counted: "requests" | "parts";
+        /**
+         * Period
+         * @description How long it counts before it starts again.
+         * @enum {string}
+         */
+        Period: "day" | "month";
         /** PriceProvider */
         PriceProvider: {
             /** Code */
@@ -5607,6 +5619,16 @@ export interface components {
             enabled: boolean;
             /** Cache Hours */
             cache_hours: number;
+            /** Quota */
+            quota: number | null;
+            counted: components["schemas"]["Counted"];
+            period: components["schemas"]["Period"];
+            /** Used */
+            used: number;
+            /** Used Up */
+            used_up: boolean;
+            /** History */
+            history: components["schemas"]["UsedInPeriod"][];
             /** Has Keys */
             has_keys: boolean;
             /** Keys */
@@ -5616,12 +5638,24 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** UsedInPeriod */
+        UsedInPeriod: {
+            /**
+             * Begins
+             * Format: date
+             */
+            begins: string;
+            /** Used */
+            used: number;
+        };
         /** PriceProviderChange */
         PriceProviderChange: {
             /** Enabled */
             enabled: boolean;
             /** Cache Hours */
             cache_hours: number;
+            /** Quota */
+            quota: number | null;
         };
         /** CurrencyRate */
         CurrencyRate: {
@@ -6502,7 +6536,10 @@ export type NewPriceList = components['schemas']['NewPriceList'];
 export type DistributorAnswer = components['schemas']['DistributorAnswer'];
 export type DistributorArticle = components['schemas']['DistributorArticle'];
 export type DistributorPrices = components['schemas']['DistributorPrices'];
+export type Counted = components['schemas']['Counted'];
+export type Period = components['schemas']['Period'];
 export type PriceProvider = components['schemas']['PriceProvider'];
+export type UsedInPeriod = components['schemas']['UsedInPeriod'];
 export type PriceProviderChange = components['schemas']['PriceProviderChange'];
 export type CurrencyRate = components['schemas']['CurrencyRate'];
 export type ExchangeRates = components['schemas']['ExchangeRates'];

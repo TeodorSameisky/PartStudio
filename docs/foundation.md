@@ -125,7 +125,7 @@ Hundreds of resistors use one 0603 footprint. Symbols and footprints are therefo
 | `mpn_use` | KPN to MPN, approval, restriction |
 | `offer`, `offer_price`, `purchase` | offers and price lists; price per quantity for an MPN or KPN; price paid for assembled boards |
 | `cost_settings`, `exchange_rate` | the default currency; exchange rates of the European Central Bank |
-| `provider`, `cached_price` | cache time per distributor; prices, deleted when they expire |
+| `provider`, `provider_usage`, `cached_price` | cache time and quota per distributor; how much it was asked on each day; prices, deleted when they expire |
 | `product`, `tag` | product name, any number of tags |
 | `pcb` | name, repository address; can be used by several products |
 | `pcb_revision`, `pcb_file` | tag or commit, BOM file, manufacturing files; immutable once released |
@@ -172,7 +172,9 @@ Two questions stay separate. The **MPN status** (can we still buy it?) exists on
 - An MPN can be marked as custom made: a manufacturer makes it to our specification, for example magnetics. Distributors are not asked for its prices, so costs use offers only. BOM health still counts it as a single source, and names it as custom made.
 - SiliconExpert is planned as a later source of part data such as status and RoHS. Values from it must stay distinguishable from values people entered, and a difference should be shown, not silently overwritten. What may be stored, and for how long, depends on the contract.
 - Distributors supply **prices only**. Prices sit in a temporary cache, are deleted when they expire, and never become part of an MPN, its history or an export.
-- An administrator turns each distributor on and sets its cache time. It starts with 24 hours for DigiKey and Octopart, and 0 for Farnell and Mouser. Every part in an Octopart answer counts against the plan.
+- An administrator turns each distributor on and sets its cache time. It starts with 24 hours for DigiKey and Octopart, and 0 for Farnell and Mouser.
+- Each distributor has a **quota**, which an administrator sets: requests per day, or for Octopart the parts in its answers per month. It starts with 1,000 for DigiKey, Farnell and Mouser, and with none for Octopart. When it is used up, the distributor is not asked again until the next day or month. Prices that are kept stay visible, and the MPN page says why there are no newer ones.
+- *Administration → Price providers* shows how much of the quota is used, and the usage of the last 30 days or 12 months. PartStudio knows only what it asked itself, not what other programs ask with the same key.
 - The MPN page gets missing prices by itself after it opens. The refresh icon asks every provider again.
 - BOM costs use only prices that are kept. With 0 hours the MPN page asks again on every visit.
 - An answer counts only if the MPN is the same. If several manufacturers use the number and none has the right name, no price is shown. If there is one manufacturer with another name, its name is shown beside the price.

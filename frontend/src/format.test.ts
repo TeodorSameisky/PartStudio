@@ -6,6 +6,7 @@ import {
   formatLengths,
   formatMoment,
   formatMoney,
+  formatMonth,
   formatNumber,
   formatPrice,
   formatSize,
@@ -53,6 +54,7 @@ describe("numbers", () => {
 describe("dates", () => {
   test("a day without a time is the same day everywhere", () => {
     expect(formatDay("2026-01-01")).toBe("1 Jan 2026");
+    expect(formatMonth("2026-12-01")).toBe("December 2026");
   });
 
   test("a moment is shown in the time of the reader", () => {

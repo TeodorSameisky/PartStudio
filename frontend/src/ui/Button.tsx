@@ -52,9 +52,18 @@ export function Actions({ children }: { children: ReactNode }) {
 }
 
 /** The words for an icon, shown beside it on hover and focus. */
-export function Hint({ text, children }: { text: string; children: ReactElement }) {
+export function Hint({
+  text,
+  follow = false,
+  children,
+}: {
+  text: string;
+  /** Stays at the pointer, for something that has more than one place to point at. */
+  follow?: boolean;
+  children: ReactElement;
+}) {
   return (
-    <Tooltip.Root>
+    <Tooltip.Root trackCursorAxis={follow ? "x" : "none"}>
       <Tooltip.Trigger render={children} />
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6} className={styles.layer}>

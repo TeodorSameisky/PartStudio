@@ -100,6 +100,44 @@ test("providers say what is missing before they can be used", async ({ as }) => 
   await expect(dialog).toHaveCount(0);
 });
 
+test("the usage of a provider is measured against its quota", async ({ as }) => {
+  const admin = await as("admin");
+  await admin.goto("/admin/price-providers");
+  const digikey = row(admin, "DigiKey");
+  await expect(digikey).toContainText("132 of 1,000");
+  await expect(row(admin, "Octopart")).toContainText("parts this month");
+
+  // Every bar says what it stands for, and the button leads to all of them.
+  const bars = button(admin, "Usage of DigiKey in the last 30 days");
+  const { width } = (await bars.boundingBox()) ?? { width: 0 };
+  await bars.hover({ position: { x: width - 2, y: 2 } });
+  await expect(admin.getByText(/^\d+ \w+ \d{4}: 132 used$/)).toBeVisible();
+  await bars.hover({ position: { x: width - 7, y: 2 } });
+  await expect(admin.getByText(/^\d+ \w+ \d{4}: 1,000 used$/)).toBeVisible();
+  await bars.click();
+  const dialog = admin.getByRole("dialog");
+  await expect(dialog.getByRole("term")).toHaveCount(30);
+  await expect(dialog.getByRole("definition").first()).toHaveText("132");
+  await admin.keyboard.press("Escape");
+
+  await button(admin, "Edit DigiKey").click();
+  const quota = dialog.getByLabel(/^Quota of requests per day/);
+  await quota.fill("a lot");
+  await button(admin, "Save").click();
+  await expect(quota).toHaveAttribute("aria-invalid", "true");
+  for (const [entered, shown] of [
+    ["", "132"],
+    ["2,500", "132 of 2,500"],
+    ["1000", "132 of 1,000"],
+  ] as const) {
+    if (!(await dialog.isVisible())) await button(admin, "Edit DigiKey").click();
+    await quota.fill(entered);
+    await button(admin, "Save").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(digikey.getByRole("cell", { name: "today" })).toHaveText(`${shown}requests today`);
+  }
+});
+
 test("costs are shown in the default currency", async ({ as }) => {
   const admin = await as("admin");
   const rates = admin.getByRole("table", { name: "Exchange rates" });

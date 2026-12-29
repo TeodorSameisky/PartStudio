@@ -17,7 +17,8 @@ from partstudio.domain.manufacturers.models import ManufacturerPart
 from partstudio.domain.pricing import distributors, rates
 from partstudio.domain.pricing.models import Provider
 from partstudio.domain.pricing.providers import CONNECTIONS
-from partstudio.domain.pricing.providers.base import Found
+from partstudio.domain.pricing.providers.base import Counted, Found, Period
+from partstudio.domain.pricing.quota import usage_of
 from partstudio.domain.pricing.rates import Rate
 from partstudio.interfaces.api.auth import Request
 from partstudio.interfaces.api.offers import Currency, PriceBreak
@@ -105,11 +106,22 @@ def fetch_distributor_prices(
 # --- Settings of the distributors ------------------------------------------
 
 
+class UsedInPeriod(BaseModel):
+    begins: date
+    used: int
+
+
 class PriceProvider(BaseModel):
     code: str
     name: str
     enabled: bool
     cache_hours: int  # 0 keeps nothing
+    quota: int | None  # nothing: there is none
+    counted: Counted  # what the quota is about
+    period: Period
+    used: int  # in the present day or month
+    used_up: bool
+    history: list[UsedInPeriod]  # the oldest first, the present day or month last
     has_keys: bool
     keys: list[str]  # names of the settings that hold them
     portal: str  # where to get them
@@ -118,11 +130,18 @@ class PriceProvider(BaseModel):
 
 def _provider(provider: Provider) -> PriceProvider:
     connection = CONNECTIONS.get(provider.code)
+    usage = usage_of(provider, history=True)
     return PriceProvider(
         code=provider.code,
         name=provider.name,
         enabled=provider.enabled,
         cache_hours=provider.cache_hours,
+        quota=usage.quota,
+        counted=usage.counted,
+        period=usage.period,
+        used=usage.now,
+        used_up=usage.used_up,
+        history=[UsedInPeriod(begins=one.begins, used=one.amount) for one in usage.history],
         has_keys=distributors.can_connect(provider),
         keys=list(connection.keys) if connection else [],
         portal=connection.portal if connection else "",
@@ -139,6 +158,7 @@ def list_price_providers(request: Request) -> list[PriceProvider]:
 class PriceProviderChange(BaseModel):
     enabled: bool
     cache_hours: int = Field(ge=0, le=8760)
+    quota: int | None = Field(ge=1, le=1_000_000_000)
 
 
 @router.put("/price-providers/{code}", response=PriceProvider)

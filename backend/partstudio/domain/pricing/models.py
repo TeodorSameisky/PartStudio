@@ -163,6 +163,8 @@ class Provider(models.Model):
     cache_hours = models.PositiveIntegerField(  # 0 keeps nothing
         default=24, validators=[MaxValueValidator(8760)]
     )
+    # How much it may be asked in a day or a month, see `quota`. Nothing: as much as people like.
+    quota = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
 
     class Meta:
         verbose_name = "price provider"
@@ -170,6 +172,22 @@ class Provider(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class ProviderUsage(models.Model):
+    """What a provider counted on one day: requests, or the parts in its answers."""
+
+    provider = models.ForeignKey(Provider, on_delete=models.CASCADE)
+    day = models.DateField()
+    used = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["provider", "day"], name="provider_usage_once_per_day")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.provider} on {self.day}: {self.used}"
 
 
 class CachedPrice(models.Model):

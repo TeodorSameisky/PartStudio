@@ -17539,6 +17539,24 @@
         "title": "DistributorPrices",
         "type": "object"
       },
+      "Counted": {
+        "description": "What a provider counts of all that it is asked.",
+        "enum": [
+          "requests",
+          "parts"
+        ],
+        "title": "Counted",
+        "type": "string"
+      },
+      "Period": {
+        "description": "How long it counts before it starts again.",
+        "enum": [
+          "day",
+          "month"
+        ],
+        "title": "Period",
+        "type": "string"
+      },
       "PriceProvider": {
         "properties": {
           "code": {
@@ -17556,6 +17574,38 @@
           "cache_hours": {
             "title": "Cache Hours",
             "type": "integer"
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota"
+          },
+          "counted": {
+            "$ref": "#/components/schemas/Counted"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          },
+          "used_up": {
+            "title": "Used Up",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/UsedInPeriod"
+            },
+            "title": "History",
+            "type": "array"
           },
           "has_keys": {
             "title": "Has Keys",
@@ -17582,12 +17632,37 @@
           "name",
           "enabled",
           "cache_hours",
+          "quota",
+          "counted",
+          "period",
+          "used",
+          "used_up",
+          "history",
           "has_keys",
           "keys",
           "portal",
           "note"
         ],
         "title": "PriceProvider",
+        "type": "object"
+      },
+      "UsedInPeriod": {
+        "properties": {
+          "begins": {
+            "format": "date",
+            "title": "Begins",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "begins",
+          "used"
+        ],
+        "title": "UsedInPeriod",
         "type": "object"
       },
       "PriceProviderChange": {
@@ -17601,11 +17676,25 @@
             "minimum": 0,
             "title": "Cache Hours",
             "type": "integer"
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "maximum": 1000000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota"
           }
         },
         "required": [
           "enabled",
-          "cache_hours"
+          "cache_hours",
+          "quota"
         ],
         "title": "PriceProviderChange",
         "type": "object"

@@ -265,6 +265,9 @@ restart PartStudio:
 | Octopart | [portal.nexar.com](https://portal.nexar.com/): an app with the *Supply* scope | `NEXAR_CLIENT_ID`, `NEXAR_CLIENT_SECRET` |
 
 Then turn the provider on under *Administration → Price providers* and check its connection there.
+Set its quota there too: the requests per day that your account has, or for Octopart the parts per month.
+It starts with 1,000 for DigiKey, Mouser and Farnell, and with none for Octopart. PartStudio stops asking
+when the quota is used up, and the same page shows how much was used.
 
 `PRICE_COUNTRY` (default `DE`) selects the shop. Mouser ignores it and uses the country of your account.
 PartStudio sends only the MPN, the country and the currency. It needs outgoing `https` to

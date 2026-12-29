@@ -222,6 +222,7 @@ erDiagram
     Part |o--o{ OfferPrice : "is offered by"
     PcbRevision ||--o{ Purchase : "was bought as"
     Provider ||--o{ CachedPrice : answered
+    Provider ||--o{ ProviderUsage : "was asked"
     ManufacturerPart ||--o{ CachedPrice : "costs"
 
     Offer {
@@ -243,6 +244,9 @@ erDiagram
   the calculated cost.
 - **Distributor prices** are a memory for a limited time (`CachedPrice`). They are the only prices
   that disappear again.
+- **`ProviderUsage`** has one row for each provider and day, with the requests of that day, or for Octopart
+  the parts in its answers. Compared with the quota in `Provider` it says whether the provider may be asked
+  again. A month is the sum of its days.
 - **`ExchangeRate`** holds how much of a currency one euro buys, as the European Central Bank publishes it.
   Old rates are not needed, because no calculated cost is stored.
 - **`CostSettings`** is a single row with the default currency. Offers, purchases and distributor prices keep

@@ -1,0 +1,38 @@
+.bars {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  background: none;
+  cursor: pointer;
+}
+
+.bars svg {
+  display: block;
+}
+
+.bar {
+  fill: var(--edge);
+}
+
+/* As high as the whole picture, so that nobody has to hit a low bar. */
+.column {
+  fill: transparent;
+}
+
+.present .bar {
+  fill: var(--ink);
+}
+
+.bars:is(:hover, :focus-visible) .pointed .column {
+  fill: var(--line);
+}
+
+.bars:is(:hover, :focus-visible) .pointed .bar {
+  fill: var(--ink);
+}
+
+.limit {
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
+}

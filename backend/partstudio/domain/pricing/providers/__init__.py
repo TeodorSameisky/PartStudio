@@ -1,8 +1,9 @@
 """Connections to distributors.
 
 A module here holds one connection: a function that takes a `Wanted` and returns `Found` offers,
-or raises Unavailable with a text for people. To add a distributor, write such a module, list it
-below and add its row to the table of providers in a migration.
+or raises Unavailable with a text for people. It adds to the `Meter` what the distributor counts,
+which is every request or every part that it sends. To add a distributor, write such a module, list
+it below and add its row to the table of providers in a migration.
 
 The manufacturer part number is the only thing that is sent.
 """
@@ -13,15 +14,17 @@ from dataclasses import dataclass
 from django.conf import settings
 
 from partstudio.domain.pricing.providers import digikey, farnell, mouser, octopart
-from partstudio.domain.pricing.providers.base import Found, Wanted
+from partstudio.domain.pricing.providers.base import Counted, Found, Meter, Period, Wanted
 
 
 @dataclass(frozen=True)
 class Connection:
-    ask: Callable[[Wanted], list[Found]]
+    ask: Callable[[Wanted, Meter], list[Found]]
     keys: tuple[str, ...]  # settings that hold its access keys
     portal: str  # where to get them
-    note: str = ""
+    counted: Counted = Counted.REQUESTS  # what its quota is about
+    period: Period = Period.DAY
+    note: str = ""  # about its quota
 
     @property
     def has_keys(self) -> bool:
@@ -40,6 +43,8 @@ CONNECTIONS = {
         octopart.ask,
         ("NEXAR_CLIENT_ID", "NEXAR_CLIENT_SECRET"),
         "https://portal.nexar.com/",
-        "Every search uses up part of your Octopart plan.",
+        Counted.PARTS,
+        Period.MONTH,
+        "Your Octopart plan says how many there are. One MPN uses up to 3.",
     ),
 }

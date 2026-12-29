@@ -5,6 +5,7 @@ from django.conf import settings
 from partstudio.core.errors import Unavailable
 from partstudio.domain.pricing.providers.base import (
     Found,
+    Meter,
     Wanted,
     article,
     number,
@@ -33,7 +34,7 @@ query Prices($mpn: String!, $country: String!, $currency: String!) {
 """
 
 
-def ask(item: Wanted) -> list[Found]:
+def ask(item: Wanted, meter: Meter) -> list[Found]:
     wanted = item.currency
     variables = {"mpn": item.mpn, "country": settings.PRICE_COUNTRY, "currency": wanted}
     answer = request_with_token(
@@ -51,9 +52,10 @@ def ask(item: Wanted) -> list[Found]:
     if errors and any("limit" in str(error.get("message")).lower() for error in errors):
         raise Unavailable("The part limit of your Octopart plan is reached.")
     data = answer.usable()
+    results = ((data.get("data") or {}).get("supSearchMpn") or {}).get("results") or []
+    meter.used += len(results)
     if errors:
         raise unusable()
-    results = ((data.get("data") or {}).get("supSearchMpn") or {}).get("results") or []
     same = same_part(
         item,
         [result["part"] for result in results],

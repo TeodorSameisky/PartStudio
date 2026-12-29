@@ -71,9 +71,10 @@ def test_the_cheapest_price_wins_from_all_sources(ada, boss, items, board, monke
     offer(ada, items[0], (1, "0.10"), (1000, "0.05"))
     price_list(ada, "KPN,Price\n1102-001,0.08\n1102-002,2\n")
     found = [Found("x", "", 1, "EUR", [(1, "0.07")])]
-    stand_in = replace(CONNECTIONS["digikey"], ask=lambda wanted: found, keys=())
+    stand_in = replace(CONNECTIONS["digikey"], ask=lambda wanted, meter: found, keys=())
     monkeypatch.setitem(CONNECTIONS, "digikey", stand_in)
-    configure(boss, Provider.objects.get(code="digikey"), enabled=True, cache_hours=24)
+    digikey = Provider.objects.get(code="digikey")
+    configure(boss, digikey, enabled=True, cache_hours=24, quota=None)
     get_prices(ada, items[0], ask="all")
 
     result = cost(ada, board, 100)

@@ -4,11 +4,12 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+from django.utils import timezone
 
 from partstudio.domain.pricing import rates
 from partstudio.domain.pricing.models import ExchangeRate, Provider
 from partstudio.domain.pricing.providers import CONNECTIONS
-from partstudio.domain.pricing.providers.base import Found
+from partstudio.domain.pricing.providers.base import Found, Meter
 from partstudio.domain.products.products import ProductDetails, add_pcb, create_product
 from tests import world
 from tests.interfaces.api.client import Api
@@ -144,14 +145,15 @@ def digikey(monkeypatch, boss) -> list[str]:
     asked: list[str] = []
     found = Found("541-10", "https://example.com", 500, "EUR", [(1, "0.09")], maker="Vishay Dale")
 
-    def ask(wanted: object) -> list[Found]:
+    def ask(wanted: object, meter: Meter) -> list[Found]:
         asked.append("digikey")
+        meter.used += 1
         return [found]
 
     for code in ("digikey", "farnell"):  # only the first one is turned on
         connected = replace(CONNECTIONS[code], ask=ask, keys=())
         monkeypatch.setitem(CONNECTIONS, code, connected)
-    data = {"enabled": True, "cache_hours": 24}
+    data = {"enabled": True, "cache_hours": 24, "quota": 3}
     assert Api(boss).put("/price-providers/digikey", data)["enabled"] is True
     return asked
 
@@ -181,9 +183,37 @@ def test_settings_of_distributors(ada, boss, digikey) -> None:
     person.post("/price-providers/digikey/check")
     assert digikey == ["digikey"]
     person.post("/price-providers/mouser/check", expect=503)
-    person.put("/price-providers/unknown", {"enabled": True, "cache_hours": 1}, expect=404)
+    data = {"enabled": True, "cache_hours": 1, "quota": None}
+    person.put("/price-providers/unknown", data, expect=404)
     Api(ada).post("/price-providers/digikey/check", expect=403)
     assert Provider.objects.get(code="digikey").enabled
+
+
+def test_the_quota_of_a_distributor(ada, boss, digikey) -> None:
+    person, today = Api(boss), str(timezone.localdate())
+    rows = {row["code"]: row for row in person.get("/price-providers")}
+    row, octopart = rows["digikey"], rows["nexar"]
+    assert (row["quota"], row["counted"], row["period"]) == (3, "requests", "day")
+    assert (row["used"], row["used_up"], len(row["history"])) == (0, False, 30)
+    assert (octopart["quota"], octopart["counted"], octopart["period"]) == (None, "parts", "month")
+    assert len(octopart["history"]) == 12 and octopart["history"][-1]["begins"][:7] == today[:7]
+
+    for _ in range(3):
+        person.post("/price-providers/digikey/check")
+    refused = person.post("/price-providers/digikey/check", expect=503)
+    assert "The quota of 3 requests per day is used up." in refused["detail"]
+    (row,) = [one for one in person.get("/price-providers") if one["code"] == "digikey"]
+    assert (row["used"], row["used_up"]) == (3, True)
+    assert row["history"][-1] == {"begins": today, "used": 3}
+    prices = Api(ada).post(f"/mpns/{world.new_mpn(ada).pk}/distributor-prices")
+    assert "used up" in prices["answers"][0]["error"] and prices["missing"] is False
+
+    data = {"enabled": True, "cache_hours": 24}
+    for quota, problem in ((0, "Enter at least 1."), ("many", "Enter a whole number.")):
+        refused = person.put("/price-providers/digikey", {**data, "quota": quota}, expect=422)
+        assert refused["fields"] == {"quota": [problem]}
+    person.put("/price-providers/digikey", data, expect=422)  # leaving it out does not remove it
+    assert person.put("/price-providers/digikey", {**data, "quota": None})["quota"] is None
 
 
 def test_exchange_rates(boss, settings, monkeypatch) -> None:

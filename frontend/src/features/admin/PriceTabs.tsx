@@ -6,21 +6,28 @@ import {
   type CurrencyRate,
   type ExchangeRates,
   type PriceProvider,
+  queryClient,
   read,
 } from "@/api";
-import { count, listed } from "@/format";
+import { Sub } from "@/features/shared/Names";
+import { count, formatDay, formatMonth, formatNumber, listed } from "@/format";
 import { currencies } from "@/labels";
+import { Bars } from "@/ui/Bars";
 import { Actions, Button, IconButton } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { ErrorText, Muted } from "@/ui/Feedback";
 import { CheckField, optionsOf, SelectField, TextField } from "@/ui/Field";
 import { Form, FormError, useForm } from "@/ui/Form";
 import { notify } from "@/ui/Notices";
-import { Section } from "@/ui/Page";
+import { Fact, Facts, Section } from "@/ui/Page";
 import { Status } from "@/ui/Status";
 import { type Column, Table } from "@/ui/Table";
 import { Day } from "@/ui/Time";
 import { adminQueries } from "./queries";
+
+interface Shown {
+  provider: PriceProvider;
+}
 
 const providerColumns: Column<PriceProvider>[] = [
   { key: "name", header: "Provider", main: true, cell: (one) => one.name },
@@ -30,17 +37,24 @@ const providerColumns: Column<PriceProvider>[] = [
     cell: (one) => (one.cache_hours > 0 ? count(one.cache_hours, "hour") : "Not kept"),
   },
   {
-    key: "status",
-    header: "Status",
-    cell: (one) =>
-      !one.has_keys ? (
-        <Status tone="none">Access key missing</Status>
-      ) : one.enabled ? (
-        <Status tone="good">In use</Status>
-      ) : (
-        <Status tone="none">Turned off</Status>
-      ),
+    key: "used",
+    header: "Used",
+    cell: ({ used, quota, counted, period }) => (
+      <>
+        {formatNumber(used)}
+        {quota && ` of ${formatNumber(quota)}`}
+        <Sub>
+          {counted} {period === "day" ? "today" : "this month"}
+        </Sub>
+      </>
+    ),
   },
+  {
+    key: "history",
+    header: "History",
+    cell: (one) => one.history.some(({ used }) => used > 0) && <History provider={one} />,
+  },
+  { key: "status", header: "Status", cell: (one) => <ProviderStatus provider={one} /> },
   {
     key: "actions",
     header: "Actions",
@@ -55,6 +69,52 @@ const providerColumns: Column<PriceProvider>[] = [
     ),
   },
 ];
+
+function ProviderStatus({ provider: { has_keys, enabled, used_up } }: Shown) {
+  if (!has_keys) return <Status tone="none">Access key missing</Status>;
+  if (!enabled) return <Status tone="none">Turned off</Status>;
+  if (used_up) return <Status tone="wait">Quota used up</Status>;
+  return <Status tone="good">In use</Status>;
+}
+
+/** The last days or months at a glance, and all of their numbers behind it. */
+function History({ provider: { name, quota, counted, period, history } }: Shown) {
+  const format = period === "day" ? formatDay : formatMonth;
+  const title = `Usage of ${name}`;
+  const last = `last ${count(history.length, period)}`;
+  return (
+    <>
+      <Dialog
+        trigger={
+          <Bars
+            label={`${title} in the ${last}`}
+            bars={history.map(({ begins, used }) => ({
+              key: begins,
+              value: used,
+              text: `${format(begins)}: ${formatNumber(used)} used`,
+            }))}
+            limit={quota}
+          />
+        }
+        title={title}
+        text={
+          quota
+            ? `The quota is ${formatNumber(quota)} ${counted} per ${period}.`
+            : `There is no quota. The numbers are ${counted} per ${period}.`
+        }
+      >
+        <Facts>
+          {history.toReversed().map(({ begins, used }) => (
+            <Fact key={begins} name={format(begins)}>
+              {formatNumber(used)}
+            </Fact>
+          ))}
+        </Facts>
+      </Dialog>
+      <Sub>{last}</Sub>
+    </>
+  );
+}
 
 export function ProvidersTab() {
   const { data: providers } = useSuspenseQuery(adminQueries.providers());
@@ -74,16 +134,29 @@ export function ProvidersTab() {
   );
 }
 
-function ProviderForm({ provider, close }: { provider: PriceProvider; close: () => void }) {
-  const { code, name, portal, note } = provider;
+/** Nonsense becomes a number that the server refuses with the right words. */
+function wholeNumber(text: string): number {
+  const digits = text.replace(/[\s,]/g, "");
+  return /^\d+$/.test(digits) ? Number(digits) : 0.5;
+}
+
+function ProviderForm({ provider, close }: Shown & { close: () => void }) {
+  const { code, name, portal, note, counted, period } = provider;
   const form = useForm({
-    initial: { enabled: provider.enabled, cache_hours: String(provider.cache_hours) },
-    send: ({ enabled, cache_hours }) =>
+    initial: {
+      enabled: provider.enabled,
+      cache_hours: String(provider.cache_hours),
+      quota: String(provider.quota ?? ""),
+    },
+    send: ({ enabled, cache_hours, quota }) =>
       read(
         api.PUT("/api/v1/price-providers/{code}", {
           params: { path: { code } },
-          // Nonsense becomes a number that the server refuses with the right words.
-          body: { enabled, cache_hours: cache_hours.trim() ? Number(cache_hours) : -1 },
+          body: {
+            enabled,
+            cache_hours: wholeNumber(cache_hours),
+            quota: quota.trim() ? wholeNumber(quota) : null,
+          },
         }),
       ),
     done: close,
@@ -104,9 +177,17 @@ function ProviderForm({ provider, close }: { provider: PriceProvider; close: () 
       <TextField
         {...form.field("cache_hours")}
         label="Keep prices for how many hours"
-        hint={`0 keeps nothing. Costs of BOMs only use prices that are kept. ${note}`}
+        hint="0 keeps nothing. Costs of BOMs only use prices that are kept."
         numeric
         short
+      />
+      <TextField
+        {...form.field("quota")}
+        label={`Quota of ${counted} per ${period}`}
+        hint={`When it is used up, this provider is not asked again until the next ${period}. Leave it empty for no quota. ${note}`}
+        numeric
+        short
+        optional
       />
       <CheckField {...form.field("enabled")} label="Ask this provider for prices" />
       <FormError form={form} />
@@ -120,10 +201,12 @@ function ProviderForm({ provider, close }: { provider: PriceProvider; close: () 
   );
 }
 
-function CheckConnection({ provider: { code, name } }: { provider: PriceProvider }) {
+function CheckConnection({ provider: { code, name } }: Shown) {
   const { mutate, isPending, isSuccess, error } = useMutation({
     mutationFn: () =>
       read(api.POST("/api/v1/price-providers/{code}/check", { params: { path: { code } } })),
+    // A question without an answer is counted too.
+    onError: () => queryClient.invalidateQueries(adminQueries.providers()),
   });
   return (
     <div>

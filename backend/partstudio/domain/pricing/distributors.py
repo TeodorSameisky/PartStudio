@@ -3,8 +3,9 @@
 import logging
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import repeat
 from typing import Any, Literal
 from uuid import UUID
 
@@ -19,7 +20,8 @@ from partstudio.domain.manufacturers.models import Manufacturer, ManufacturerPar
 from partstudio.domain.manufacturers.signals import manufacturer_changed
 from partstudio.domain.pricing.models import CachedPrice, Provider
 from partstudio.domain.pricing.providers import CONNECTIONS
-from partstudio.domain.pricing.providers.base import Found, Wanted
+from partstudio.domain.pricing.providers.base import Found, Meter, Wanted
+from partstudio.domain.pricing.quota import count_used, refusal_of
 from partstudio.domain.pricing.rates import company_currency
 from partstudio.platform.audit.log import record_change
 from partstudio.platform.identity.access import require
@@ -41,15 +43,21 @@ class ProviderAnswer:
 
 
 def _state(provider: Provider) -> dict[str, Any]:
-    return {"enabled": provider.enabled, "cache_hours": provider.cache_hours}
+    return {
+        "enabled": provider.enabled,
+        "cache_hours": provider.cache_hours,
+        "quota": provider.quota,
+    }
 
 
 @transaction.atomic
-def configure(actor: User, provider: Provider, *, enabled: bool, cache_hours: int) -> Provider:
+def configure(
+    actor: User, provider: Provider, *, enabled: bool, cache_hours: int, quota: int | None
+) -> Provider:
     require(actor, Privilege.PRICE_MANAGE)
     provider = lock(provider)
     before = _state(provider)
-    provider.enabled, provider.cache_hours = enabled, cache_hours
+    provider.enabled, provider.cache_hours, provider.quota = enabled, cache_hours, quota
     provider.full_clean()
     provider.save()
     record_change(actor, "price_provider.changed", provider, before, _state(provider))
@@ -77,8 +85,10 @@ def check(actor: User, provider: Provider) -> None:
     require(actor, Privilege.PRICE_MANAGE)
     if not can_connect(provider):
         raise Unavailable("The access keys of this provider are not set.")
+    if refusal := refusal_of(provider):
+        raise Unavailable(refusal)
     maker = "Texas Instruments"
-    answer = _ask(provider, Wanted("LM358DR", maker, (maker,), company_currency()))
+    (answer,) = _ask([provider], Wanted("LM358DR", maker, (maker,), company_currency()))
     if answer.error:
         raise Unavailable(answer.error)
 
@@ -135,7 +145,12 @@ def get_prices(
     answers = {answer.provider: answer for answer in kept_prices(actor, [item]).get(item.pk, [])}
     if ask:
         wanted = [one for one in providers if ask == "all" or one not in answers]
-        answers |= {answer.provider: answer for answer in _fetch(wanted, item)}
+        refused = {one: refusal for one in wanted if (refusal := refusal_of(one))}
+        for one, refusal in refused.items():
+            # Nobody asks it now, so what is kept from earlier still counts.
+            answers[one] = replace(answers.get(one) or ProviderAnswer(one), error=refusal)
+        asked = _fetch([one for one in wanted if one not in refused], item)
+        answers |= {answer.provider: answer for answer in asked}
     return [answers.get(provider) or ProviderAnswer(provider) for provider in providers]
 
 
@@ -146,10 +161,7 @@ def _fetch(providers: Sequence[Provider], item: ManufacturerPart) -> list[Provid
     if not providers:
         return []
     names = tuple(item.manufacturer.names.values_list("name", flat=True))
-    wanted = Wanted(item.mpn, item.manufacturer.name, names, company_currency())
-    # At the same time, so a slow provider does not add to the others.
-    with ThreadPoolExecutor(max_workers=len(providers)) as pool:
-        answers = list(pool.map(lambda provider: _ask(provider, wanted), providers))
+    answers = _ask(providers, Wanted(item.mpn, item.manufacturer.name, names, company_currency()))
     for answer in answers:
         if answer.provider.cache_hours and not answer.error:
             CachedPrice.objects.update_or_create(
@@ -163,10 +175,21 @@ def _fetch(providers: Sequence[Provider], item: ManufacturerPart) -> list[Provid
     return answers
 
 
-def _ask(provider: Provider, wanted: Wanted) -> ProviderAnswer:
+def _ask(providers: Sequence[Provider], wanted: Wanted) -> list[ProviderAnswer]:
+    """Ask all of them at the same time, so a slow one does not add to the others."""
+    meters = [Meter() for _ in providers]
+    with ThreadPoolExecutor(max_workers=len(providers)) as pool:
+        answers = list(pool.map(_ask_one, providers, repeat(wanted), meters))
+    for provider, meter in zip(providers, meters, strict=True):
+        count_used(provider, meter.used)
+    return answers
+
+
+def _ask_one(provider: Provider, wanted: Wanted, meter: Meter) -> ProviderAnswer:
     """Runs in its own thread, so it must not use the database."""
     try:
-        return ProviderAnswer(provider, CONNECTIONS[provider.code].ask(wanted), timezone.now())
+        offers = CONNECTIONS[provider.code].ask(wanted, meter)
+        return ProviderAnswer(provider, offers, timezone.now())
     except Unavailable as error:
         return ProviderAnswer(provider, error=str(error))
     except Exception:

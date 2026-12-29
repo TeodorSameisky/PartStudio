@@ -3,6 +3,7 @@ from django.conf import settings
 from partstudio.core.errors import Unavailable
 from partstudio.domain.pricing.providers.base import (
     Found,
+    Meter,
     Wanted,
     article,
     limit_reached,
@@ -25,13 +26,14 @@ SHOPS = {
 }
 
 
-def ask(item: Wanted) -> list[Found]:
+def ask(item: Wanted, meter: Meter) -> list[Found]:
     if settings.PRICE_COUNTRY not in SHOPS:
         raise Unavailable(f"PartStudio knows no Farnell shop for {settings.PRICE_COUNTRY}.")
     shop, currency = SHOPS[settings.PRICE_COUNTRY]
     answer = request(
         "GET",
         "https://api.element14.com/catalog/products",
+        meter=meter,
         params={
             "versionNumber": "1.5",
             "term": f"manuPartNum:{item.mpn}",

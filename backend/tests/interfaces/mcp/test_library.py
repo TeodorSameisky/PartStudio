@@ -166,12 +166,17 @@ def test_asking_distributors(ada, boss, header, with_prices, signed_in, monkeypa
     wanted = {"manufacturer": "molex", "mpn": "430450400"}
     assert "No distributor is connected" in ai.refused("fetch_distributor_prices", **wanted)
 
-    def full(_) -> None:
+    def answer(one, _) -> list[Found]:
+        asked.append(one.mpn)
+        return [OFFER]
+
+    def full(*_) -> None:
         raise Unavailable("Daily limit reached.")
 
-    for code, ask in (("digikey", lambda one: asked.append(one.mpn) or [OFFER]), ("mouser", full)):
+    for code, ask in (("digikey", answer), ("mouser", full)):
         monkeypatch.setitem(CONNECTIONS, code, replace(CONNECTIONS[code], ask=ask, keys=()))
-        configure(boss, Provider.objects.get(code=code), enabled=True, cache_hours=24)
+        provider = Provider.objects.get(code=code)
+        configure(boss, provider, enabled=True, cache_hours=24, quota=None)
     for again in (False, False, True):
         found = ai.use("fetch_distributor_prices", **wanted, again=again)
         assert found["asked"] == ["DigiKey"]

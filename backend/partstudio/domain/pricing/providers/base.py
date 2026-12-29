@@ -9,6 +9,7 @@ from typing import Any
 
 import requests
 from django.conf import settings
+from django.db import models
 
 from partstudio.core.errors import Unavailable
 from partstudio.core.text import match_key, plain
@@ -41,6 +42,27 @@ class Found:
     seller: str = ""  # only if it is not the provider itself
 
 
+class Counted(models.TextChoices):
+    """What a provider counts of all that it is asked."""
+
+    REQUESTS = "requests"
+    PARTS = "parts"  # in its answers
+
+
+class Period(models.TextChoices):
+    """How long it counts before it starts again."""
+
+    DAY = "day"
+    MONTH = "month"
+
+
+@dataclass
+class Meter:
+    """How much one question used of what the provider counts."""
+
+    used: int = 0
+
+
 def unusable() -> Unavailable:
     return Unavailable("The provider did not give a usable answer.")
 
@@ -71,8 +93,13 @@ class Answer:
         return self.data
 
 
-def request(method: str, url: str, **options: Any) -> Answer:
-    """Ask a provider. Errors never show the address, because it can hold a key."""
+def request(method: str, url: str, *, meter: Meter | None = None, **options: Any) -> Answer:
+    """Ask a provider. Errors never show the address, because it can hold a key.
+
+    With a meter, the provider counts this request. It may do so even if no answer arrives.
+    """
+    if meter is not None:
+        meter.used += 1
     try:
         answer = requests.request(method, url, timeout=TIMEOUT, allow_redirects=False, **options)
     except requests.RequestException:
