@@ -163,8 +163,11 @@ PartStudio is a tool that people use all day. The design is calm, so that the da
 4. **Icons for tools, words for decisions.** Edit, history and link are icons on the right, each with a
    name that appears on hover and is read aloud. Approve, send and save are words.
 5. **The most frequent things are the closest.** Reviews that wait are the first page. `Ctrl K` opens
-   the search from everywhere. Tables are dense, numbers are aligned to the right.
+   the search from everywhere. `Ctrl F` stays with the browser, which finds something on the page. Tables are
+   dense, numbers are aligned to the right.
 6. **Every page has the same anatomy**, so people find things without looking for them.
+7. **Only what takes text looks like a field.** *Search* in the navigation opens a window, so it is an entry
+   like the others.
 
 All colours and sizes are in `src/styles/tokens.css`, each colour in one version for light and one for
 dark. The page follows the setting of the system. Every component has its own CSS module beside it.

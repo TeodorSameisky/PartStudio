@@ -92,6 +92,14 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* The contrast themes of Windows drop the colour behind what the arrow keys have marked. */
+@media (forced-colors: active) {
+  [data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   inline-size: 1px;

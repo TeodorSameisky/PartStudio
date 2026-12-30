@@ -16,6 +16,21 @@
   animation: turn 0.8s linear infinite;
 }
 
+.late {
+  flex: none;
+  animation:
+    turn 0.8s linear infinite,
+    appear 0.2s 0.4s backwards;
+}
+
+/* Who wants little motion still sees that something is going on. */
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    /* biome-ignore lint/complexity/noImportantStyles: wins over the rule for all animations */
+    animation-duration: 6s, 0.01ms !important;
+  }
+}
+
 .problem {
   display: flex;
   gap: 0.5rem;

@@ -7,6 +7,7 @@
   --side: light-dark(#fafafa, #171717);
   --raised: light-dark(#fff, #1c1c1c);
   --hover: light-dark(#f3f3f3, #1f1f1f);
+  --marked: light-dark(#ededed, #2e2e2e); /* by the arrow keys, in a list above the page */
   --ink: light-dark(#171717, #ededed);
   --muted: light-dark(#666, #a0a0a0);
   --line: light-dark(#e6e6e6, #2c2c2c);

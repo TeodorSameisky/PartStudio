@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import { classes } from "./classes";
 import styles from "./Feedback.module.css";
 
 /** Appears only when something takes longer, so quick answers do not flicker. */
@@ -11,6 +12,11 @@ export function Loading({ children = "Loading…" }: { children?: ReactNode }) {
       {children}
     </p>
   );
+}
+
+/** The same in a line that is there already, such as a field for searching. */
+export function Busy() {
+  return <span className={classes(styles.ring, styles.late)} aria-hidden />;
 }
 
 /** What went wrong and, where the server said so, in which rows. */

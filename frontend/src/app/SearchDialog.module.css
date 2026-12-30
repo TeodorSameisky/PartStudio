@@ -62,11 +62,11 @@
   align-items: baseline;
   padding: 0.35rem 0.5rem;
   border-radius: var(--radius);
-  cursor: pointer;
+  text-decoration: none;
 }
 
 .item[data-highlighted] {
-  background: var(--hover);
+  background: var(--marked);
 }
 
 .item b {

@@ -1,11 +1,12 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { SearchArea } from "@/api";
 import { areaNames, searchQuery } from "@/features/search/queries";
+import { Busy } from "@/ui/Feedback";
 import styles from "./SearchDialog.module.css";
 
 interface Hit {
@@ -35,17 +36,23 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
 function Finder({ onClose }: { onClose: () => void }) {
   const [typed, setTyped] = useState("");
   const wanted = typed.trim();
+  const [asked, setAsked] = useState("");
   // Enter came before the answer, as it does when somebody types fast or scans a label.
   const [entered, setEntered] = useState(false);
   const marked = useRef(false); // by somebody, with the arrow keys
-  const navigate = useNavigate();
   const router = useRouter();
   const { data, error, isFetching, isPending, isPlaceholderData } = useQuery({
-    ...searchQuery(wanted, 5),
-    enabled: wanted.length > 0,
+    ...searchQuery(asked, 5),
+    enabled: asked.length > 0,
     placeholderData: keepPreviousData,
   });
-  const answered = !isPending && !isPlaceholderData;
+  const answered = asked === wanted && !isPending && !isPlaceholderData;
+
+  useEffect(() => {
+    // After a short pause, so that not every letter is a request. Who presses Enter is done.
+    const timer = setTimeout(() => setAsked(wanted), entered ? 0 : 150);
+    return () => clearTimeout(timer);
+  }, [wanted, entered]);
 
   const found = wanted && data ? data.areas.filter((area) => area.items.length > 0) : [];
   // What must be meant comes first, so that Enter opens it.
@@ -56,14 +63,14 @@ function Finder({ onClose }: { onClose: () => void }) {
     items: area.items.map((item): Hit => ({ ...item, key: `${area.area} ${item.key}` })),
   }));
   if (found.length > 0) {
-    const all = { key: "all", name: "Show all results", about: "", link: "" };
+    const { href } = router.buildLocation({ to: "/search", search: { q: wanted } });
+    const all = { key: "all", name: "Show all results", about: "", link: href };
     groups.push({ label: "", items: [all] });
   }
 
   const go = (hit: Hit) => {
     onClose();
-    if (hit.link) router.history.push(hit.link);
-    else navigate({ to: "/search", search: { q: wanted } });
+    router.history.push(hit.link);
   };
 
   useEffect(() => {
@@ -75,7 +82,7 @@ function Finder({ onClose }: { onClose: () => void }) {
 
   const status = error
     ? error.message
-    : wanted && data && !isFetching && found.length === 0
+    : answered && found.length === 0
       ? `Nothing found for “${wanted}”.`
       : null;
 
@@ -111,6 +118,7 @@ function Finder({ onClose }: { onClose: () => void }) {
             setEntered(true);
           }}
         />
+        {isFetching && <Busy />}
       </div>
       <Autocomplete.Status className={styles.status}>{status}</Autocomplete.Status>
       <Autocomplete.List className={styles.list}>
@@ -127,7 +135,12 @@ function Finder({ onClose }: { onClose: () => void }) {
                   key={hit.key}
                   value={hit}
                   className={styles.item}
-                  onClick={() => go(hit)}
+                  render={<a href={hit.link} />}
+                  onClick={(event) => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey) return; // to a new tab
+                    event.preventDefault();
+                    go(hit);
+                  }}
                 >
                   <b>{hit.name}</b>
                   <span>{hit.about}</span>

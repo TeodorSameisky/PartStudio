@@ -41,37 +41,6 @@
   padding-inline: 0.6rem;
 }
 
-.search {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  inline-size: 100%;
-  min-block-size: var(--control);
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--muted);
-  text-align: start;
-  cursor: pointer;
-}
-
-.search:hover {
-  color: var(--ink);
-}
-
-.search kbd {
-  margin-inline-start: auto;
-  font: var(--text-small) var(--font);
-}
-
-/* A touch screen has no keys to press. */
-@media (pointer: coarse) {
-  .search kbd {
-    display: none;
-  }
-}
-
 .group + .group {
   margin-block-start: 1.1rem;
 }
@@ -84,39 +53,58 @@
   font-weight: 400;
 }
 
-.group a {
+.entry {
   display: flex;
   gap: 0.6rem;
   align-items: center;
+  inline-size: 100%;
   min-block-size: 1.875rem;
   padding: 0.2rem 0.6rem;
+  border: 0;
   border-radius: var(--radius);
+  background: none;
+  text-align: start;
   text-decoration: none;
+  cursor: pointer;
 }
 
-.group a:hover {
+.entry:is(:hover, [aria-current]) {
   background: var(--hover);
 }
 
-.group a[aria-current] {
-  background: var(--hover);
+.entry[aria-current] {
   font-weight: 600;
 }
 
-.group svg {
+.entry svg {
   flex: none;
   color: var(--muted);
 }
 
-.group a[aria-current] svg {
+.entry[aria-current] svg {
   color: var(--ink);
 }
 
+.entry kbd,
 .number {
   margin-inline-start: auto;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
   font-weight: 400;
+}
+
+.entry kbd {
+  font: var(--text-small) var(--font);
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A touch screen has no keys to press. */
+@media (pointer: coarse) {
+  .entry kbd {
+    display: none;
+  }
 }
 
 .who {

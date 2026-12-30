@@ -111,21 +111,27 @@ function Navigation({ onSearch }: { onSearch: () => void }) {
       <Link to="/" className={styles.brand}>
         PartStudio
       </Link>
-      {(library || products) && (
-        <button type="button" className={styles.search} onClick={onSearch}>
-          <Search size={14} aria-hidden />
-          Search
-          <kbd>Ctrl K</kbd>
-        </button>
-      )}
       <nav aria-label="Main">
-        <Group>
-          {(library || products) && (
+        {(library || products) && (
+          <Group>
+            <li>
+              <button
+                type="button"
+                className={styles.entry}
+                aria-haspopup="dialog"
+                aria-keyshortcuts="Control+K"
+                onClick={onSearch}
+              >
+                <Search size={16} aria-hidden />
+                Search
+                <kbd aria-hidden>Ctrl K</kbd>
+              </button>
+            </li>
             <Entry to="/reviews" icon={Inbox} after={<WaitingReviews />}>
               Reviews
             </Entry>
-          )}
-        </Group>
+          </Group>
+        )}
         {library && (
           <Group title="Library">
             <Entry to="/parts" icon={Cpu}>
@@ -198,7 +204,7 @@ function Entry({
   const inside = [to, ...also].some((area) => `${address}/`.startsWith(`${area}/`));
   return (
     <li>
-      <Link to={to} aria-current={inside ? "true" : undefined}>
+      <Link to={to} className={styles.entry} aria-current={inside ? "true" : undefined}>
         <Icon size={16} aria-hidden />
         {children}
         {after}

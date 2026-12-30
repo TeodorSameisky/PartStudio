@@ -3,6 +3,7 @@ import {
   button,
   complaints,
   drawing,
+  everybodyCanUse,
   expect,
   heading,
   openWindow,
@@ -347,4 +348,21 @@ test("a dialog does not move on to the part that the search opens", async ({ as 
   await ada.keyboard.press("Enter");
   await expect(heading(ada, "2101-001")).toBeFocused();
   await expect(ada.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the search stays open while its hits go to new tabs", async ({ as }) => {
+  const dana = await as("dana");
+  await dana.goto("/products");
+  await button(dana, "Search").click();
+  await dana.keyboard.type("gate driver");
+  const hit = dana.getByRole("option", { name: "Drives two half bridges" });
+  await expect(hit).toBeVisible();
+  await everybodyCanUse(dana, "the search");
+  const opening = dana.context().waitForEvent("page");
+  await hit.click({ modifiers: ["ControlOrMeta"] });
+  await expect(heading(await opening, "Gate driver")).toBeVisible();
+  await expect(hit).toBeVisible();
+  await hit.click();
+  await expect(heading(dana, "Gate driver")).toBeVisible();
+  await expect(hit).toHaveCount(0);
 });
