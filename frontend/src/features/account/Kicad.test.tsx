@@ -91,7 +91,7 @@ test("the panel in KiCad needs only the address, and can be disconnected", async
   await press(user, "Set up the panel");
   const dialog = await screen.findByRole("dialog", { name: "Set up the panel" });
   expect(within(dialog).getByText("https://plm.example.com")).toBeDefined();
-  expect(document.activeElement).toBe(within(dialog).getByRole("list"));
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("list")));
   await press(user, "Done");
 
   const panel = {
