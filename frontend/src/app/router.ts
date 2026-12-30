@@ -10,6 +10,8 @@ export const router = createRouter({
   parseSearch,
   stringifySearch,
   scrollRestoration: true,
+  // Another part is another page. Otherwise an open dialog would stay and add its MPN to that part.
+  defaultRemountDeps: ({ params }) => params,
   // Pages start to load when the pointer rests on a link. The query cache decides what is fresh.
   defaultPreload: "intent",
   defaultPreloadDelay: 100,

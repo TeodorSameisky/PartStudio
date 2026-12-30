@@ -88,6 +88,8 @@ export function PartPage() {
 
 - The queries of a subject are in its `queries.ts`. The route loads the main one before the page appears.
   Slower ones start there too, and their section shows that it is loading.
+- A page that changes to another item, such as the next part, is built anew. Nothing that was open or typed for
+  the last one stays, so no page has to reset its own state.
 - `Page` gives every page the same head: the way back, title, a line about it, status, and tools on
   the right. It also sets the title of the tab.
 - A page never formats a date or an amount itself, and never writes the word for a code. That is what

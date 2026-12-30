@@ -335,3 +335,16 @@ test("the search finds a part from every page", async ({ as }) => {
   await dana.getByRole("searchbox").press("Enter");
   await expect(heading(dana, "Gate driver")).toBeVisible();
 });
+
+test("a dialog does not move on to the part that the search opens", async ({ as }) => {
+  const ada = await as("ada");
+  await ada.goto("/parts/1102-011");
+  await button(ada, "Add an MPN").click();
+  await expect(openWindow(ada)).toBeVisible();
+  await ada.keyboard.press("Control+k");
+  await expect(ada.getByRole("combobox", { name: "Search parts, MPNs" })).toBeFocused();
+  await ada.keyboard.type("2101-001");
+  await ada.keyboard.press("Enter");
+  await expect(heading(ada, "2101-001")).toBeFocused();
+  await expect(ada.getByRole("dialog")).toHaveCount(0);
+});
