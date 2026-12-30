@@ -198,9 +198,9 @@ def test_the_symbol_of_a_part_has_all_its_fields():
     node = parse(placed.text)
     assert (placed.name, node.values) == ("1102-001", ["1102-001"])
     assert [unit.values[0] for unit in node.all("symbol")] == [
-        "1102-001_0_1",
-        "1102-001_1_1",
-        "1102-001_2_1",
+        "1102-001_0_0",
+        "1102-001_1_0",
+        "1102-001_2_0",
     ]
     texts = {name: item.values[-1] for name, item in fields_of(node).items()}
     assert texts == {"Reference": "R", "Datasheet": "", **fields}
@@ -228,6 +228,16 @@ def test_a_part_is_only_left_out_of_simulations_if_its_symbol_says_so():
         assert switches(text, "R_0603")[2] is True
 
 
+def test_the_symbol_of_a_part_has_one_body_style_that_stands_for_all():
+    """KiCad's panel places a part in no certain style: wires would not follow its pins."""
+    other = f'(symbol "Gate_1_2" {pin("1")} {pin("2")}) (symbol "Gate_1_1"'
+    gate = symbol("Gate", more="(body_styles demorgan)").replace('(symbol "Gate_1_1"', other)
+    node = parse(of_part(take("Gate", gate), "X", {}, "SO-14").text)
+    assert [(unit.number, unit.style) for unit in units_of(node)] == [(0, 0), (1, 0)]
+    assert len(list(units_of(node)[1].node.all("pin"))) == 2
+    assert node.get("body_styles") is None
+
+
 @pytest.mark.parametrize(
     ("footprint", "numbers"), [("SOT-23", ["3", "[1,2]", "4"]), ("SO-8", ["1", "[2,3]", "4"])]
 )
@@ -235,7 +245,7 @@ def test_the_pins_of_a_part_have_the_numbers_of_its_pads(footprint, numbers):
     text = of_part(
         take("Q", symbol("Q", ["1", "[2,3]", "4"], more=MAPPED)), "Q1", {}, footprint
     ).text
-    [unit] = [item for item in parse(text).all("symbol") if item.values == ["Q1_1_1"]]
+    [unit] = [item for item in parse(text).all("symbol") if item.values == ["Q1_1_0"]]
     assert [pin.value("number") for pin in unit.all("pin")] == numbers
     # Otherwise KiCad would apply it again if somebody chooses that footprint by hand.
     assert symbol_facts(text)["pads"] == {}

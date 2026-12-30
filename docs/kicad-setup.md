@@ -125,6 +125,7 @@ once.
 | A part has no drawing. | Install the update of the package. If this does not help, close KiCad and open it again. |
 | KiCad does not get the parts any more. | Sign in to PartStudio with your browser. KiCad pauses when you have not done this for 30 days, or for as long as your administrator has set. |
 | The panel asks you to sign in again. | Click **Sign in**. This happens after the same time, or when the panel was disconnected in PartStudio. |
+| The wires do not follow when you drag a part from the panel (key `G`). | Parts that you placed in 2026 can have this fault of KiCad. Press `E` on the part and click **OK**. |
 | A part is missing in the simulation. | Parts that you placed in 2026 can be excluded from it. Select them, open **Edit**, **Attributes**, and click **Exclude from Simulation** until it has no tick. |
 | You have lost the address or the file. | Disconnect the computer in PartStudio and connect it again. Under **Manage…**, remove the old repository and add the new address. Put the new file in the place of the old one. |
 

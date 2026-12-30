@@ -292,7 +292,8 @@ def of_part(symbol: Symbol, name: str, fields: Mapping[str, str], footprint: str
     Every pin gets the number of its pad. A pin map would not work here: it is for a footprint in
     a certain library, and a tool that copies both into a project gives the library another name.
     """
-    text, node = symbol.text, parse(symbol.text)
+    text = _in_one_style(symbol.text)
+    node = parse(text)
     replaced = node.all("pin_maps", "associated_footprints", "in_bom", "on_board")
     edits = [*_renamed(text, node, name), *(without(text, item) for item in replaced)]
     pads = _pin_maps(node).get(footprint, {})
@@ -310,6 +311,22 @@ def of_part(symbol: Symbol, name: str, fields: Mapping[str, str], footprint: str
     first = min((item.start for item in known.values()), default=node.end - 1)
     edits.append(Edit(first, first, "".join(f"{piece}\n\t\t" for piece in added)))
     return Symbol(name, symbol.version, apply(text, edits))
+
+
+def _in_one_style(text: str) -> str:
+    """The first body style, as the one that stands for all.
+
+    KiCad 11 places a part from its panel in style 0, which means every style at once. It would
+    draw them on top of each other, and lose the wires at every pin that belongs to one of them.
+    """
+    node = parse(text)
+    edits = [without(text, item) for item in node.all("body_styles")]
+    for unit in units_of(node):
+        if unit.style > 1:
+            edits.append(without(text, unit.node))
+        elif found := _NAME.match(text, unit.node.start):
+            edits.append(Edit(found.end(1) - 1, found.end(1), "0"))
+    return apply(text, edits)
 
 
 def _renumbered(text: str, pin: Node, number: str) -> Edit:

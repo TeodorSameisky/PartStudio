@@ -202,6 +202,11 @@ files of the part, and then it is at the pointer in the schematic.
 - **If a pin belongs to a pad with another number**, KiCad 11 keeps this in a table of the symbol that names the
   footprint with its library. In a project the library has another name, and KiCad would not find the entry. So
   the pins of a placed symbol get the numbers of the pads themselves.
+- **Only the first body style of a symbol is placed.** A second one is for example the De Morgan form of a gate.
+  KiCad's panel places a part in style 0, which stands for all styles at once. KiCad would draw them on top of
+  each other. And it looks for the ends of wires only at pins that belong to all styles, so dragging the part would
+  leave its wires behind. That is a fault of KiCad: its symbol chooser places the part in style 1. PartStudio
+  avoids it by writing the pins of a placed symbol into style 0 too. The package keeps all styles.
 - **KiCad does not notice later changes** of a part that was placed like this. Placing it again replaces
   the copy.
 - **The page has no links.** KiCad would open them in the panel, and there is no way back.
@@ -280,6 +285,7 @@ Three more attempts did not repeat this. The cause is not known.
 | And parts from the panel, without the package? | The same result, with everything copied into the project |
 | Do pins with other pad numbers work? | Yes, both ways lead to the same pads. |
 | Are parts from the panel simulated? | Yes. The netlist for SPICE has resistors and capacitors with their values. It was empty until 2026-12-30, because PartStudio excluded every symbol without a model. |
+| What happens to a second body style? | A gate with two of them is drawn once. After KiCad has saved the symbol, its pins are still in style 0. |
 | Are KiCad's own symbols read without a loss? | All 7,764 were read and written again without an error. |
 | Does KiCad read what PartStudio wrote? | Yes, it draws all symbols and footprints of the example. |
 | Can a 3D model be put into a footprint? | Yes. KiCad draws it on the board and exports it. A board stores a model that is used often only once. |
@@ -291,14 +297,15 @@ Measured without KiCad, with 10,000 parts: a category with 5,001 of them takes 1
 panel a search takes at most 0.1 seconds. A first Git copy took 0.8 seconds and a change 1.4 seconds, with the
 Git server on the same computer.
 
-**Not tried yet:** the corrected signing out in the real KiCad, a real repository on GitHub, a slow network, KiCad on
-macOS or Linux, and the Design Workspace.
+**Not tried yet:** in the windows of the real KiCad, the corrected signing out, and whether wires now follow a part
+that is dragged. Also a real repository on GitHub, a slow network, KiCad on macOS or Linux, and the Design Workspace.
 The browser tests use an imitated KiCad for the panel (`frontend/e2e/kicad.ts`), made from its source code.
 
 ## Sources
 
 - KiCad's source code: [panel](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/eeschema/widgets/panel_remote_symbol.cpp),
   [saving a part](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/eeschema/remote_symbol_import_job.cpp),
+  [placing it](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/eeschema/remote_symbol_import_utils.cpp),
   [sign-in](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/common/remote_provider_client.cpp),
   [HTTP library](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/eeschema/sch_io/http_lib/sch_io_http_lib.cpp),
   [package manager](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/kicad/pcm/pcm.cpp),
