@@ -17,7 +17,7 @@ from partstudio.interfaces.mcp.registry import Arguments, Facts, tool
 from partstudio.platform.identity.models import User
 from partstudio.platform.identity.privileges import Privilege
 from partstudio.platform.reviews.inbox import Item, inbox
-from partstudio.platform.reviews.models import Reviewable, State, Step
+from partstudio.platform.reviews.models import Reviewable, State
 from partstudio.platform.reviews.workflow import followers
 
 VIEWS = (Privilege.PART_VIEW, Privilege.PRODUCT_VIEW)
@@ -39,7 +39,7 @@ def my_reviews(user: User, wanted: Arguments) -> Facts:
         "waiting_for_me": _rows(found.waiting, _changes),
         "asked_someone_else": _rows(found.others),
         "my_open_work": [
-            {**row, "returned": bool(item.move and item.move.step == Step.RETURNED)}
+            {**row, "returned": item.returned}
             for item, row in zip(found.own, _rows(found.own), strict=True)
         ],
     }

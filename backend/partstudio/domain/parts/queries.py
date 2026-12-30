@@ -150,11 +150,17 @@ def open_states(parts: Iterable[Part]) -> dict[UUID, str]:
 
 def values_for(parts: Iterable[Part]) -> dict[UUID, dict[UUID, str]]:
     """The readable values of each part's shown revision: {part: {parameter: value}}."""
-    by_revision = {part.shown_id: part.pk for part in parts}
-    found: dict[UUID, dict[UUID, str]] = {pk: {} for pk in by_revision.values()}
-    values = ParameterValue.objects.filter(revision__in=list(by_revision))
+    shown = {part.pk: part.shown_id for part in parts}
+    values = values_of(shown.values())
+    return {part: values[revision] for part, revision in shown.items()}
+
+
+def values_of(revisions: Iterable[UUID]) -> dict[UUID, dict[UUID, str]]:
+    """The readable values of these revisions: {revision: {parameter: value}}."""
+    found: dict[UUID, dict[UUID, str]] = {pk: {} for pk in revisions}
+    values = ParameterValue.objects.filter(revision__in=list(found))
     for value in values.select_related("parameter"):
-        found[by_revision[value.revision_id]][value.parameter_id] = value.shown
+        found[value.revision_id][value.parameter_id] = value.shown
     return found
 
 

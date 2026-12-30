@@ -10,6 +10,13 @@ interface Message {
   data: string;
 }
 
+/** The files that KiCad gets with this message, by their type. */
+export function placed({ data }: Message): Map<string, string> {
+  const text = (data: string) => Buffer.from(data, "base64").toString();
+  const files: { type: string; content: string }[] = JSON.parse(text(data));
+  return new Map(files.map(({ type, content }) => [type, text(content)]));
+}
+
 /** Plays KiCad with its panel “Remote Symbols”, as far as PartStudio notices anything of it. */
 export class Kicad {
   readonly page: Page;

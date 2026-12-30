@@ -14,7 +14,7 @@ Decided by the project owner:
 
 - The Oracle archive is dropped, and with it the legacy workspace and the three-database design.
 - Storage came first. KiCad is the first EDA tool that is connected, in version 11 or newer.
-- Engineers upload symbol, footprint and 3D model together, and somebody reviews them in PartStudio. KiCad gets the parts over HTTP, the files as a package for its package manager, and both in a panel beside the schematic.
+- Engineers upload symbol, footprint and 3D model together, and somebody reviews them in PartStudio. KiCad gets the parts over HTTP, the files as a package for its package manager, and both in a panel beside the schematic. From this panel a reviewer can also try a part in KiCad before they decide.
 - KiCad's Design Workspace (MDW) is new and may follow once it has settled. The copy of the library in a Git repository prepares for it.
 - Several EDA tools are supported per KPN.
 - Hosting is a Coolify instance that deploys automatically from this repository.
@@ -87,7 +87,7 @@ A part can have CAD data for each EDA tool, separate from its electrical definit
 - **A new part is approved together with its CAD data**, by one person in one step. Later changes of the CAD data have a review of their own.
 - PartStudio compares the pins of the symbol with the pads of the footprint. A pin without a pad has to be corrected before the review. A pad without a pin is a note for the reviewer.
 - A different physical package still means a different KPN, so every approved MPN fits. Several footprints for the *same* package, such as dense and hand-solder, are not possible yet.
-- KiCad gets only approved parts with approved CAD data.
+- KiCad gets only approved parts with approved CAD data. The one exception is a part in review that somebody tries from KiCad's panel. The schematic marks it as not approved.
 
 ### 4.2 The library of symbols and footprints
 
@@ -346,7 +346,7 @@ What is special about a tool stays in a module of its own: how its files are rea
 - The access belongs to a person and ends with them. Each computer has a key of its own, which can only read the library.
 - KiCad pauses when its user has not signed in to PartStudio for 30 days (a setting), for the same reason as AI clients do.
 - Parts marked *do not use* stay in KiCad with a warning, so that old designs keep their data.
-- Nothing can be changed in PartStudio from KiCad.
+- Nothing can be changed in PartStudio from KiCad. Whoever has tried a part there decides about it in the browser.
 - If PartStudio cannot be reached, only the list of parts is missing. Schematics, boards and the installed symbols and footprints stay as they are.
 
 Importing the existing PADS library needs its text (ASCII) export. Binary PADS files can be stored but should not be expected to be readable.

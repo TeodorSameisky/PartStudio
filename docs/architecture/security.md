@@ -150,10 +150,10 @@ give it orders. Clients are told to treat such texts as data, but PartStudio doe
 
 ## KiCad
 
-KiCad gets the approved library and nothing else, in the name of one person. That person needs the
-privileges `part.view` and `cad.download`, and must have signed in to PartStudio within
-`KICAD_SIGN_IN_DAYS`. Otherwise KiCad gets no more data until the next sign-in. So the identity provider
-still decides who has access.
+KiCad gets the approved library, in the name of one person. Only its panel also gets what is in review, marked
+as not approved. That person needs the privileges `part.view` and `cad.download`, and must have signed in to
+PartStudio within `KICAD_SIGN_IN_DAYS`. Otherwise KiCad gets no more data until the next sign-in. So the identity
+provider still decides who has access.
 
 **The HTTP library and the package manager cannot sign in.** For them each computer has a key:
 
@@ -171,11 +171,14 @@ still decides who has access.
   those of AI clients.
 - KiCad can only give the page an address. So it gets one that works once and only for a minute. It leaves a
   signed cookie that scripts cannot read and that is sent only to the API. The cookie is no session: it is
-  accepted by six operations that read, and a test calls all others with it and expects a refusal.
+  accepted by the few operations that the page needs. They only read, and a test calls all others with it and
+  expects a refusal.
 - KiCad keeps the cookie, also when somebody signs out there. PartStudio removes it as soon as KiCad opens the
   page without a token.
 
-**Nothing from KiCad changes anything** in PartStudio. New symbols come in through the browser.
+**Nothing from KiCad changes anything** in PartStudio. New symbols come in through the browser, and reviews are
+decided there. The panel does show which reviews wait for its person. For this list PartStudio looks at their right
+to approve, but the panel never gets it.
 
 ## Outgoing requests
 

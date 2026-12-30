@@ -8,7 +8,8 @@ There are two ways, and you can use both:
 - **[In KiCad's own lists](#in-kicads-own-lists).** The parts are in the symbol chooser, and a package brings
   their symbols and footprints.
 - **[In a panel beside the schematic](#in-a-panel-beside-the-schematic).** It has a search, shows drawings and
-  values, and places a part with one click. It is set up faster, because it only needs an address.
+  values, and places a part with one click. It also has the parts in review. It is set up faster, because it only
+  needs an address.
 
 The pictures come from a pre-release of KiCad 11 on Windows and from the example library at
 `http://localhost:8765`. Yours has another address. If your KiCad speaks German, the names of the buttons are
@@ -100,6 +101,20 @@ The parts then appear in the panel. It takes its colours from Windows, here the 
 - **The plus sign puts the part at the pointer.** Click into the schematic to place it.
 - **The symbol is copied into the project**, into the folder `RemoteLibrary`. The footprint is copied too if your
   package does not have it.
+
+### Try a part before it is approved
+
+The tab **Reviews** shows what waits for your decision, and your own work. Place such a part in an empty project
+to see how it can be wired, simulated or laid out.
+
+<img src="kicad-setup/review.png" width="460" alt="The tab Reviews of the panel, and a part in the schematic with “Not approved” below its value">
+
+- **The part is placed as it would be after the approval.** Only the words *Not approved* are added.
+- **The key `D` opens the review** in your browser. You approve or return it there.
+- **Place it again** when it has changed during the review.
+- **After the approval, place the part from the tab Parts.** What you have tried stays as it is, with its mark.
+
+MPNs and PCBs are not in this tab, because there is nothing to place.
 
 ## Updates
 

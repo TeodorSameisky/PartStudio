@@ -80,29 +80,7 @@
 }
 
 .tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.25rem;
   margin-block-end: 1.25rem;
-  border-block-end: 1px solid var(--line);
-}
-
-.tabs a {
-  padding: 0.35rem 0 0.5rem;
-  border-block-end: 2px solid transparent;
-  color: var(--muted);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.tabs a:hover {
-  color: var(--ink);
-}
-
-.tabs a[aria-current] {
-  border-color: var(--ink);
-  color: var(--ink);
-  font-weight: 550;
 }
 
 .columns {

@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { classes } from "./classes";
 import styles from "./Page.module.css";
+import { PageTabs } from "./Tabs";
 
 interface PageProps {
   /** The name of the thing or list the page is about. */
@@ -46,9 +47,9 @@ export function Page({ title, tab, trail, lead, meta, tools, tabs, size, childre
         {tools && <div className={styles.tools}>{tools}</div>}
       </header>
       {tabs && (
-        <nav aria-label={title} className={styles.tabs}>
-          {tabs}
-        </nav>
+        <div className={styles.tabs}>
+          <PageTabs label={title}>{tabs}</PageTabs>
+        </div>
       )}
       {children}
     </main>

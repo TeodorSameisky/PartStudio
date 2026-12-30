@@ -39,9 +39,11 @@ flowchart LR
 
 The HTTP library and the package belong together: one has only data, the other only files. The panel does
 not need either of them. All of them offer the same parts: approved, with approved CAD data
-(`domain/cad/catalogue.py`).
+(`domain/cad/catalogue.py`). The panel also has what is in review, see
+[Trying a part before its approval](#trying-a-part-before-its-approval).
 
-Why it is done in this way is in [decision 0013](decisions/0013-three-ways-into-kicad.md).
+Why it is done in this way is in [decision 0013](decisions/0013-three-ways-into-kicad.md) and
+[decision 0018](decisions/0018-try-parts-in-kicad-before-they-are-approved.md).
 
 ## KiCad's files
 
@@ -149,7 +151,7 @@ inside the footprints, and Git LFS must not be used.
 ## Remote Symbols panel
 
 KiCad shows a page of PartStudio in a panel beside the schematic. It has a search, a filter by category, and
-for each part the drawings, values and MPNs. One click places the part.
+for each part the drawings, values and MPNs. One click places the part. A second tab has the reviews.
 
 ### Signing in
 
@@ -211,6 +213,31 @@ files of the part, and then it is at the pointer in the schematic.
   the copy.
 - **The page has no links.** KiCad would open them in the panel, and there is no way back.
 
+### Trying a part before its approval
+
+The page of a review shows drawings and what is different. It does not show how a part can be wired, simulated or
+laid out. So the tab “Reviews” places what is in review. It has the three lists of the page “Reviews”, with
+everything that a schematic can have (`domain/cad/trials.py`):
+
+| Review | What is placed |
+|---|---|
+| A new part | The part with the CAD data that go along |
+| A new revision of a part | The part with its new values and its approved CAD data |
+| The CAD data of a part | The approved part with the new symbol and footprint |
+| A change of the library | As few parts as show every new symbol and footprint, each in a row of its own |
+
+MPNs and PCBs have nothing to place. A symbol or footprint that no part uses cannot be tried in this way either.
+
+- **Nobody can take it for an approved part.** The schematic shows “Not approved” below the value. This is the
+  field `Approval`, so KiCad's BOM has it too. In the project the part goes into a library of its own,
+  `remote_partstudio_review`, and never replaces the approved one.
+- **The key `D` opens the review** and not the page of the part. People decide there: the panel can still only
+  read.
+- **What is decided cannot be placed any more.** What was placed before stays as it is, with its mark. A real design
+  needs the approved part, which has to be placed anew.
+- **The lists are those of the person**, although the panel never has the right to approve. PartStudio only looks
+  at this right to choose the rows, as it does for AI clients.
+
 ## The KiCad Library Convention
 
 `domain/cad/kicad/klc` checks symbols and footprints against the
@@ -231,6 +258,7 @@ Schematics and boards contain these names. If one of them changed, KiCad would n
 | Names of symbols and footprints | Fixed from their first approval on. The database refuses a change. |
 | `PartStudio`, and `PCM_PartStudio` in KiCad | `LIBRARY` and `NICKNAME` in `domain/cad/kicad/package.py`. The prefix `PCM_` is a setting of each person in KiCad and must stay as it is. |
 | `partstudio.library` | The ID of the package. With another one KiCad would install the library a second time. |
+| `partstudio` and `partstudio_review` | The libraries of the panel in a project, in `interfaces/api/components.py`. With another name, placing a part again would not replace the older copy. |
 | `KPN` | The field with the part number |
 | The address of PartStudio | It is in the link of every part, see [decision 0010](decisions/0010-permanent-link-of-a-part.md). |
 
@@ -245,6 +273,7 @@ the second number when somebody types it. The field `KPN` always has the number 
 | **Where people search** | In KiCad's symbol chooser | On a page of PartStudio inside KiCad | In KiCad's symbol chooser |
 | **New symbols and footprints** | The engineer installs an update | Come with the part | The engineer installs an update |
 | **A part has changed** | The rules check reports it | KiCad does not notice | KiCad offers the update |
+| **Parts in review** | No | In a tab of their own, to try them | No |
 | **Sign-in** | A key for each computer | In the browser | An account on the Git host |
 | **To set up on each computer** | One address and one file | One address | The address of the repository |
 | **How settled it is** | Both documented. Others use the HTTP library too. | Only described by schemas and source code | New in KiCad 11, switched off by default |
@@ -286,6 +315,7 @@ Three more attempts did not repeat this. The cause is not known.
 | Do pins with other pad numbers work? | Yes, both ways lead to the same pads. |
 | Are parts from the panel simulated? | Yes. The netlist for SPICE has resistors and capacitors with their values. It was empty until 2026-12-30, because PartStudio excluded every symbol without a model. |
 | What happens to a second body style? | A gate with two of them is drawn once. After KiCad has saved the symbol, its pins are still in style 0. |
+| Can a part in review be told from an approved one? | Yes. “Not approved” stands below its value and in the BOM. |
 | Are KiCad's own symbols read without a loss? | All 7,764 were read and written again without an error. |
 | Does KiCad read what PartStudio wrote? | Yes, it draws all symbols and footprints of the example. |
 | Can a 3D model be put into a footprint? | Yes. KiCad draws it on the board and exports it. A board stores a model that is used often only once. |
@@ -297,8 +327,9 @@ Measured without KiCad, with 10,000 parts: a category with 5,001 of them takes 1
 panel a search takes at most 0.1 seconds. A first Git copy took 0.8 seconds and a change 1.4 seconds, with the
 Git server on the same computer.
 
-**Not tried yet:** in the windows of the real KiCad, the corrected signing out, and whether wires now follow a part
-that is dragged. Also a real repository on GitHub, a slow network, KiCad on macOS or Linux, and the Design Workspace.
+**Not tried yet:** in the windows of the real KiCad, the corrected signing out, the tab “Reviews”, and whether wires
+now follow a part that is dragged. Also a real repository on GitHub, a slow network, KiCad on macOS or Linux, and the
+Design Workspace.
 The browser tests use an imitated KiCad for the panel (`frontend/e2e/kicad.ts`), made from its source code.
 
 ## Sources

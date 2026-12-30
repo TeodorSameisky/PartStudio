@@ -10,7 +10,7 @@
 <p>You need {% for privilege in missing %}{% if not forloop.first %} and {% endif %}the privilege “{{ privilege.label }}”{% endfor %} for this. Ask an administrator.</p>
 {% else %}
 <h1>Connect KiCad?</h1>
-<p>Its panel “Remote Symbols” then shows the approved parts in your name. It can never change anything.</p>
+<p>Its panel “Remote Symbols” then shows the approved parts and your reviews. It can never change anything.</p>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
   {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}

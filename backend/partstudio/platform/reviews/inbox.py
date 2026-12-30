@@ -1,6 +1,6 @@
 """What waits for a person, and what they can do about one record."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -43,6 +43,11 @@ class Item:
     asked: bool = False  # this person was asked by name
     move: Entry | None = None
 
+    @property
+    def returned(self) -> bool:
+        """A reviewer wants something changed."""
+        return self.move is not None and self.move.step == Step.RETURNED
+
 
 @dataclass
 class Inbox:
@@ -81,12 +86,14 @@ def _own(user: User, flow: Workflow[Any]) -> QuerySet[Any]:
     return flow.on_their_own(flow.shown().filter(Exists(mine), state__in=OPEN))
 
 
-def inbox(user: User) -> Inbox:
+def inbox(user: User, kinds: Collection[str] = ()) -> Inbox:
+    """Of all kinds of records, or only of some."""
+    flows = [flow for flow in workflows() if not kinds or flow.kind in kinds]
     found = Inbox()
-    for flow in workflows():
+    for flow in flows:
         asked = _asked_of(user, flow).order_by("submitted_at")[:MOST]
         found.waiting += [Item(flow, subject, asked=True) for subject in asked]
-    for flow in workflows():
+    for flow in flows:
         for subject in _decidable(user, flow).order_by("submitted_at")[:MOST]:
             target = found.others if subject.someone_asked else found.waiting
             target.append(Item(flow, subject))

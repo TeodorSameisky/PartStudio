@@ -56,7 +56,7 @@ def test_lists_do_not_need_a_query_per_row(ada, ben, boss, make_user, grow) -> N
     board, main = f"/pcb-revisions/{grow.board.pk}", f"/products/{grow.main.pk}"
     lists = "parts mpns library manufacturers products pcbs categories tags reviews reviews/count"
     insights = "parts-at-risk parts-without-mpn checks-due"
-    library = "kicad kicad/components kicad/components?q=No+mpn"
+    library = "kicad kicad/components kicad/components?q=No+mpn kicad/reviews"
     pages = {
         ada: [
             *(f"/{name}" for name in f"{lists} {library} price-lists search?q=No".split()),
@@ -64,7 +64,7 @@ def test_lists_do_not_need_a_query_per_row(ada, ben, boss, make_user, grow) -> N
             *(f"{address}/{name}" for address in (board, main) for name in ("health", "cost")),
             *(board, f"{board}/bom", f"{board}/comparison", main, f"{main}/history"),
         ],
-        ben: ["/reviews", "/reviews/count"],
+        ben: ["/reviews", "/reviews/count", "/kicad/reviews"],
         admin: [
             *("/audit-events?page_size=200", "/people", "/roles", "/group-roles"),
             *("/ai-clients", "/kicad/administration"),

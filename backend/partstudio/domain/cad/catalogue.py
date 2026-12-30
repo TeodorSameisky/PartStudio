@@ -4,17 +4,17 @@ A tool gets everything about a part at once, because it cannot come back for mor
 help to find a part. Which of them is bought is not decided in the schematic.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
 from django.db.models import QuerySet
 
 from partstudio.domain.cad.fitting import newest
-from partstudio.domain.cad.models import ItemVersion, PartCad, Tool
+from partstudio.domain.cad.models import Assignment, ItemVersion, PartCad, Tool
 from partstudio.domain.cad.values import parameters_of, value_of
-from partstudio.domain.parts.models import MpnUse, Part
-from partstudio.domain.parts.queries import has_words, values_for
+from partstudio.domain.parts.models import MpnUse, Part, PartRevision
+from partstudio.domain.parts.queries import has_words, values_of
 from partstudio.platform.reviews.models import State
 
 # Names that a tool has a meaning for, and the one of the part number.
@@ -24,6 +24,7 @@ RESERVED = {"reference", "value", "footprint", "datasheet", "description", "keyw
 @dataclass(frozen=True)
 class Entry:
     part: Part
+    revision: PartRevision  # what it says about the part
     symbol: ItemVersion
     footprint: ItemVersion | None
     value: str
@@ -33,7 +34,7 @@ class Entry:
     @property
     def description(self) -> str:
         """Begins with the warning, if the part should not be used any more."""
-        text = self.part.shown.description
+        text = self.revision.description
         return f"{self.part.warning}. {text}" if self.part.warning else text
 
     @property
@@ -65,20 +66,29 @@ def entries(parts: Iterable[Part], tool: str = Tool.KICAD) -> list[Entry]:
     cad = {row.part_id: row.current for row in approved.select_related("current")}
     # Thousands of parts share a few symbols, so each is read only once.
     items = {pk for one in cad.values() for pk in (one.symbol_id, one.footprint_id) if pk}
-    versions = newest(items)
-    parameters, known, mpns = parameters_of(parts), values_for(parts), _mpns(parts)
+    chosen = [(part, part.shown, cad[part.pk]) for part in parts if part.pk in cad]
+    return entries_with(chosen, newest(items))
+
+
+def entries_with(
+    chosen: Sequence[tuple[Part, PartRevision, Assignment]], versions: Mapping[UUID, ItemVersion]
+) -> list[Entry]:
+    """Parts as one of their revisions describes them, with this CAD data in these versions."""
+    parts = [part for part, _, _ in chosen]
+    parameters, mpns = parameters_of(parts), _mpns(parts)
+    known = values_of(revision.pk for _, revision, _ in chosen)
     found = []
-    for part in parts:
-        assignment, values = cad.get(part.pk), known[part.pk]
-        if assignment is None or assignment.symbol_id is None:
+    for part, revision, cad in chosen:
+        if cad.symbol_id is None:
             continue
-        own = parameters.get(part.category_id, [])
+        own, values = parameters.get(part.category_id, []), known[revision.pk]
         found.append(
             Entry(
                 part=part,
-                symbol=versions[assignment.symbol_id],
-                footprint=versions[assignment.footprint_id] if assignment.footprint_id else None,
-                value=assignment.value or value_of(part, own, values),
+                revision=revision,
+                symbol=versions[cad.symbol_id],
+                footprint=versions[cad.footprint_id] if cad.footprint_id else None,
+                value=cad.value or value_of(revision, own, values),
                 parameters=[(one.name, values[one.pk]) for one in own if one.pk in values],
                 mpns=mpns.get(part.pk, []),
             )

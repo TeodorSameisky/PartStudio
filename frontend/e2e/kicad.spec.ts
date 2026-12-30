@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { Kicad } from "./kicad";
+import { Kicad, placed } from "./kicad";
 import { accessible, button, everybodyCanUse, expect, fits, heading, test } from "./test";
 
 test("a part is found in the panel, looked at and placed", async ({ as, browser }) => {
@@ -29,12 +29,43 @@ test("a part is found in the panel, looked at and placed", async ({ as, browser 
   const message = await kicad.hears("PLACE_COMPONENT");
   await kicad.answers(message);
   expect(message.parameters).toEqual({ library: "partstudio" });
-  const text = (data: string) => Buffer.from(data, "base64").toString();
-  const files: { type: string; name: string; content: string }[] = JSON.parse(text(message.data));
-  const placed = files.find((file) => file.type === "symbol");
-  expect(placed?.name).toBe("2101-001");
-  expect(text(placed?.content ?? "")).toContain('(symbol "2101-001"');
-  expect(files.some((file) => file.type === "footprint")).toBe(true);
+  const files = placed(message);
+  expect(files.get("symbol")).toContain('(symbol "2101-001"');
+  expect(files.has("footprint")).toBe(true);
+  expect(kicad.errors).toEqual([]);
+  await page.context().close();
+});
+
+test("a part in review is tried in the schematic before it is approved", async ({
+  as,
+  browser,
+}) => {
+  const ben = await as("ben");
+  const kicad = await Kicad.start(browser);
+  const { page } = kicad;
+  await kicad.signIn(ben);
+  await page.getByRole("tab", { name: "Parts" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: /^Reviews \d+ waiting for you$/ })).toBeFocused();
+  const row = page.getByRole("listitem").filter({ hasText: "1102-013" });
+  await row.getByRole("group").click();
+  await expect(row.getByText("The layout needs the values for pulses.")).toBeVisible();
+  await expect(row.getByRole("img", { name: /^Drawing of/ }).first()).toBeVisible();
+  await everybodyCanUse(page, "The panel, a review");
+
+  await button(page, "Place 1102-013 in the schematic").click();
+  const message = await kicad.hears("PLACE_COMPONENT");
+  await kicad.answers(message);
+  expect(message.parameters).toEqual({ library: "partstudio_review" });
+  const symbol = placed(message).get("symbol");
+  expect(symbol).toContain('(symbol "1102-013"');
+  expect(symbol).toContain('(property "Approval" "Not approved"');
+
+  // The key D in KiCad opens this address.
+  const [, review = ""] = symbol?.match(/\(property "Datasheet" "([^"]+)"/) ?? [];
+  await ben.goto(review);
+  await expect(heading(ben, "1102-013 revision 2")).toBeVisible();
+  await expect(button(ben, "Approve")).toBeVisible();
   expect(kicad.errors).toEqual([]);
   await page.context().close();
 });

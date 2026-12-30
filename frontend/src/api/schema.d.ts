@@ -2440,6 +2440,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kicad/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Trials */
+        get: operations["list_trials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/reviews/{kind}/{subject_id}/{kpn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trial
+         * @description The part as it would be. Its MPNs are the approved and the proposed ones.
+         */
+        get: operations["get_trial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kicad/reviews/{kind}/{subject_id}/{kpn}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trial Files
+         * @description Goes to a library of its own in the project, so that it never replaces an approved part.
+         */
+        get: operations["get_trial_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -6225,6 +6282,8 @@ export interface components {
             manufacturer: string;
             /** Mpn */
             mpn: string;
+            /** Approved */
+            approved: boolean;
         };
         /** NamedValue */
         NamedValue: {
@@ -6242,6 +6301,65 @@ export interface components {
             library: string;
             /** Data */
             data: string;
+        };
+        /**
+         * TrialRow
+         * @description A part that shows what is reviewed. A change of the library can have several.
+         */
+        TrialRow: {
+            /** Kind */
+            kind: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kpn */
+            kpn: string;
+            /** Description */
+            description: string;
+            /** What */
+            what: string;
+            state: components["schemas"]["State"];
+            /** Returned */
+            returned: boolean;
+        };
+        /**
+         * Trials
+         * @description The same lists as those of all reviews, with what a schematic can have.
+         */
+        Trials: {
+            /** Waiting */
+            waiting: components["schemas"]["TrialRow"][];
+            /** Others */
+            others: components["schemas"]["TrialRow"][];
+            /** Own */
+            own: components["schemas"]["TrialRow"][];
+        };
+        /** TrialDetail */
+        TrialDetail: {
+            /** Kpn */
+            kpn: string;
+            /** Category */
+            category: string;
+            /** Value */
+            value: string;
+            /** Description */
+            description: string;
+            symbol: components["schemas"]["ItemVersionInfo"];
+            footprint: components["schemas"]["ItemVersionInfo"] | null;
+            /** Pads */
+            pads: {
+                [key: string]: string[];
+            };
+            /** Footprint Installed */
+            footprint_installed: boolean;
+            /** Values */
+            values: components["schemas"]["NamedValue"][];
+            /** Mpns */
+            mpns: components["schemas"]["ComponentMpn"][];
+            /** Reason */
+            reason: string;
         };
         /** Jobs */
         Jobs: {
@@ -6592,6 +6710,9 @@ export type ComponentDetail = components['schemas']['ComponentDetail'];
 export type ComponentMpn = components['schemas']['ComponentMpn'];
 export type NamedValue = components['schemas']['NamedValue'];
 export type ComponentFiles = components['schemas']['ComponentFiles'];
+export type TrialRow = components['schemas']['TrialRow'];
+export type Trials = components['schemas']['Trials'];
+export type TrialDetail = components['schemas']['TrialDetail'];
 export type Jobs = components['schemas']['Jobs'];
 export type JobRequest = components['schemas']['JobRequest'];
 export type AuditQuery = components['schemas']['AuditQuery'];
@@ -12139,6 +12260,101 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentFiles"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_trials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trials"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_trial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                subject_id: string;
+                kpn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialDetail"];
+                };
+            };
+            /** @description It was not possible. The answer says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_trial_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                subject_id: string;
                 kpn: string;
             };
             cookie?: never;

@@ -145,6 +145,9 @@ fields and colours as the app, but it has no navigation and no links, because Ki
 them. It never loads itself again: KiCad has to do that, because it brings the sign-in each time.
 `src/panel/kicad.ts` speaks with KiCad, see [kicad.md](kicad.md#remote-symbols-panel).
 
+It is also the only page whose tabs have no address, because nobody can see one there. They are the `Tabs` of
+`src/ui`. Everywhere else tabs are links, which a page gets as `tabs`.
+
 ## Design
 
 PartStudio is a tool that people use all day. The design is calm, so that the data stands out.

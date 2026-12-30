@@ -11,6 +11,7 @@ flowchart LR
     engineer["Engineer<br>draws in KiCad"] -->|"symbol, footprint,<br>3D model"| check["Check<br>in PartStudio"]
     check --> review["Review<br>one person"]
     review -->|approved| master[("PartStudio<br>master")]
+    review -.->|"panel:<br>to try it"| kicad
     master -->|"HTTP library:<br>data of the parts"| kicad["KiCad"]
     master -->|"package:<br>symbols, footprints"| kicad
     master -->|"panel:<br>one complete part"| kicad
@@ -22,7 +23,8 @@ flowchart LR
 2. **Check.** PartStudio reads the files and puts the 3D model into the footprint. It compares pins with pads,
    checks the drawing against the library convention, and shows pictures. Pointing at a pin marks its pad.
 3. **Review.** One person approves everything together. The CAD data of a new part go along with the review of the
-   part, so nobody has to approve it twice. See [approval.md](approval.md#records-that-go-along).
+   part, so nobody has to approve it twice. See [approval.md](approval.md#records-that-go-along). They can place
+   the part in KiCad before they decide, see [kicad.md](kicad.md#trying-a-part-before-its-approval).
 4. **Publish.** The worker builds the package and writes the copy into the Git repository.
 5. **Use.** The part is in KiCad with its number, value and link.
 
@@ -69,12 +71,13 @@ flowchart TB
 - **What is special about a tool stays in one package**: its files in `domain/cad/kicad`, its requests in
   `interfaces/eda/kicad`. The rest speaks of symbols and footprints.
 - **What a tool may show is decided in one place**, `domain/cad/catalogue.py`: approved parts with approved CAD data.
+  `domain/cad/trials.py` is the only exception, for people who try a part before its approval.
 - **Slow work is done by the worker**: the 3D views, the package and the Git copy. They are requested in the
   transaction of the upload or the approval, see [platform.md](platform.md#jobs).
 
 ## The link in a symbol
 
-Every part that KiCad gets has the address of its page as its datasheet, so the key `D` opens it:
+Every approved part that KiCad gets has the address of its page as its datasheet, so the key `D` opens it:
 
 ```
 https://partstudio.example.com/parts/1102-001
@@ -115,5 +118,5 @@ depends on one names it. For another tool:
    footprints only together with a board.
 3. **Do the libraries of two tools have to be compared,** or is it enough to know which parts are ready in the new
    one?
-4. **May a part be used before its approval,** for example in a prototype? KiCad gets only approved parts. Until
-   then the engineer works with their own copy of symbol and footprint.
+4. **May a part be used before its approval,** for example in a prototype? KiCad's panel places a part in review so
+   that somebody can try it, and marks it as not approved. For the board of a prototype nothing else is planned.

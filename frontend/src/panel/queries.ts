@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api, read } from "@/api";
+import { api, read, type TrialRow } from "@/api";
 import { categoryQueries } from "@/features/parts/queries";
 
 export interface PanelSearch {
@@ -28,4 +28,29 @@ export const panelQueries = {
       ...kept,
     }),
   categories: () => ({ ...categoryQueries.all(), ...kept }),
+  /** What can be tried before somebody decides. */
+  trials: () =>
+    queryOptions({
+      queryKey: ["trials"],
+      queryFn: ({ signal }) => read(api.GET("/api/v1/kicad/reviews", { signal })),
+      refetchInterval: 60_000,
+      ...kept,
+    }),
+  trial: (trial: TrialRow) =>
+    queryOptions({
+      queryKey: ["trials", trial.kind, trial.id, trial.kpn],
+      queryFn: ({ signal }) =>
+        read(api.GET("/api/v1/kicad/reviews/{kind}/{subject_id}/{kpn}", { ...at(trial), signal })),
+      ...kept,
+    }),
 };
+
+/** What KiCad needs to place it. */
+export const files = {
+  part: (kpn: string) =>
+    read(api.GET("/api/v1/kicad/components/{kpn}/files", { params: { path: { kpn } } })),
+  trial: (trial: TrialRow) =>
+    read(api.GET("/api/v1/kicad/reviews/{kind}/{subject_id}/{kpn}/files", at(trial))),
+};
+
+const at = ({ kind, id, kpn }: TrialRow) => ({ params: { path: { kind, subject_id: id, kpn } } });

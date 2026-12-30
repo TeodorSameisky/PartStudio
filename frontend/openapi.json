@@ -9355,6 +9355,177 @@
         ]
       }
     },
+    "/api/v1/kicad/reviews": {
+      "get": {
+        "operationId": "list_trials",
+        "summary": "List Trials",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trials"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "KiCad's panel"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/reviews/{kind}/{subject_id}/{kpn}": {
+      "get": {
+        "operationId": "get_trial",
+        "summary": "Get Trial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "The part as it would be. Its MPNs are the approved and the proposed ones.",
+        "tags": [
+          "KiCad's panel"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/kicad/reviews/{kind}/{subject_id}/{kpn}/files": {
+      "get": {
+        "operationId": "get_trial_files",
+        "summary": "Get Trial Files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "kpn",
+            "schema": {
+              "title": "Kpn",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentFiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It was not possible. The answer says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Goes to a library of its own in the project, so that it never replaces an approved part.",
+        "tags": [
+          "KiCad's panel"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "operationId": "list_jobs",
@@ -19164,11 +19335,16 @@
           "mpn": {
             "title": "Mpn",
             "type": "string"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
           }
         },
         "required": [
           "manufacturer",
-          "mpn"
+          "mpn",
+          "approved"
         ],
         "title": "ComponentMpn",
         "type": "object"
@@ -19208,6 +19384,163 @@
           "data"
         ],
         "title": "ComponentFiles",
+        "type": "object"
+      },
+      "TrialRow": {
+        "description": "A part that shows what is reviewed. A change of the library can have several.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kpn": {
+            "title": "Kpn",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "returned": {
+            "title": "Returned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "kpn",
+          "description",
+          "what",
+          "state",
+          "returned"
+        ],
+        "title": "TrialRow",
+        "type": "object"
+      },
+      "Trials": {
+        "description": "The same lists as those of all reviews, with what a schematic can have.",
+        "properties": {
+          "waiting": {
+            "items": {
+              "$ref": "#/components/schemas/TrialRow"
+            },
+            "title": "Waiting",
+            "type": "array"
+          },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/TrialRow"
+            },
+            "title": "Others",
+            "type": "array"
+          },
+          "own": {
+            "items": {
+              "$ref": "#/components/schemas/TrialRow"
+            },
+            "title": "Own",
+            "type": "array"
+          }
+        },
+        "required": [
+          "waiting",
+          "others",
+          "own"
+        ],
+        "title": "Trials",
+        "type": "object"
+      },
+      "TrialDetail": {
+        "properties": {
+          "kpn": {
+            "title": "Kpn",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "symbol": {
+            "$ref": "#/components/schemas/ItemVersionInfo"
+          },
+          "footprint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemVersionInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pads": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Pads",
+            "type": "object"
+          },
+          "footprint_installed": {
+            "title": "Footprint Installed",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/NamedValue"
+            },
+            "title": "Values",
+            "type": "array"
+          },
+          "mpns": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentMpn"
+            },
+            "title": "Mpns",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kpn",
+          "category",
+          "value",
+          "description",
+          "symbol",
+          "footprint",
+          "pads",
+          "footprint_installed",
+          "values",
+          "mpns",
+          "reason"
+        ],
+        "title": "TrialDetail",
         "type": "object"
       },
       "Jobs": {

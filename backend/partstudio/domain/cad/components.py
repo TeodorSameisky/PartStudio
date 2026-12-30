@@ -34,18 +34,28 @@ def is_installed(footprint: ItemVersion, person: User) -> bool:
     return decided is not None and package is not None and decided < package
 
 
-def component_of(entry: Entry, link: str, person: User) -> Component:
-    """`link` is the page of the part, which KiCad opens as its datasheet."""
+# What a schematic shows beside a part that is only tried.
+NOT_APPROVED = {"Approval": "Not approved"}
+
+
+def component_of(entry: Entry, link: str, person: User, *, approved: bool = True) -> Component:
+    """`link` is the page about it, which KiCad opens as its datasheet."""
     footprint, name = entry.footprint, as_name(entry.part.kpn)
+    mark = {} if approved else NOT_APPROVED
     fields = {
         "Value": entry.value,
         "Footprint": f"{NICKNAME}:{footprint.item.name}" if footprint else "",
         "Datasheet": link,
         "Description": entry.description,
         **entry.fields,
+        **mark,
     }
     symbol = of_part(
-        symbol_of(entry.symbol), name, fields, footprint.item.name if footprint else ""
+        symbol_of(entry.symbol),
+        name,
+        fields,
+        footprint.item.name if footprint else "",
+        visible=mark,
     )
     copied = None
     if footprint and not is_installed(footprint, person):

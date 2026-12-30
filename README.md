@@ -8,7 +8,7 @@ was approved by somebody.
   organisations with different part numbers
 - **CAD data:** symbols, footprints and 3D models, checked, drawn and approved together with the part
 - **KiCad:** the approved parts in the symbol chooser, in a panel beside the schematic, and as a package
-  that KiCad keeps up to date
+  that KiCad keeps up to date. From the panel, reviewers can try a part before they approve it.
 - **Hardware:** PCB revisions with BOM and manufacturing files, products, where a part is used
 - **Decisions:** one review for parts, CAD data, MPNs and PCBs, with a history that cannot be changed
 - **Risks and costs:** availability, second source, RoHS, offers, price lists and distributor prices

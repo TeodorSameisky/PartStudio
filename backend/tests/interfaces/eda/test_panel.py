@@ -13,7 +13,9 @@ from partstudio.platform.connections.models import Connection
 from partstudio.platform.connections.rules import disconnect
 from partstudio.platform.connections.tokens import caller_of
 from partstudio.platform.identity.models import RoleAssignment, User
+from partstudio.platform.reviews.steps import submit
 from tests import oauth_client as oauth
+from tests import world
 from tests.interfaces.api.client import address, operations
 
 START, PAGE = "/kicad/panel/start", "/kicad/panel"
@@ -25,6 +27,9 @@ OPEN_TO_THE_PANEL = {
     "list_components",
     "get_component",
     "get_component_files",
+    "list_trials",
+    "get_trial",
+    "get_trial_files",
     "list_categories",
     "get_cad_drawing",
     "get_cad_spots",
@@ -166,6 +171,19 @@ def test_the_page_can_only_read_the_library(panel):
     assert known == OPEN_TO_THE_PANEL
     assert panel.get("/parts").status_code == 302  # to the sign-in
     assert panel.get("/api/v1/categories").status_code == 200
+
+
+def test_what_waits_for_somebody_who_may_approve(client, ada, ben, resistors):
+    """The connection cannot approve anything, but it shows what waits for this person."""
+    part = world.new_part(ada, resistors, "Resistor")
+    world.new_cad(ada, part)
+    submit(ada, part.shown, part.shown.version)
+    panel = web_view(oauth.connect_kicad(client, ben))
+    assert [row["kpn"] for row in panel.get("/api/v1/kicad/reviews").json()["waiting"]] == [
+        "1102-001"
+    ]
+    steps = f"/api/v1/reviews/part_revision/{part.shown.pk}/steps"
+    assert panel.post(steps, {"step": "approve"}, "application/json").status_code == 401
 
 
 def test_whoever_may_more_still_only_reads_there(client, make_user, resistors):

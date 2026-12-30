@@ -5,7 +5,7 @@ symbol on its own, as a library of one, and joins them again for the package.
 """
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -286,8 +286,17 @@ def with_footprints_of(library: str, footprints: Iterable[str], text: str) -> st
 # --- For one part ----------------------------------------------------------
 
 
-def of_part(symbol: Symbol, name: str, fields: Mapping[str, str], footprint: str) -> Symbol:
+def of_part(
+    symbol: Symbol,
+    name: str,
+    fields: Mapping[str, str],
+    footprint: str,
+    *,
+    visible: Collection[str] = (),
+) -> Symbol:
     """The symbol as one part has it: with all its fields, and for its footprint only.
+
+    The schematic shows the reference and the value, and of the added fields those in `visible`.
 
     Every pin gets the number of its pad. A pin map would not work here: it is for a footprint in
     a certain library, and a tool that copies both into a project gives the library another name.
@@ -307,7 +316,8 @@ def of_part(symbol: Symbol, name: str, fields: Mapping[str, str], footprint: str
         if title in known:
             edits.append(filled(text, known[title], value))
         else:
-            added.append(_hidden_field(title, value))
+            below = known.get("Value") if title in visible else None
+            added.append(_new_field(title, value, below))
     first = min((item.start for item in known.values()), default=node.end - 1)
     edits.append(Edit(first, first, "".join(f"{piece}\n\t\t" for piece in added)))
     return Symbol(name, symbol.version, apply(text, edits))
@@ -336,6 +346,16 @@ def _renumbered(text: str, pin: Node, number: str) -> Edit:
     return Edit(found.start(1), found.end(1), quote(number)[1:-1])
 
 
-def _hidden_field(name: str, value: str) -> str:
-    look = "(show_name no) (do_not_autoplace no) (hide yes) (effects (font (size 1.27 1.27)))"
-    return f"(property {quote(name)} {quote(value)} (at 0 0 0) {look})"
+def _new_field(name: str, value: str, below: Node | None) -> str:
+    """Hidden, or below another one until KiCad arranges the fields itself."""
+    at, hide, aligned = "0 0", "yes", ""
+    if below:
+        x, y, *_ = below.numbers("at", (0, 0))
+        at, hide = f"{x:g} {y - 2.54:g}", "no"
+        if (effects := below.get("effects")) and (justify := effects.get("justify")):
+            aligned = f" (justify {' '.join(justify.values)})"
+    look = (
+        f"(show_name no) (do_not_autoplace no) (hide {hide})"
+        f" (effects (font (size 1.27 1.27)){aligned})"
+    )
+    return f"(property {quote(name)} {quote(value)} (at {at} 0) {look})"

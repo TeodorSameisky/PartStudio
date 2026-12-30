@@ -3,7 +3,7 @@
  * the page, and gets those of the page through `window.kicad`. Both are JSON as text. The first
  * message comes when KiCad has loaded the page, and names the session that all others belong to.
  */
-import { api, read } from "@/api";
+import type { ComponentFiles } from "@/api";
 
 const VERSION = 1; // of the messages
 const PATIENCE = 30_000; // ms
@@ -92,9 +92,6 @@ export function wantsSignIn(): boolean {
 }
 
 /** Hands a part over with its symbol and its footprint. Then it is at the pointer in KiCad. */
-export async function place(kpn: string): Promise<void> {
-  const { library, data } = await read(
-    api.GET("/api/v1/kicad/components/{kpn}/files", { params: { path: { kpn } } }),
-  );
+export async function place({ library, data }: ComponentFiles): Promise<void> {
   await ask("PLACE_COMPONENT", { library }, data);
 }

@@ -83,7 +83,7 @@ function PanelSection({ kicad: { address, panel } }: { kicad: KicadAccess }) {
           <SetUpPanel address={address} />
         </>
       }
-      note="A panel beside the schematic. It shows the same parts with their drawings and places them with one click. Footprints that your package does not have yet are copied into the project."
+      note="A panel beside the schematic. It shows the same parts with their drawings and places them with one click. Parts in review can be tried there before somebody decides. Footprints that your package does not have yet are copied into the project."
     >
       {panel ? (
         <Facts>

@@ -207,6 +207,18 @@ def test_the_symbol_of_a_part_has_all_its_fields():
     assert all(fields_of(node)[name].says("hide") for name in ("KPN", "Power"))
 
 
+@pytest.mark.parametrize("aligned", ["", "(justify left bottom)"])
+def test_a_field_that_everybody_should_see_stands_below_the_value(aligned):
+    value = f'(property "Value" "R" (at 1.27 -3.81 0) (effects {aligned}))'
+    text = symbol("R").replace(field("Value", "R"), value)
+    fields = {"KPN": "1102-001", "Approval": "Not approved"}
+    shown = of_part(take("R", text), "X", fields, "", visible={"Approval"}).text
+    number, mark = (fields_of(parse(shown))[name] for name in fields)
+    assert number.says("hide") and not mark.says("hide")
+    assert mark.numbers("at") == (1.27, -6.35, 0)
+    assert aligned in shown[mark.start : mark.end] and ("justify" in shown) == bool(aligned)
+
+
 def switches(text, footprint):
     node = parse(of_part(take("R", text), "X", {}, footprint).text)
     names = ("on_board", "in_bom", "exclude_from_sim")

@@ -118,6 +118,10 @@ The lists are made from the state of the records each time. Nothing has to be de
 as read, so nothing can get lost. The number beside “Reviews” in the navigation counts the first
 list.
 
+KiCad's panel has the same lists, with everything that can be placed in a schematic. So a reviewer can
+[try a part](kicad.md#trying-a-part-before-its-approval) before they decide. The decision itself is only possible
+here.
+
 What a person can do with one record is also decided there, by `options`. The page shows exactly
 these buttons. Each step checks everything again when it is taken.
 

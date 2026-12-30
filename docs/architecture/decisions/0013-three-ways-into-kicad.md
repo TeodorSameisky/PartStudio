@@ -1,6 +1,7 @@
 # 0013: KiCad gets the library in three ways, from one master
 
-Date: 2026-12-25. Status: accepted. It needs KiCad 11 or newer.
+Date: 2026-12-25. Status: accepted. It needs KiCad 11 or newer. Its last point is changed by
+[decision 0018](0018-try-parts-in-kicad-before-they-are-approved.md): the panel also has what is in review.
 
 ## Context
 

@@ -21,8 +21,8 @@ change also needs the CSRF token, which the app reads from the cookie `csrftoken
 
 There is one exception. The page in KiCad's panel has no session but a cookie of its own, and a few
 operations that only read accept it. They say so with `auth=IN_KICAD`, see `interfaces/api/auth.py`:
-the parts as KiCad may place them (`interfaces/api/components.py`), the list of categories, and the drawings of
-symbols and footprints. A test compares this list with the code, so none is added by accident.
+the parts and the reviews with what KiCad can place of them (`interfaces/api/components.py`), the list of categories,
+and the drawings of symbols and footprints. A test compares this list with the code, so none is added by accident.
 
 ### Conventions
 
