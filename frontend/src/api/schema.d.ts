@@ -2609,6 +2609,8 @@ export interface components {
             ai_clients: boolean;
             /** Currency */
             currency: string;
+            /** Commit */
+            commit: string;
         };
         /**
          * PictureCut

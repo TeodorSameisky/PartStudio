@@ -312,6 +312,11 @@ Any approved MPN may be fitted, so RoHS looks at all of them. A part without an 
 - The BOM of a PCB revision can be reduced to the lines with one kind of problem, such as an unknown number or only obsolete MPNs.
 - Deleting something asks first, or needs a reason.
 
+### 4.14 Problems and new features
+
+- **Report an issue**, at the bottom of the navigation, is about PartStudio itself, not about parts. It opens the form for a problem or a new feature in the public repository on GitHub.
+- PartStudio fills in the commit that runs and the browser. The person writes everything else. Nothing about the page, the parts or the company goes along, because everybody on the internet can read an issue.
+
 ## 5. Library parity (planned)
 
 Parity answers: *is this part ready in the new tool, and is it the same part?* It needs a second tool in PartStudio. For KiCad, pins, pads and sizes are read already.

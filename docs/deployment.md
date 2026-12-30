@@ -128,6 +128,9 @@ All other settings are optional and explained in [.env.example](../.env.example)
 - `ALLOW_SELF_APPROVAL=true` if you work alone. Otherwise nobody can approve what they worked on.
 - `TRUSTED_PROXY_COUNT=2` if another proxy, such as Cloudflare, stands in front of Coolify.
 
+Only `SOURCE_COMMIT` must not be there, not even empty. Coolify gives PartStudio the commit that runs by itself,
+but only if no variable has this name. *Report an issue* sends it along as the version.
+
 **If large uploads break off after a minute:** the proxy of Coolify gives every request 60 seconds. A file of
 200 MB, the largest that PartStudio takes, needs a connection with 30 Mbit/s for that. To give more time, add
 `--entrypoints.https.transport.respondingTimeouts.readTimeout=5m` to the commands of the proxy in the settings

@@ -18,6 +18,7 @@ PROJECT_DIR = BACKEND_DIR.parent
 DEBUG = env.debug
 SECRET_KEY = env.text("secret_key")
 BASE_URL = env.base_url
+COMMIT = env.source_commit  # that runs here, or empty if nobody says so
 HTTPS = env.https
 ALLOWED_HOSTS = [env.host]
 CSRF_TRUSTED_ORIGINS = ["{0.scheme}://{0.netloc}".format(urlsplit(BASE_URL))]

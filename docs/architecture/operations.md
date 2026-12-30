@@ -55,6 +55,9 @@ providers, is not a setting but data. It is changed in the app and appears in th
 3. Add it to `.env.example` with one line of explanation, and to `compose.yaml` with the same default.
    Tests fail if one of them is forgotten.
 
+`SOURCE_COMMIT` is the exception and must not be in `compose.yaml`. Coolify gives the commit to every container,
+but if the file names this variable, Coolify makes an empty one of its own instead.
+
 ## An update
 
 1. The new image is built. The app for the browser is part of it.
@@ -64,6 +67,9 @@ providers, is not a setting but data. It is changed in the app and appears in th
    then loads the page again by itself.
 
 A job that is running gets one minute to finish. If it is interrupted, it runs again.
+
+**Which version runs** is the `commit` in the answer of `/api/v1/session`. *Report an issue* at the bottom of the
+navigation gives it to GitHub's form.
 
 Going back is possible as long as the new version did not change the database in a way that the old one
 does not understand. [data-model.md](data-model.md#changing-the-model) says how to write migrations so

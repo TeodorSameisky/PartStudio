@@ -107,11 +107,14 @@
   }
 }
 
+.foot {
+  margin-block-start: auto;
+}
+
 .who {
   display: flex;
   gap: 0.25rem;
   align-items: center;
-  margin-block-start: auto;
 }
 
 .who a {

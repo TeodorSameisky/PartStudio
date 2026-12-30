@@ -111,7 +111,8 @@ def test_the_containers_get_every_variable_with_its_default():
     passed = dict(re.findall(r"^    ([A-Z0-9_]+): \$\{\1:([^}]*)\}$", text, re.MULTILINE))
     assert passed.pop("TRUSTED_PROXY_COUNT") == "-1"  # Coolify has one
     fields = dict(Environment.model_fields)
-    for name in ("trusted_proxy_count", "debug", "storage_folder"):  # the last two: never there
+    # The last three are never there. Coolify only passes on the commit if no file names it.
+    for name in ("trusted_proxy_count", "debug", "storage_folder", "source_commit"):
         del fields[name]
     assert passed == {
         name.upper(): "?" if field.is_required() else f"-{shown(field.default)}"

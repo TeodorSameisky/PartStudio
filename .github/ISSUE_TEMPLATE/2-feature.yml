@@ -1,0 +1,23 @@
+# "Report an issue" in PartStudio fills in the field "version" by its id, see
+# frontend/src/app/issue.ts.
+name: New feature
+description: PartStudio cannot do something that you need, or it could be easier.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        **Everybody on the internet can read this.** Leave out part numbers, prices, customers and
+        the address of your PartStudio, also in screenshots.
+  - type: textarea
+    id: details
+    attributes:
+      label: What would you like to do?
+      description: What is it for, and how do you do it today?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit that runs. PartStudio fills it in.

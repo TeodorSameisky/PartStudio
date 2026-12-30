@@ -25,6 +25,7 @@ class Session(BaseModel):
     privileges: list[Privilege]
     ai_clients: bool  # people can connect one
     currency: str  # of all calculated costs, and the first choice for a new offer
+    commit: str  # of PartStudio that runs, for a report about it. Empty if it is not known.
 
 
 @router.get("/session", response=Session)
@@ -42,6 +43,7 @@ def get_session(request: Request) -> Session:
         privileges=[privilege for privilege in Privilege if user.may(privilege)],
         ai_clients=settings.MCP_ENABLED,
         currency=company_currency(),
+        commit=settings.COMMIT,
     )
 
 

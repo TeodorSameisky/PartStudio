@@ -196,6 +196,10 @@ An AI client chooses its address itself, so this is a request to an address of a
 it refuses addresses inside the company network, follows no redirects and stops after five seconds. All
 other addresses are fixed by the configuration or the code.
 
+*Report an issue* is only a link: the browser opens a form on GitHub, and PartStudio itself sends nothing. The
+address has the commit that runs and what the browser says about itself and its system, but nothing about the
+page, the parts or the person. Everybody on the internet can read an issue, so each form begins with that.
+
 ## Secrets
 
 Secrets come from environment variables, never from files in the repository or from the database. If a value

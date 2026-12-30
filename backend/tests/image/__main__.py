@@ -124,7 +124,9 @@ def check_app(server: Server) -> None:
             answer = server.get(file)
             assert answer.headers["Cache-Control"] == "max-age=315360000, public, immutable", file
             assert answer.headers["Content-Encoding"] == "gzip" or file.endswith(".svg"), file
-    assert server.get("/api/v1/session").json()["person"]["name"] == "admin"
+    session = server.get("/api/v1/session").json()
+    assert session["person"]["name"] == "admin"
+    assert session["commit"] == "0123456789abcdef0123456789abcdef01234567"
 
 
 def check_worker(server: Server) -> None:

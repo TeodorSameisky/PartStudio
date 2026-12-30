@@ -34,6 +34,9 @@ class Environment(BaseSettings):
     time_zone: str = "UTC"
     log_format: Literal["json", "text"] = "json"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # The commit that runs. Coolify gives it to every container by itself, but no longer does so
+    # when compose.yaml names the variable: then Coolify makes one of its own, which is empty.
+    source_commit: str = ""
 
     # --- Approval
     allow_self_approval: bool = False

@@ -29,11 +29,13 @@ def role(name: str) -> str:
 # --- Session ---------------------------------------------------------------
 
 
-def test_the_session_says_what_the_person_may_do(ada, nobody) -> None:
+def test_the_session_says_what_the_person_may_do(ada, nobody, settings) -> None:
+    settings.COMMIT = "85b1701c"
     found = Api(ada).get("/session")
     assert found["person"] == {"id": str(ada.pk), "name": "ada", "picture": None}
     assert found["roles"] == ["role of ada"] and "part.draft" in found["privileges"]
     assert found["currency"] == "EUR" and found["ai_clients"] is True
+    assert found["commit"] == "85b1701c"
     assert Api(nobody).get("/session")["privileges"] == []
 
 

@@ -24,6 +24,11 @@ was approved by somebody.
 | [Deployment](docs/deployment.md) | Running it on a server: Coolify, sign-in, backups, moving from the first version |
 | [Setting up KiCad](docs/kicad-setup.md) | Getting the approved parts into KiCad on your computer, with pictures |
 
+## Something does not work, or is missing?
+
+*Report an issue*, at the bottom of the navigation, opens the form for a problem or a new feature here on GitHub,
+with the version already filled in. You need a GitHub account, and everybody can read what you write.
+
 ## Start it on your computer
 
 You need [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 24 or newer, and Docker or
@@ -95,6 +100,7 @@ What these tests cover, and how to write one, is in [docs/architecture/testing.m
 | `backend/partstudio` | The server, in layers: `interfaces`, `insights`, `domain`, `platform`, `core` |
 | `frontend/src` | The app for the browser |
 | `docs` | The documents above |
+| `.github` | The checks after every push, and the forms for issues |
 | `compose.yaml`, `Dockerfile` | How it runs on a server |
 | `compose.storage.yaml` | The storage for the files beside it |
 | `compose.dev.yaml` | The database for development and tests |

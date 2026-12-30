@@ -16,6 +16,8 @@ services:
         condition: service_healthy
 
   web:
+    # Coolify gives its whole file to every service, not only what compose.yaml names.
+    env_file: backend/tests/image/server.env
     ports:
       - "127.0.0.1:8766:8000"
     healthcheck:

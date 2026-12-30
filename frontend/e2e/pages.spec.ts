@@ -175,6 +175,18 @@ test("everything works without a mouse", async ({ as }) => {
   await expect(heading(ada, "Products")).toBeFocused();
 });
 
+test("GitHub's form for an issue opens with the version that runs", async ({ as }) => {
+  const dana = await as("dana");
+  // No test reaches the internet.
+  await dana.context().route("https://github.com/**", (route) => route.fulfill({ body: "GitHub" }));
+  await dana.goto("/reviews");
+  const opening = dana.waitForEvent("popup");
+  await dana.getByRole("link", { name: "Report an issue" }).click();
+  await expect(await opening).toHaveURL(
+    /\/issues\/new\/choose\?version=0123456789abcdef0123456789abcdef01234567&browser=/,
+  );
+});
+
 test("on a phone the menu opens from the side", async ({ as }) => {
   const dana = await as("dana");
   await dana.setViewportSize({ width: 390, height: 780 });

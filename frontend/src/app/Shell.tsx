@@ -10,6 +10,7 @@ import {
   Inbox,
   type LucideIcon,
   Menu,
+  MessageSquareWarning,
   Package,
   Search,
   Settings,
@@ -20,10 +21,11 @@ import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { csrfToken } from "@/api";
 import { adminTabs } from "@/features/admin/tabs";
 import { reviewQueries } from "@/features/reviews/queries";
-import { IconButton } from "@/ui/Button";
+import { Hint, IconButton } from "@/ui/Button";
 import { Notices } from "@/ui/Notices";
 import { Avatar } from "@/ui/People";
 import { PendingPage } from "./ErrorPage";
+import { issueAddress } from "./issue";
 import { SearchDialog } from "./SearchDialog";
 import styles from "./Shell.module.css";
 import { SignOut } from "./SignOut";
@@ -166,12 +168,26 @@ function Navigation({ onSearch }: { onSearch: () => void }) {
           </Group>
         )}
       </nav>
-      <div className={styles.who}>
-        <Link to="/account">
-          <Avatar person={session.person} />
-          <span>{session.person.name}</span>
-        </Link>
-        <SignOut token={csrfToken()} />
+      <div className={styles.foot}>
+        <Hint text="On GitHub, where everybody can read it">
+          <a
+            className={styles.entry}
+            href={issueAddress(session.commit)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <MessageSquareWarning size={16} aria-hidden />
+            Report an issue
+            <span className="visually-hidden"> on GitHub</span>
+          </a>
+        </Hint>
+        <div className={styles.who}>
+          <Link to="/account">
+            <Avatar person={session.person} />
+            <span>{session.person.name}</span>
+          </Link>
+          <SignOut token={csrfToken()} />
+        </div>
       </div>
     </div>
   );

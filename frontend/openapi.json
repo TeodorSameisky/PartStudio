@@ -9901,6 +9901,10 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "commit": {
+            "title": "Commit",
+            "type": "string"
           }
         },
         "required": [
@@ -9911,7 +9915,8 @@
           "roles",
           "privileges",
           "ai_clients",
-          "currency"
+          "currency",
+          "commit"
         ],
         "title": "Session",
         "type": "object"

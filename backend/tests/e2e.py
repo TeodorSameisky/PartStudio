@@ -53,6 +53,7 @@ def main() -> None:
             TIME_ZONE="Europe/Berlin",
             LOG_FORMAT="text",
             LOG_LEVEL="ERROR",
+            SOURCE_COMMIT="0123456789abcdef0123456789abcdef01234567",
             MCP_ENABLED="true",
             EXCHANGE_RATES_URL="off",
             OIDC_ISSUER_URL=provider.issuer,
