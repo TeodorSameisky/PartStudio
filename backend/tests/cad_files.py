@@ -38,6 +38,7 @@ def symbol(
     reference: str = "R",
     fields: Mapping[str, str] = NO_FIELDS,
     units: int = 1,
+    simulated: bool = True,
     more: str = "",
 ) -> str:
     """A box with pins. A pin is given by its number, or as the text of `pin`."""
@@ -51,7 +52,8 @@ def symbol(
     )
     parts = " ".join(f'(symbol "{name}_{unit}_1" {drawn})' for unit in range(1, units + 1))
     return (
-        f'(symbol "{name}" (exclude_from_sim no) (in_bom yes) (on_board yes) {more}'
+        f'(symbol "{name}" (exclude_from_sim {"no" if simulated else "yes"})'
+        f" (in_bom yes) (on_board yes) {more}"
         f" {' '.join(field(*item) for item in given.items())}"
         f' (symbol "{name}_0_1" {box}) {parts} (embedded_fonts no))'
     )

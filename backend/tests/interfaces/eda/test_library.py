@@ -38,7 +38,7 @@ def test_what_kicad_gets(kicad, resistor, settings):
         "symbolIdStr": "PCM_PartStudio:R",
         "exclude_from_bom": "False",
         "exclude_from_board": "False",
-        "exclude_from_sim": "True",
+        "exclude_from_sim": "False",
         "fields": {
             "reference": {"value": "R", "visible": "True"},
             "value": {"value": "10 kΩ", "visible": "True"},
@@ -64,13 +64,23 @@ def test_kicad_only_understands_texts(kicad, resistor):
     assert texts(part)
 
 
-def test_a_part_without_footprint_and_with_simulation(kicad, ada, ben, part):
-    symbol = cad_files.symbol("Heatsink", fields={"Sim.Device": "R"})
+def test_a_part_that_is_neither_on_the_board_nor_simulated(kicad, ada, ben, part):
+    symbol = cad_files.symbol("Label", simulated=False)
     files = [world.File("lib.kicad_sym", cad_files.library(symbol))]
     world.cad_for(ada, ben, part, files)
     [shown] = kicad.get(f"{ROOT}/parts/category/1102.json")
-    assert shown["exclude_from_board"] == "True" and shown["exclude_from_sim"] == "False"
+    assert shown["exclude_from_board"] == "True" and shown["exclude_from_sim"] == "True"
     assert shown["fields"]["footprint"]["value"] == ""
+
+
+def test_a_symbol_that_was_stored_before_this_was_known(kicad, ada, ben, part):
+    draft = world.new_cad(ada, part)
+    symbol = draft.versions.get(item__kind="symbol")
+    del symbol.facts["exclude_from_sim"]
+    symbol.save()
+    world.approve_it(ada, ben, draft)
+    [shown] = kicad.get(f"{ROOT}/parts/category/1102.json")
+    assert shown["exclude_from_sim"] == "False"
 
 
 def test_parameters_cannot_replace_what_kicad_needs(kicad, ada, ben, boss, resistors):

@@ -203,12 +203,8 @@ def symbol_facts(text: str) -> dict[str, Any]:
         "pins": pins,
         "pads": _pads_of_pins(node),
         "power": node.get("power") is not None,
-        "simulation": _is_simulated(node),
+        "exclude_from_sim": node.says("exclude_from_sim"),
     }
-
-
-def _is_simulated(node: Node) -> bool:
-    return any(name.startswith("Sim.") for name in fields_of(node))
 
 
 def _pads_of_pins(node: Node) -> dict[str, dict[str, list[str]]]:
@@ -289,8 +285,6 @@ def with_footprints_of(library: str, footprints: Iterable[str], text: str) -> st
 
 # --- For one part ----------------------------------------------------------
 
-_SWITCHES = ("exclude_from_sim", "in_bom", "on_board")
-
 
 def of_part(symbol: Symbol, name: str, fields: Mapping[str, str], footprint: str) -> Symbol:
     """The symbol as one part has it: with all its fields, and for its footprint only.
@@ -299,18 +293,14 @@ def of_part(symbol: Symbol, name: str, fields: Mapping[str, str], footprint: str
     a certain library, and a tool that copies both into a project gives the library another name.
     """
     text, node = symbol.text, parse(symbol.text)
-    replaced = ("pin_maps", "associated_footprints", *_SWITCHES)
-    edits = [*_renamed(text, node, name), *(without(text, item) for item in node.all(*replaced))]
+    replaced = node.all("pin_maps", "associated_footprints", "in_bom", "on_board")
+    edits = [*_renamed(text, node, name), *(without(text, item) for item in replaced)]
     pads = _pin_maps(node).get(footprint, {})
     for unit in units_of(node):
         for pin in unit.node.all("pin"):
             if pad := pads.get(pin.value("number")):
                 edits.append(_renumbered(text, pin, pad))
-    states = (not _is_simulated(node), True, bool(footprint))
-    added = [
-        f"({switch} {'yes' if state else 'no'})"
-        for switch, state in zip(_SWITCHES, states, strict=True)
-    ]
+    added = ["(in_bom yes)", f"(on_board {'yes' if footprint else 'no'})"]
     known = fields_of(node)
     for title, value in fields.items():
         if title in known:

@@ -129,12 +129,12 @@ def test_facts_about_pins():
         {"number": "10", "name": "OUT", "type": "output", "unit": 1},
         {"number": "A1", "name": "NC", "type": "passive", "unit": 1},
     ]
-    assert not facts["power"] and not facts["simulation"]
+    assert not facts["power"] and not facts["exclude_from_sim"]
 
 
 def test_facts_about_special_symbols():
-    facts = symbol_facts(symbol("GND", ["1"], fields={"Sim.Device": "V"}, more="(power global)"))
-    assert facts["power"] and facts["simulation"]
+    assert symbol_facts(symbol("GND", ["1"], more="(power global)"))["power"]
+    assert symbol_facts(symbol("Logo", [], simulated=False))["exclude_from_sim"]
 
 
 @pytest.mark.parametrize(
@@ -207,19 +207,25 @@ def test_the_symbol_of_a_part_has_all_its_fields():
     assert all(fields_of(node)[name].says("hide") for name in ("KPN", "Power"))
 
 
-def test_the_symbol_of_a_part_says_where_it_belongs():
-    def switches(text, footprint):
-        node = parse(of_part(take("R", text), "X", {}, footprint).text)
-        assert len(list(node.all("on_board", "in_bom", "exclude_from_sim"))) == 3
-        return {name: node.says(name) for name in ("on_board", "in_bom", "exclude_from_sim")}
+def switches(text, footprint):
+    node = parse(of_part(take("R", text), "X", {}, footprint).text)
+    names = ("on_board", "in_bom", "exclude_from_sim")
+    assert len(list(node.all(*names))) == len(names)
+    return [node.says(name) for name in names]
 
-    simulated = symbol("R", fields={"Sim.Device": "R"})
-    assert switches(symbol("R"), "R_0603") == {
-        "on_board": True,
-        "in_bom": True,
-        "exclude_from_sim": True,
-    }
-    assert switches(simulated, "") == {"on_board": False, "in_bom": True, "exclude_from_sim": False}
+
+def test_the_symbol_of_a_part_says_where_it_belongs():
+    assert switches(symbol("R"), "R_0603") == [True, True, False]
+    assert switches(symbol("R"), "") == [False, True, False]
+
+
+def test_a_part_is_only_left_out_of_simulations_if_its_symbol_says_so():
+    """KiCad simulates a resistor without any model, from its value."""
+    model = {"Sim.Device": "R"}
+    for text in (symbol("R"), symbol("R", fields=model)):
+        assert switches(text, "R_0603")[2] is False
+    for text in (symbol("R", simulated=False), symbol("R", fields=model, simulated=False)):
+        assert switches(text, "R_0603")[2] is True
 
 
 @pytest.mark.parametrize(

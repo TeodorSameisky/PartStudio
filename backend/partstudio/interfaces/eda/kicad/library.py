@@ -92,7 +92,7 @@ def _part(entry: Entry) -> dict[str, Any]:
         "symbolIdStr": f"{NICKNAME}:{symbol.item.name}",
         "exclude_from_bom": "False",
         "exclude_from_board": str(footprint is None),
-        "exclude_from_sim": str(not symbol.facts.get("simulation")),
+        "exclude_from_sim": str(bool(symbol.facts.get("exclude_from_sim"))),
         "fields": {
             "reference": _field(symbol.facts["reference"], visible=True),
             "value": _field(entry.value, visible=True),

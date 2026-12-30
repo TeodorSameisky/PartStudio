@@ -90,6 +90,10 @@ fields, so even 10,000 parts need only one request per category.
 
 - **Parts that are marked “do not use” stay in the library**, in a category of their own at the end. Designs
   that have them would lose their data otherwise.
+- **A part takes part in KiCad's simulation, unless the file of its symbol excludes it.** KiCad needs no model for
+  a resistor, a capacitor or an inductor, only the value. The answer of the HTTP library counts more than the
+  file in the package, so it repeats what the file says. Versions from before 2026-12-30 do not have this in
+  their `facts` and count as not excluded.
 - **KiCad asks again every ten minutes** in the background. It asks for categories only when it starts, so a
   new category appears after a restart.
 - **KiCad's rules check reports a placed part** whose value, footprint, link or drawing is not the present one.
@@ -275,6 +279,7 @@ Three more attempts did not repeat this. The cause is not known.
 | Do parts and package fit together? | Yes. All 28 parts of the example in one schematic: no finding about a library, symbol or footprint, and every pin has its pad. |
 | And parts from the panel, without the package? | The same result, with everything copied into the project |
 | Do pins with other pad numbers work? | Yes, both ways lead to the same pads. |
+| Are parts from the panel simulated? | Yes. The netlist for SPICE has resistors and capacitors with their values. It was empty until 2026-12-30, because PartStudio excluded every symbol without a model. |
 | Are KiCad's own symbols read without a loss? | All 7,764 were read and written again without an error. |
 | Does KiCad read what PartStudio wrote? | Yes, it draws all symbols and footprints of the example. |
 | Can a 3D model be put into a footprint? | Yes. KiCad draws it on the board and exports it. A board stores a model that is used often only once. |
